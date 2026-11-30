@@ -434,10 +434,99 @@
     return here >= 0 ? all[here + 1] || null : null;
   }
 
+  const emptyTableRow = (columns) => '|' + '  |'.repeat(columns);
+
   function addRow(text) {
     const columns = tableCells(text).filter((cell) => cell.line === 0).length;
     const body = text.replace(/\s+$/, '');
-    return { text: `${body}\n|${'  |'.repeat(columns)}`, at: body.length + 3 };
+    return { text: `${body}\n${emptyTableRow(columns)}`, at: body.length + 3 };
+  }
+
+  const MOST_TABLE_DIMENSION = 64;
+  const MOST_TABLE_DASHES = 1_000_000;
+
+  function newTable(cols, rows) {
+    const size = (n) => Math.max(1, Math.min(MOST_TABLE_DIMENSION, Math.trunc(n) || 1));
+    const columns = size(cols);
+    const row = emptyTableRow(columns);
+    return [row, '|' + ' --- |'.repeat(columns), ...Array(size(rows)).fill(row)];
+  }
+
+  function tableColumn(line, { type, index, to }, columns, rule) {
+    const cells = tableCells(line);
+    const cell = cells[index];
+    const last = cells.at(-1);
+    const read = ({ lo, hi }) => line.slice(lo, hi);
+    const write = (lo, hi, content) => line.slice(0, lo) + content + line.slice(hi);
+
+    if (type === 'insertCol') {
+      if (!cell && (index !== columns || cells.length !== columns)) return line;
+      const added = rule ? read(cell || last).replace(/:?-+:?/, '---') : '  ';
+      if (cell) return write(cell.lo, cell.lo, (!cell.lo && !rule ? '|' : '') + added + '|');
+      if (last.hi < line.length) return write(last.hi + 1, last.hi + 1, added + '|');
+      return line + (line.endsWith('\\') ? ' ' : '') + '|' + added + (rule ? '' : '|');
+    }
+    if (!cell) return line;
+    const { lo, hi } = cell;
+    if (type === 'deleteCol') {
+      if (cells.length === 1) {
+        if (rule) return write(lo, hi, read(cell).replace(/:?-+:?/, '---'));
+        return write(lo, hi, (lo ? '' : '|') + '  ' + (hi < line.length ? '' : '|'));
+      }
+      const single = cells.length === 2 && !cells[0].lo && last.hi === line.length;
+      if (!lo && (single || !read(cells[1]).trim())) return line.slice(hi);
+      if (hi === line.length && (single || !read(cells.at(-2)).trim())) return line.slice(0, lo);
+      return hi === line.length ? line.slice(0, lo - 1) : write(lo, hi + 1, '');
+    }
+
+    if (!cells[to] || index === to) return line;
+    const [left, right] = index < to ? [cell, cells[to]] : [cells[to], cell];
+    const before = read(right);
+    const after = read(left);
+    const open = !left.lo && !before.trim() ? '|' : '';
+    const close = right.hi === line.length && !after.trim() ? '|' : '';
+    const gap = before.endsWith('\\') ? ' ' : '';
+    return open + write(left.lo, right.hi, before + gap + line.slice(left.hi, right.lo) + after) + close;
+  }
+
+  function tableEdit(text, op) {
+    if (typeof text !== 'string' || !op) return null;
+    const { type, index, to, value } = op;
+    const within = (n, end) => Number.isInteger(n) && n >= 0 && n < end;
+    const lines = text.split('\n');
+    const ending = text.endsWith('\n') ? '\n' : '';
+    if (ending) lines.pop();
+    if (!lines[0]?.includes('|') || !TABLE_RULE.test(lines[1] || '')) return null;
+    const columns = tableCells(lines[0]).length;
+    if (!columns) return null;
+
+    if (['insertRow', 'deleteRow', 'moveRow'].includes(type)) {
+      const rows = lines.length - 2;
+      if (!within(index, rows + (type === 'insertRow' ? 1 : 0)) || (type === 'moveRow' && !within(to, rows))) return null;
+      if (type === 'insertRow') lines.splice(index + 2, 0, emptyTableRow(columns));
+      else {
+        const [row] = lines.splice(index + 2, 1);
+        if (type === 'moveRow') lines.splice(to + 2, 0, row);
+      }
+    } else {
+      if (!within(index, columns + (type === 'insertCol' ? 1 : 0))) return null;
+      if (type === 'align' || type === 'width') {
+        const cell = tableCells(lines[1])[index];
+        if (!cell || (type === 'align' && !['', 'left', 'center', 'right'].includes(value)) ||
+            (type === 'width' && (!Number.isInteger(value) || value < 3 || value > MOST_TABLE_DASHES))) return null;
+        const { lo, hi } = cell;
+        const changed = lines[1].slice(lo, hi).replace(/(:?)(-+)(:?)/, (_, left, dashes, right) => {
+          if (type === 'width') return left + '-'.repeat(value) + right;
+          return (value === 'left' || value === 'center' ? ':' : '') + dashes + (value === 'right' || value === 'center' ? ':' : '');
+        });
+        lines[1] = lines[1].slice(0, lo) + changed + lines[1].slice(hi);
+      } else {
+        if (!['insertCol', 'deleteCol', 'moveCol'].includes(type) ||
+            (type === 'deleteCol' && columns === 1) || (type === 'moveCol' && !within(to, columns))) return null;
+        for (let i = 0; i < lines.length; i++) lines[i] = tableColumn(lines[i], op, columns, i === 1);
+      }
+    }
+    return lines.join('\n') + ending;
   }
 
   const MOST_PASSAGE = 8000;
@@ -563,6 +652,7 @@
     { text: 'Bullet', mark: '- ' }, { text: 'Numbered list', mark: '1. ' }, { text: 'Checkbox', mark: '- [ ] ' },
     { text: 'Quote', mark: '> ' }, { text: 'Warning box', mark: '> [!warning] ' }, { text: 'Note box', mark: '> [!note] ' },
     { text: 'Tip box', mark: '> [!tip] ' }, { text: 'Code block', mark: '```' }, { text: 'Divider', mark: '---' },
+    { text: 'Table', mark: 'table' },
   ];
 
   function slash(line, above, at, end, mark) {
@@ -577,12 +667,18 @@
     const text = joined.slice(head.length);
     const caret = Math.max(0, before.length - head.length);
     if (mark === '```') return { lines: ['```', text, '```'], line: 1, caret };
+    const size = mark.match(/^table(?::(\d+)x(\d+))?$/);
+    if (size) {
+      const table = newTable(size[1] ?? 3, size[2] ?? 2);
+      const lead = above.length && above[above.length - 1].trim() ? [''] : [];
+      return text.trim() ? { lines: [joined, '', ...table], line: 2, caret: 2 } : { lines: [...lead, ...table], line: lead.length, caret: 2 };
+    }
     if (mark === '---') return above.length && above[above.length - 1].trim() ? { lines: ['', '---', text], line: 2, caret } : { lines: ['---', text], line: 1, caret };
     const lead = /^[-1]/.test(mark) ? head.match(/^\s*/)[0] : '';
     return { lines: [lead + mark + text], line: 0, caret: lead.length + mark.length + caret };
   }
 
-  const api = { SLASH, slash, restyle, stylePair, cellEnd, nextCell, addRow, listPrefix, listPrefixAt, itemHead, listed, listLevels, renumber, closeList, stepBack, headingTree, headings, setPictureWidth, removePicture, pictureSource, pictureSpans, withoutPictures, onlyPictures, stored, ownCopy, leoCopied, ownTextCopy, splitBlocks, continueLine, toggleBox, indent, outdent, rawOffset, isBox, snapshotOf, lineAtOffset, MOST_PASSAGE };
+  const api = { SLASH, slash, restyle, stylePair, cellEnd, nextCell, addRow, tableCells, tableEdit, newTable, listPrefix, listPrefixAt, itemHead, listed, listLevels, renumber, closeList, stepBack, headingTree, headings, setPictureWidth, removePicture, pictureSource, pictureSpans, withoutPictures, onlyPictures, stored, ownCopy, leoCopied, ownTextCopy, splitBlocks, continueLine, toggleBox, indent, outdent, rawOffset, isBox, snapshotOf, lineAtOffset, MOST_PASSAGE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.leoEditing = api;
 })(typeof window !== 'undefined' ? window : globalThis);

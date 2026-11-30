@@ -426,6 +426,14 @@ test('the note page alone right-aligns number columns, unless the Markdown align
   assert.ok(!render('| a |\n|---|\n|  |', { noteTools: true }).includes('align-right'));
 });
 
+test('unequal rule dashes size the columns on the note page only', () => {
+  const sized = '| a | b |\n| ------ | :--: |\n| 1 | 2 |';
+  const html = render(sized, { noteTools: true });
+  assert.ok(html.includes('<table class="sized"><colgroup><col style="width:75.00%"><col style="width:25.00%"></colgroup><thead>'), html);
+  assert.ok(!render(sized).includes('colgroup'));
+  assert.ok(!render('| a | b |\n| --- | :---: |\n| 1 | 2 |', { noteTools: true }).includes('colgroup'));
+});
+
 test('the note page alone labels code with its language and offers Copy without adding text', () => {
   const html = render('```python\nprint(1 < 2)\n```\n\n```\nplain\n```', { noteTools: true });
   assert.ok(html.startsWith('<div class="code" data-lang="python"><pre><code class="language-python">print(1 &lt; 2)</code></pre><button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg'), html);

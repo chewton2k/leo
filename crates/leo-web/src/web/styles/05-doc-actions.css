@@ -47,6 +47,22 @@
   font: calc(13.5px * var(--read))/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
   background: var(--code-bg); border-radius: var(--r-md); padding: 14px 16px; margin: .4em 0;
 }
+.doc .blk-table :is(td, th) > .line-edit { font: inherit; line-height: inherit; background: none; border-radius: 0; padding: 0; margin: 0; }
+.doc .table-tools { position: absolute; top: 0; left: 0; z-index: 2; user-select: none; }
+.doc .table-tools > * { position: absolute; }
+.doc .table-grip, .doc .table-add { display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--faint); }
+.doc .table-grip { width: 16px; height: 22px; cursor: grab; }
+.doc .table-grip[data-grip="col"] { width: 22px; height: 16px; }
+.doc .table-grip svg { width: 12px; height: 12px; fill: currentColor; }
+.doc .table-grip[data-grip="col"] svg { rotate: 90deg; }
+.doc .table-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.doc :is(.table-grip, .table-add):is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--menu-hover); color: var(--text); }
+.doc .table-edge { cursor: col-resize; }
+.doc .table-edge::before { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: color-mix(in srgb, var(--text) 30%, transparent); }
+.doc .table-edge.on::before, .doc .table-drop { background: var(--text); }
+.doc .table-drop { border-radius: 1px; pointer-events: none; }
+.doc .table-moving { opacity: .45; }
+@media print { .doc .table-tools { display: none; } }
 .doc .blk-quote .line-edit { border-left: 3px solid var(--accent); padding-left: 14px; }
 #doc .blk-quote.editing { position: relative; }
 #doc .blk-quote .line-edit { border-left: 0; padding: 4px 16px; }

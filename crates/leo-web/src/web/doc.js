@@ -91,7 +91,7 @@
     return menu;
   }
 
-  function mount(container, { source, onChange, placeholder, dir = '', onPictures = null, onSelection = null, outline = null, noteTools = false, foldKey = '', active = () => true, scroller = root }) {
+  function mount(container, { source, onChange, placeholder, dir = '', onPictures = null, onSelection = null, outline = null, noteTools = false, menu = null, foldKey = '', active = () => true, scroller = root }) {
     let lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
     let blocks = [];
     let rendered = [];
@@ -882,6 +882,44 @@
       open(index, index, at, at, reveal, markup);
     }
 
+    function editCell(index, row, col, at = 'end') {
+      const block = blocks[index];
+      const text = block && block.kind === 'table' ? lines.slice(block.start, block.end).join('\n') : '';
+      const span = ed.tableCells(text).find((c) => c.line === (row ? row + 1 : 0) && c.col === col);
+      if (!span) return false;
+      const caret = at === 'start' ? span.from : at === 'end' ? span.to : span.from + ed.rawOffset(text.slice(span.from, span.to), at.shown, false);
+      open(index, index, caret, caret, true, false, { row, col, from: span.from, to: span.to });
+      return editing?.kind === 'cell';
+    }
+
+    function stepCell(row, col, key) {
+      const { start, end, area } = editing;
+      const text = lines.slice(start, end).join('\n');
+      const columns = ed.tableCells(text).filter((c) => c.line === 0).length;
+      const rows = end - start - 1;
+      if (key === 'Tab' && col >= columns) [row, col] = [row + 1, 0];
+      if (key === 'Tab' && col < 0) [row, col] = [row - 1, columns - 1];
+      if (row < 0) {
+        if (key !== 'ArrowUp' || !start) return;
+        stop();
+        return editLine(start - 1, 'end');
+      }
+      if (row >= rows) {
+        if (key === 'Tab') {
+          lines.splice(start, end - start, ...ed.addRow(text).text.split('\n'));
+          changed();
+        } else if (key === 'ArrowDown' && end < lines.length) {
+          stop();
+          return editLine(end, 'start');
+        } else {
+          if (key === 'Enter') area.blur();
+          return;
+        }
+      }
+      stop();
+      if (!editCell(blockAtLine(start), row, col, key === 'Tab' ? 'end' : 'start')) editLine(start + (row ? row + 1 : 0), 'end');
+    }
+
     const drawn = (img) => img.naturalWidth || !img.complete;
 
     function wrapBesidePictures(el) {
@@ -903,7 +941,7 @@
       return shown.map((img, i) => ({ img, node: img.closest('.note-fig') || img, at: spans[i].at, end: spans[i].at + spans[i].length })).filter(({ img, node }) => node.parentNode === host && drawn(img));
     }
 
-    function open(first, last, from, to, reveal = true, markup = false) {
+    function open(first, last, from, to, reveal = true, markup = false, cell = null) {
       if (editing) stop();
       unfoldAt(first);
       const block = blocks[first];
@@ -917,7 +955,9 @@
       }
       const raw = lines.slice(block.start, end.end).join('\n');
       const single = first === last && block.kind === 'line';
-      const margin = !single && el.firstElementChild ? getComputedStyle(el.firstElementChild).margin : null;
+      const host = cell && el.querySelectorAll('tr')[cell.row]?.children[cell.col];
+      if (cell && !host) return;
+      const margin = !single && !cell && el.firstElementChild ? getComputedStyle(el.firstElementChild).margin : null;
       const head = single && el.querySelector('li') ? ed.listPrefix(raw) : '';
       const kept = single && !markup ? keptPictures(el, raw) : [];
       const before = kept.filter((pic) => pic.end <= to);
@@ -937,19 +977,22 @@
         if (right) run.setEndBefore(right.node);
         else run.setEnd(left.node.parentNode, left.node.parentNode.childNodes.length);
       }
-      const prefix = run ? raw.slice(0, begin) : head;
-      const suffix = run ? raw.slice(finish) : '';
+      const prefix = cell ? raw.slice(0, cell.from) : run ? raw.slice(0, begin) : head;
+      const suffix = cell ? raw.slice(cell.to) : run ? raw.slice(finish) : '';
       const shown = single && !prefix && !run ? textLeft(el) : null;
       const height = el.getBoundingClientRect().height;
       const content = single ? el.querySelector('.task > span') || el.querySelector('li, h2, h3, h4, h5, h6, p') : null;
-      const initialHeight = run ? null : content ? content.getBoundingClientRect().height || height : height;
+      const initialHeight = run || cell ? null : content ? content.getBoundingClientRect().height || height : height;
       const area = document.createElement('textarea');
       area.className = 'line-edit';
       if (margin !== null) area.style.margin = margin;
       area.value = raw.slice(prefix.length, raw.length - suffix.length);
       area.rows = 1;
       area.setAttribute('autocapitalize', 'sentences');
-      if (run) {
+      if (cell) {
+        host.style.width = getComputedStyle(host).width;
+        host.replaceChildren(area);
+      } else if (run) {
         run.deleteContents();
         run.insertNode(area);
       } else if (prefix && el.querySelector('li')) {
@@ -961,7 +1004,7 @@
       }
       el.style.minHeight = `${height}px`;
       el.classList.add('editing');
-      editing = { index: first, last, start: block.start, end: end.end, originalEnd: end.end, kind: first === last ? block.kind : 'span', prefix, suffix, run: run && { left: left?.img, right: right?.img }, initialHeight, area };
+      editing = { index: first, last, start: block.start, end: end.end, originalEnd: end.end, kind: cell ? 'cell' : first === last ? block.kind : 'span', cell, prefix, suffix, run: run && { left: left?.img, right: right?.img }, initialHeight, area };
       look(area);
       if (shown !== null && raw.trim()) {
         const from = caretBox(area, ed.rawOffset(raw, '', false)).x;
@@ -1431,6 +1474,7 @@
       'Tip box': md.noteIcon('idea', true),
       'Code block': lineIcon('<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>'),
       Divider: lineIcon('<path d="M3.5 12h17M8 7h8M8 17h8"/>'),
+      Table: lineIcon('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/>'),
     };
     const SLASH_ROWS = [...ed.SLASH.map((row) => ({ ...row, icon: SLASH_ICON[row.text] })), ...Object.entries(md.NOTE_ICONS).map(([name, [text]]) => ({ text: `${text} icon`, mark: `:${name}:`, icon: md.noteIcon(name, true), name }))];
     const slash = caretMenu({ id: 'slash', label: 'Insert', pick: (i) => slashPick(i) });
@@ -1438,14 +1482,16 @@
 
     function slashSeen() {
       const area = editing && editing.kind === 'line' && document.activeElement === editing.area ? editing.area : null;
-      const typed = area && area.selectionStart === area.selectionEnd && area.value.slice(0, area.selectionStart).match(/(?:^|\s)\/([a-z]*)$/i);
+      const typed = area && area.selectionStart === area.selectionEnd && area.value.slice(0, area.selectionStart).match(/(?:^|\s)\/([a-z]*)(\s?\d+\s*[x×]\s*\d+|\[\d+\]\[\d+\])?$/i);
       const word = typed ? typed[1].toLowerCase() : '';
-      const rows = typed ? SLASH_ROWS.filter((row) => !word || row.name?.startsWith(word) || row.text.toLowerCase().split(' ').some((part) => part.startsWith(word))) : [];
-      const at = typed ? area.selectionStart - word.length - 1 : -1;
+      const flat = typed && !editing.prefix && !/^\s*>/.test(area.value);
+      const size = typed && typed[2] ? typed[2].match(/\d+/g) : null;
+      const rows = size ? (word === 'table' && flat ? [{ text: `Table, ${size[0]} columns × ${size[1]} rows`, mark: `table:${size[0]}x${size[1]}`, icon: SLASH_ICON.Table }] : []) : typed ? SLASH_ROWS.filter((row) => (flat || row.mark !== 'table') && (!word || row.name?.startsWith(word) || row.text.toLowerCase().split(' ').some((part) => part.startsWith(word)))) : [];
+      const at = typed ? area.selectionStart - word.length - (typed[2] || '').length - 1 : -1;
       if (slashGone && (slashGone.area !== area || slashGone.at !== at)) slashGone = null;
       if (!rows.length || slashGone) return slash.close();
-      if (slash.area === area && slash.at === at && slash.word === word) return;
-      Object.assign(slash, { word, rows });
+      if (slash.area === area && slash.at === at && slash.word === word + (typed[2] || '')) return;
+      Object.assign(slash, { word: word + (typed[2] || ''), rows });
       slash.show(area, at, rows.map((row, i) => `${i && row.name && !rows[i - 1].name ? '<hr aria-hidden="true">' : ''}<button type="button" tabindex="-1" role="option" id="slash-${i}" data-row="${i}">${row.icon}<span class="grow">${md.escape(row.text)}</span>${row.name ? `<kbd>${row.mark}</kbd>` : ''}</button>`).join(''));
     }
 
@@ -1457,8 +1503,18 @@
       const caret = prefix.length + area.selectionStart;
       const from = value.lastIndexOf('\n', caret - 1) + 1;
       const line = start + value.slice(0, from).split('\n').length - 1;
-      const done = ed.slash(lines[line], lines.slice(0, line), prefix.length + slash.at - from, caret - from, row.mark);
+      if (row.mark === 'table') {
+        const spot = caretBox(area, slash.at);
+        slash.close();
+        stop();
+        return tableSize(line, prefix.length + slash.at - from, caret - from, spot);
+      }
       slash.close();
+      slashInsert(line, prefix.length + slash.at - from, caret - from, row.mark);
+    }
+
+    function slashInsert(line, from, to, mark) {
+      const done = ed.slash(lines[line], lines.slice(0, line), from, to, mark);
       lines.splice(line, 1, ...done.lines);
       ed.renumber(lines, line + done.line, line + done.line);
       changed();
@@ -1466,6 +1522,7 @@
       const target = line + done.line;
       const index = blockAtLine(target);
       if (index < 0) return;
+      if (mark.startsWith('table') && editCell(index, 0, 0, 'start')) return;
       edit(index, lineStart(target) - lineStart(blocks[index].start) + done.caret);
       if (!editing) return;
       editing.initialHeight = null;
@@ -1473,9 +1530,46 @@
       fit(editing.area);
     }
 
+    function tableSize(line, from, to, spot) {
+      const box = document.createElement('form');
+      box.className = 'popup-menu table-size';
+      box.setAttribute('aria-label', 'Table size');
+      box.innerHTML = '<label>Columns <input type="number" name="cols" min="1" max="64" value="3"></label><label>Rows <input type="number" name="rows" min="1" max="64" value="2"></label><button type="submit" class="btn primary sm">Insert</button>';
+      document.body.appendChild(box);
+      box.style.left = `${Math.max(8, Math.min(spot.x - 12, root.innerWidth - box.offsetWidth - 8))}px`;
+      box.style.top = `${Math.min(spot.y + 6, root.innerHeight - box.offsetHeight - 8)}px`;
+      const outside = (e) => {
+        if (!box.contains(e.target)) close();
+      };
+      const close = (insert, back) => {
+        box.remove();
+        removeEventListener('pointerdown', outside, true);
+        if (insert) slashInsert(line, from, to, `table:${box.elements.cols.value}x${box.elements.rows.value}`);
+        else if (back) editLine(line, to);
+      };
+      box.addEventListener('submit', (e) => {
+        e.preventDefault();
+        close(true);
+      });
+      box.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        close(false, true);
+      });
+      addEventListener('pointerdown', outside, true);
+      box.elements.cols.select();
+    }
+
     function onInput(e) {
       if (told) tell();
       const { area, start } = editing;
+      if (editing.kind === 'cell' && !e?.isComposing && /\n|(?<!\\)\|/.test(area.value)) {
+        const flat = (s) => s.replace(/\r?\n/g, ' ').replace(/(?<!\\)\|/g, '\\|');
+        const before = flat(area.value.slice(0, area.selectionStart));
+        area.value = before + flat(area.value.slice(area.selectionStart));
+        area.setSelectionRange(before.length, before.length);
+      }
       editing.initialHeight = null;
       area.closest('.blk').style.minHeight = '';
       const next = lineValue().split('\n');
@@ -1618,6 +1712,23 @@
         if (e.key.startsWith('Arrow')) framePicture(pic);
         else dropPicture(at.start, at.length, at.index);
         return;
+      }
+
+      if (kind === 'cell' && menu && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
+        e.preventDefault();
+        tableMenu(area, { start, row: editing.cell.row, col: editing.cell.col }, 'both');
+        return;
+      }
+
+      if (kind === 'cell' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const { row, col } = editing.cell;
+        const edge = collapsed && singleRow(area);
+        const to = e.key === 'Tab' ? [row, col + (e.shiftKey ? -1 : 1)] : e.key === 'Enter' ? [row + 1, col] : e.shiftKey ? null : e.key === 'ArrowUp' && (edge || !area.selectionStart) ? [row - 1, col] : e.key === 'ArrowDown' && (edge || area.selectionStart === area.value.length) ? [row + 1, col] : null;
+        if (to) {
+          e.preventDefault();
+          stepCell(to[0], to[1], e.key);
+          return;
+        }
       }
 
       if (kind === 'table' && e.key === 'Tab') {
@@ -2232,7 +2343,9 @@
       const prefix = block && block.kind === 'line' ? caretIn(blk, e.clientX, e.clientY) : null;
       const line = shifted(Number(blk.dataset.start));
       const cell = block && block.kind === 'table' ? e.target.closest('td, th') : null;
+      const inCell = cell && !e.shiftKey ? caretIn(cell, e.clientX, e.clientY) : null;
       stop();
+      if (cell && !e.shiftKey && editCell(blockAtLine(line), cell.parentNode.rowIndex, cell.cellIndex, inCell === null ? 'end' : { shown: inCell })) return;
       const raw = lines[line] || '';
       const caret = cell ? ed.cellEnd(lines.slice(line, line + block.end - block.start).join('\n'), cell.parentNode.rowIndex, cell.cellIndex) : prefix !== null && raw.trim() ? ed.rawOffset(raw, prefix, ed.listed(lines, line)) : 'end';
       editLine(line, caret, false, e.shiftKey);
@@ -2455,6 +2568,210 @@
       changed();
       draw();
     }
+
+    function tableAct(start, ops) {
+      const block = blocks[blockAtLine(start)];
+      if (!block || block.kind !== 'table' || block.start !== start) return;
+      stop();
+      const text = lines.slice(start, block.end).join('\n');
+      const next = [].concat(ops).reduce((t, op) => t && ed.tableEdit(t, op), text);
+      if (!next || next === text) return;
+      lines.splice(start, block.end - start, ...next.split('\n'));
+      changed();
+      draw();
+      if (tableTools) tableTools.hide();
+    }
+
+    function tableMenu(owner, here, which) {
+      const { start, row, col } = here;
+      const body = row - 1;
+      const rule = (lines[start + 1] || '').replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|');
+      const columns = rule.length;
+      const mark = (rule[col] || '').trim();
+      const align = mark.startsWith(':') ? (mark.endsWith(':') ? 'center' : 'left') : mark.endsWith(':') ? 'right' : '';
+      const act = (op) => () => tableAct(start, op);
+      const markdown = { text: 'Edit as Markdown', icon: TABLE_ICON.code, run: () => { stop(); editLine(start + (row ? row + 1 : 0), 'end', true, true); } };
+      const rows = which !== 'col' ? [
+        { text: 'Insert row above', icon: TABLE_ICON.up, off: !row, run: act({ type: 'insertRow', index: body }) },
+        { text: 'Insert row below', icon: TABLE_ICON.down, run: act({ type: 'insertRow', index: body + 1 }) },
+      ] : [];
+      const cols = which !== 'row' ? [
+        { text: 'Insert column left', icon: TABLE_ICON.left, run: act({ type: 'insertCol', index: col }) },
+        { text: 'Insert column right', icon: TABLE_ICON.right, run: act({ type: 'insertCol', index: col + 1 }) },
+        { text: 'Align', icon: TABLE_ICON.align, next: [['Left', 'left'], ['Center', 'center'], ['Right', 'right'], ['Automatic', '']].map(([text, value]) => ({ text, checked: align === value, run: act({ type: 'align', index: col, value }) })) },
+      ] : [];
+      const gone = [
+        ...(which !== 'col' ? [{ text: 'Delete row', icon: TABLE_ICON.trash, danger: true, off: !row, run: act({ type: 'deleteRow', index: body }) }] : []),
+        ...(which !== 'row' ? [{ text: 'Delete column', icon: TABLE_ICON.trash, danger: true, off: columns < 2, run: act({ type: 'deleteCol', index: col }) }] : []),
+      ];
+      menu(owner, { label: which === 'row' ? 'Row' : which === 'col' ? 'Column' : 'Table', rows: [...rows, ...cols, { line: true }, markdown, ...gone] });
+    }
+
+    const TABLE_ICON = {
+      up: lineIcon('<path d="M12 19V9M8 13l4-4 4 4M5 5h14"/>'),
+      down: lineIcon('<path d="M12 5v10M8 11l4 4 4-4M5 19h14"/>'),
+      left: lineIcon('<path d="M19 12H9M13 8l-4 4 4 4M5 5v14"/>'),
+      right: lineIcon('<path d="M5 12h10M11 8l4 4-4 4M19 5v14"/>'),
+      align: lineIcon('<path d="M5 7h14M5 12h9M5 17h12"/>'),
+      code: lineIcon('<path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13.5 6l-3 12"/>'),
+      trash: lineIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
+      plus: lineIcon('<path d="M12 6v12M6 12h12"/>'),
+      dots: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="4" cy="2.5" r="1.1"/><circle cx="8" cy="2.5" r="1.1"/><circle cx="4" cy="6" r="1.1"/><circle cx="8" cy="6" r="1.1"/><circle cx="4" cy="9.5" r="1.1"/><circle cx="8" cy="9.5" r="1.1"/></svg>',
+    };
+
+    const tableTools = noteTools && menu ? (() => {
+      const box = document.createElement('div');
+      box.className = 'table-tools';
+      box.innerHTML = `<button type="button" class="table-grip" data-grip="row" aria-label="Row" aria-haspopup="menu" hidden>${TABLE_ICON.dots}</button><button type="button" class="table-grip" data-grip="col" aria-label="Column" aria-haspopup="menu" hidden>${TABLE_ICON.dots}</button><div class="table-edge" hidden></div><button type="button" class="table-add" data-add="row" aria-label="Add row" hidden>${TABLE_ICON.plus}</button><button type="button" class="table-add" data-add="col" aria-label="Add column" hidden>${TABLE_ICON.plus}</button><div class="table-drop" hidden></div>`;
+      container.appendChild(box);
+      const [rowGrip, colGrip, edge, addRow, addCol, drop] = box.children;
+      let at = null;
+      let drag = null;
+      const place = (el, left, top, width, height) => Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: width == null ? '' : `${width}px`, height: height == null ? '' : `${height}px` });
+      const hide = () => {
+        at = null;
+        for (const el of box.children) el.hidden = true;
+      };
+      const show = (e) => {
+        const blk = e.target.closest('.blk-table');
+        const table = blk && blk.querySelector('table');
+        if (!table) {
+          const near = at && at.table.isConnected && at.table.getBoundingClientRect();
+          if (!near || e.clientX < near.left - 32 || e.clientX > near.right + 32 || e.clientY < near.top - 32 || e.clientY > near.bottom + 32) hide();
+          return;
+        }
+        const base = container.getBoundingClientRect();
+        const rect = table.getBoundingClientRect();
+        const heads = [...table.rows[0].cells].map((c) => c.getBoundingClientRect());
+        const row = [...table.rows].find((r) => e.clientY < r.getBoundingClientRect().bottom) || table.rows[table.rows.length - 1];
+        const found = heads.findIndex((h) => e.clientX < h.right);
+        const col = found < 0 ? heads.length - 1 : found;
+        const line = heads.findIndex((h, i) => i < heads.length - 1 && Math.abs(e.clientX - h.right) <= 6);
+        const r = row.getBoundingClientRect();
+        const h = heads[col];
+        at = { table, start: shifted(Number(blk.dataset.start)), row: row.rowIndex, col, line };
+        rowGrip.hidden = false;
+        place(rowGrip, rect.left - base.left - 22, r.top - base.top + r.height / 2 - 11);
+        colGrip.hidden = false;
+        place(colGrip, h.left - base.left + h.width / 2 - 11, rect.top - base.top - 18);
+        edge.hidden = line < 0;
+        if (line >= 0) place(edge, heads[line].right - base.left - 4, rect.top - base.top, 9, rect.height);
+        addRow.hidden = row.rowIndex !== table.rows.length - 1;
+        place(addRow, rect.left - base.left, rect.bottom - base.top + 2, rect.width, 16);
+        addCol.hidden = col !== heads.length - 1;
+        place(addCol, rect.right - base.left + 2, rect.top - base.top, 16, rect.height);
+      };
+      const bodyRow = (table, y) => {
+        const rows = [...table.rows].slice(1);
+        const k = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+        return k < 0 ? rows.length : k;
+      };
+      const column = (table, x) => {
+        const heads = [...table.rows[0].cells];
+        const k = heads.findIndex((c) => { const b = c.getBoundingClientRect(); return x < b.left + b.width / 2; });
+        return k < 0 ? heads.length : k;
+      };
+      const cellsOf = (d) => (d.kind === 'row' ? [...d.table.rows[d.index + 1].cells] : [...d.table.rows].map((r) => r.cells[d.index]).filter(Boolean));
+      const end = (keep) => {
+        if (!drag) return;
+        const d = drag;
+        drag = null;
+        removeEventListener('keydown', escape, true);
+        drop.hidden = true;
+        edge.classList.remove('on');
+        for (const c of d.moving || []) c.classList.remove('table-moving');
+        if (d.kind === 'edge' && d.cols) d.cols.remove();
+        if (!keep || !d.moved) return;
+        if (d.kind === 'edge') {
+          const least = Math.min(...d.widths);
+          tableAct(d.start, d.widths.map((w, index) => ({ type: 'width', index, value: Math.max(3, Math.round((3 * w) / least)) })));
+        } else if (d.to !== d.index && d.to !== d.index + 1) {
+          const to = d.to > d.index ? d.to - 1 : d.to;
+          const step = Math.sign(to - d.index);
+          tableAct(d.start, d.kind === 'row' ? { type: 'moveRow', index: d.index, to } : Array.from({ length: Math.abs(to - d.index) }, (_, k) => ({ type: 'moveCol', index: d.index + k * step, to: d.index + (k + 1) * step })));
+        }
+      };
+      const escape = (e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        end(false);
+      };
+      container.addEventListener('pointermove', (e) => {
+        if (!drag && e.pointerType !== 'touch' && !box.contains(e.target)) show(e);
+      });
+      container.addEventListener('pointerleave', () => {
+        if (!drag) hide();
+      });
+      box.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        const grip = e.target.closest('.table-grip, .table-edge');
+        if (!grip || !at || e.button !== 0) return;
+        const kind = grip === edge ? 'edge' : grip.dataset.grip;
+        if (kind === 'row' && !at.row) return;
+        drag = { kind, start: at.start, table: at.table, index: kind === 'row' ? at.row - 1 : kind === 'col' ? at.col : at.line, x: e.clientX, y: e.clientY, moved: false };
+        grip.setPointerCapture(e.pointerId);
+        addEventListener('keydown', escape, true);
+      });
+      box.addEventListener('pointermove', (e) => {
+        const d = drag;
+        if (!d) return;
+        if (!d.moved) {
+          if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
+          d.moved = true;
+          if (d.kind === 'edge') {
+            d.widths = [...d.table.rows[0].cells].map((c) => c.getBoundingClientRect().width);
+            d.first = d.widths.slice();
+            d.cols = document.createElement('colgroup');
+            d.cols.innerHTML = d.widths.map(() => '<col>').join('');
+            d.table.querySelector('colgroup')?.remove();
+            d.table.prepend(d.cols);
+            d.table.classList.add('sized');
+            edge.classList.add('on');
+          } else {
+            d.moving = cellsOf(d);
+            for (const c of d.moving) c.classList.add('table-moving');
+          }
+        }
+        const base = container.getBoundingClientRect();
+        const rect = d.table.getBoundingClientRect();
+        if (d.kind === 'edge') {
+          const pair = d.first[d.index] + d.first[d.index + 1];
+          d.widths[d.index] = Math.min(pair - 32, Math.max(32, d.first[d.index] + e.clientX - d.x));
+          d.widths[d.index + 1] = pair - d.widths[d.index];
+          const total = d.widths.reduce((a, b) => a + b);
+          [...d.cols.children].forEach((c, i) => { c.style.width = `${(100 * d.widths[i]) / total}%`; });
+          place(edge, d.table.rows[0].cells[d.index].getBoundingClientRect().right - base.left - 4, rect.top - base.top, 9, rect.height);
+          return;
+        }
+        drop.hidden = false;
+        if (d.kind === 'row') {
+          d.to = bodyRow(d.table, e.clientY);
+          const rows = [...d.table.rows];
+          const y = d.to + 1 < rows.length ? rows[d.to + 1].getBoundingClientRect().top : rect.bottom;
+          place(drop, rect.left - base.left, y - base.top - 1, rect.width, 2);
+        } else {
+          d.to = column(d.table, e.clientX);
+          const heads = [...d.table.rows[0].cells];
+          const x = d.to < heads.length ? heads[d.to].getBoundingClientRect().left : rect.right;
+          place(drop, x - base.left - 1, rect.top - base.top, 2, rect.height);
+        }
+      });
+      box.addEventListener('pointerup', () => end(true));
+      box.addEventListener('pointercancel', () => end(false));
+      box.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const button = e.target.closest('button');
+        if (!button || !at) return;
+        if (button.dataset.add) {
+          const rows = at.table.rows.length - 1;
+          const cols = at.table.rows[0].cells.length;
+          return tableAct(at.start, button.dataset.add === 'row' ? { type: 'insertRow', index: rows } : { type: 'insertCol', index: cols });
+        }
+        if (drag === null && button.dataset.grip) tableMenu(button, { ...at }, button.dataset.grip);
+      });
+      return { hide };
+    })() : null;
 
     const pictures = (list) => [...(list || [])].filter((f) => /^image\//.test(f.type));
     function onPaste(e) {

@@ -480,6 +480,8 @@
       if (line.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
         const head = cells(line);
         const aligns = aligned(lines[i + 1]);
+        const dashes = head.map((_, n) => (cells(lines[i + 1])[n] || '').replace(/[^-]/g, '').length || 3);
+        const widths = state.tools && new Set(dashes).size > 1 ? `<colgroup>${dashes.map((d) => `<col style="width:${((100 * d) / dashes.reduce((a, b) => a + b)).toFixed(2)}%">`).join('')}</colgroup>` : '';
         i += 2;
         const body = [];
         while (i < lines.length && lines[i].includes('|') && lines[i].trim()) {
@@ -488,7 +490,7 @@
         }
         if (state.tools) head.forEach((_, n) => { if (!aligns[n] && numeric(body, n)) aligns[n] = 'right'; });
         const rows = body.map((row) => `<tr>${head.map((_, n) => cell('td', row[n] || '', aligns[n])).join('')}</tr>`).join('');
-        html += `<div class="table"><table><thead><tr>${head
+        html += `<div class="table"><table${widths ? ' class="sized"' : ''}>${widths}<thead><tr>${head
           .map((c, n) => cell('th', c, aligns[n]))
           .join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
         continue;
