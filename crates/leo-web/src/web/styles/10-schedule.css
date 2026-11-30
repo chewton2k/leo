@@ -241,6 +241,7 @@ h2.cal-peek-title { margin-left: 0; padding: 4px 0; }
   .cal-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .cal-side:not(.peek) { grid-row: 1; max-height: 200px; gap: 12px; padding: 10px 14px; }
   .cal-side:not(.peek) .cal-mini { display: none; }
+  .cal-side:not(.peek) .cal-filter { order: 9; }
   .cal-page:has(> .cal-side.peek) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .cal-side.peek { position: fixed; z-index: 40; inset: calc(var(--top) + 61px) var(--right) 0 var(--side); border: 0; background: var(--raised); }
   .cal-status { display: none; }

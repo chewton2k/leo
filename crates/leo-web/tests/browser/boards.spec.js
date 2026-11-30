@@ -1401,9 +1401,9 @@ test('a view renames and deletes, refuses a clashing name and a twenty-first vie
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-bwork00001')).length)).toBe(20);
     await page.locator('#views-name').fill('view 3');
     await page.locator('#views-yes').click();
-    await expect(page.locator('.scrim')).toHaveCount(0);
+    await expect(page.locator('.toast').last()).toContainText('Another view already has that name.');
+    await expect(page.locator('#views-name')).toBeVisible();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-bwork00001')).length)).toBe(20);
-    await expect(page.locator('.views-chip')).toHaveText('view 3');
   });
 });
 
