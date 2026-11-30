@@ -766,7 +766,7 @@ function shortcutParts(keys) {
 function shortcutText(keys) {
   return shortcutParts(keys).join(ON_MAC ? '' : '+');
 }
-const SHORTCUTS = { quick: ['Quick Leo', 'k'], new: ['New note', 'n'], ask: ['Ask Felix about a selection', 'shift+e'] };
+const SHORTCUTS = { quick: ['Quick Leo', 'k'], new: ['New note', 'n'], ask: ['Ask Felix about a selection', 'shift+e'], search: ['Search every note', 'shift+f'] };
 function shortcutDefault(name) {
   return `${ON_MAC ? 'cmd' : 'ctrl'}+${SHORTCUTS[name][1]}`;
 }

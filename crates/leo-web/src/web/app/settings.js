@@ -1128,7 +1128,7 @@ function shortcutRow(name, find) {
 }
 function shortcutsCard() {
   return `<section class="set-card"><header><h3>Keyboard shortcuts</h3></header><p class="hint">Click Change, then press the new keys. Esc cancels.</p>
-    ${shortcutRow('quick', 'shortcut-quick')}${shortcutRow('new', 'shortcut-new')}${shortcutRow('ask', 'shortcut-ask')}
+    ${shortcutRow('quick', 'shortcut-quick')}${shortcutRow('new', 'shortcut-new')}${shortcutRow('ask', 'shortcut-ask')}${shortcutRow('search', 'shortcut-search')}
     ${state.dictation ? dictationShortcutRow(state.dictation) : ''}
   </section>`;
 }

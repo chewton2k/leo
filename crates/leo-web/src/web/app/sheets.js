@@ -825,6 +825,14 @@ function openSearch(value) {
   if (value !== undefined && document.activeElement !== input) input.value = value;
 }
 
+async function searchPage(text) {
+  await go(`#/search/${enc(text)}`);
+  if (state.view !== 'search') return;
+  const input = $('#search-input');
+  input.value = text;
+  input.focus();
+}
+
 function closeSearch() {
   $('#search').hidden = true;
   $('#search-input').value = '';

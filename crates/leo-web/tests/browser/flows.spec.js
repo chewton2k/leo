@@ -4137,6 +4137,53 @@ test('Settings changes Quick Leo and New note keys, refuses reserved and taken o
   await expect(page.locator('.scrim:not(.scrim-gone)')).toHaveCount(0);
 });
 
+test('Cmd/Ctrl+Shift+F opens Search every note, takes a note selection as the query and can be changed', async ({ page }) => {
+  await page.goto('/#/');
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/search/');
+  await expect(page.locator('#search-input')).toBeFocused();
+
+  const response = await page.request.post('/api/notes', { data: { title: 'Shortcut search', body: 'Photosynthesis makes sugar' } });
+  expect(response.status()).toBe(201);
+  const note = await response.json();
+  await page.goto(`/#/n/${note.id}`);
+  await expect(page.locator('#doc .blk')).toHaveCount(1);
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector('#doc .blk'), NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode();
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 'Photosynthesis'.length);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    document.activeElement.blur();
+  });
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/search/Photosynthesis');
+  await expect(page.locator('#search-input')).toHaveValue('Photosynthesis');
+  await expect(page.locator('#search-input')).toBeFocused();
+  await expect(page.locator('#app .card').first()).toContainText('Shortcut search');
+
+  await page.locator('#search-input').blur();
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await expect(page.locator('#search-input')).toBeFocused();
+  await expect(page.locator('#search-input'), 'the search page keeps its query').toHaveValue('Photosynthesis');
+
+  await page.goto('/#/settings/shortcuts');
+  const row = page.locator('[data-find="shortcut-search"]');
+  await row.locator('[data-action="shortcut-record"]').click();
+  await page.keyboard.press('ControlOrMeta+Shift+g');
+  await expect(row.locator('.hint')).toHaveText('Saved');
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await page.waitForTimeout(300);
+  await expect(page, 'the old keys no longer search').toHaveURL(/#\/settings\/shortcuts$/);
+  await page.keyboard.press('ControlOrMeta+Shift+g');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/search/');
+  await page.goto('/#/settings/shortcuts');
+  await row.getByRole('button', { name: 'Reset' }).click();
+  await expect(row.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+});
+
 test('a calendar is connected in Settings by pasting one link, and can be removed', async ({ page }) => {
   let linked = [];
   let posted = null;

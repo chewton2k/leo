@@ -553,8 +553,10 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   no cap or timer and paints the current match as `leo-found`; F is in `SHORTCUT_RESERVED`.
 - Quick Leo opens with Cmd/Ctrl+K only; Cmd/Ctrl+N
   makes a note in the current folder, never inside a sheet, an inline edit, while
-  composing or when locked. These two and Ask Felix (Cmd/Ctrl+Shift+E) are the
-  defaults of three customizable page shortcuts (Settings → Shortcuts): `SHORTCUTS`
+  composing or when locked. Cmd/Ctrl+Shift+F opens the Search every note page
+  (`searchPage`, sheets.js; a single-line selection in the note is the query, on the
+  search page the current query is kept, and the box is focused; 2026-11-30, the user's
+  call). These three and Ask Felix (Cmd/Ctrl+Shift+E) are the defaults of four customizable page shortcuts (Settings → Shortcuts): `SHORTCUTS`
   in `core.js`, saved per window as `leo-shortcuts` in localStorage (like the
   appearance keys), read with `shortcutKeys`/`pressed`, and shown through
   `shortcutText`. Every label is built at draw time (the New note button titles and

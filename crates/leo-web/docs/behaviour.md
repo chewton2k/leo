@@ -154,6 +154,9 @@ New note buttons stay. Focus rings and the indigo tone are Felix blue (2026-11-1
   (`sheets.js` `quickLeo`, toggled by `toggleQuickLeo`). It is also the search
   bar (2026-11-03, the user's call): every query offers "Search every note for
   “…”", which opens `#/search/<query>`; only that results page shows `#search`.
+  Cmd/Ctrl+Shift+F opens that page directly (2026-11-30, the user's call), with a
+  single-line note selection as the query and the box focused; it is customizable
+  in Settings → Shortcuts like the others.
   The four action rows read as what Enter does (2026-11-15, the user's call): Ask
   Felix about “…”, Search every note for “…”, Add “…” to tasks (to today’s tasks, or
   to tasks for its day and time) and Start a note called “…”, the verb in

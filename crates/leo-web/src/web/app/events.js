@@ -32,6 +32,14 @@ document.addEventListener('keydown', (e) => {
     go(dir ? `#/new/${enc(dir)}` : '#/new');
     return;
   }
+  if (pressed(e, 'search')) {
+    if (e.isComposing || $('.scrim') || $('.inline-edit') || state.view === 'locked') return;
+    e.preventDefault();
+    const picked = getSelection();
+    const text = picked && !picked.isCollapsed && $('#doc')?.contains(picked.anchorNode) ? picked.toString().trim() : '';
+    searchPage(text && !text.includes('\n') ? text : state.view === 'search' ? state.query : '').catch(fail);
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && state.view === 'note') {
     e.preventDefault();
     flush().catch(fail);
