@@ -903,8 +903,10 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   the normal routes and answering their status) and return the inverse card as `undo`. The page redraws
   an open board after one applies (`BOARD_KINDS`). add_margin_note (`quote` must
   be in the note; Undo is `remove_margin_note`) redraws the open note's margin
-  (`MARGIN_KINDS`); it never changes the note. The text manual stays under
-  14,500 bytes. `MOST_PROPOSALS` counts every change tool.
+  (`MARGIN_KINDS`); it never changes the note. `run_script` (code mode, 2026-11-30)
+  lets Felix do many reads in one step from a sandboxed script; see leo-web CLAUDE.md
+  "Code mode". The text manual stays under
+  15,000 bytes. `MOST_PROPOSALS` counts every change tool.
   A proposal still waiting for Apply in Felix's latest reply carries a small
   "Waiting for you" label with a dot in Felix's blue (no coloured edge; Apply stays an
   ink button); Apply or Dismiss removes it at once,

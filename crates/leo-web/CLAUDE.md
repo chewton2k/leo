@@ -723,7 +723,7 @@ read (root CLAUDE.md, 2026-11-17).
   sessions (Claude Code MCP bridge, isolation-capable Codex, compatible Ollama),
   all generated from `tools::SPECS` and `check`ed. At most `MOST_STEPS` (12)
   steps and `MOST_PROPOSALS` (8) changes (every change tool counts). The text
-  manual stays under 14,500 bytes; manuals keep every parameter/return contract,
+  manual stays under 15,000 bytes (raised from 14,500 for run_script, 2026-11-30); manuals keep every parameter/return contract,
   and all permitted tools stay discoverable (no keyword filtering). Broken JSON
   is repaired when it can be (`tools::repaired`) before refusal, then
   `Call::normalized` repairs what keeps its meaning (tool-name case, `options`
@@ -742,6 +742,18 @@ read (root CLAUDE.md, 2026-11-17).
   replies timed on this page (`timed`) (2026-11-15). A broken agent
   session sends `{"reset"}` and is redone through the text protocol
   (`FALLBACK_TRIES`). Felix has no web tool of leo's own.
+- Code mode (2026-11-30, the user's call: on by default, no switch; a benchmark decides
+  whether the direct read tools go later): `run_script {code}` runs a JavaScript function
+  body in `script.rs`, a fresh QuickJS runtime per call (rquickjs; no files, network or
+  process) on a scoped thread, with `leo.TOOL({…})` for the `tools::SCRIPT_TOOLS` read
+  tools only. Each read comes back to the reply's thread over a channel and goes through
+  `read_only` (felix.rs) with the same `not_offered` and `check` as a direct call; values
+  that are not text are turned into text. Limits (`script::LIMITS`): 5 s of JS time (time
+  in reads not counted), 32 MB, 40 reads, 12,000 characters out; a closed reply interrupts
+  it. One script is one step and one step row ("Ran a script (N reads)"). The runtime is
+  dropped when the call ends, so nothing carries between scripts. `Powers.no_scripts`
+  (false in the app) leaves it out of the manual, the native specs and the Desk, for the
+  benchmark only.
 - Panel layout: docked beside the note (1200 px and up) the note's page ends at
   the panel with an 8 px `--ground` strip between them. Attached notes, passages
   and files stay above the composer (`#chat-refs`; files are 52 px tiles, notes

@@ -143,7 +143,8 @@ fn evaluate(
         let listed = serde_json::to_string(tools).unwrap_or_else(|_| "[]".into());
         ctx.eval::<(), _>(format!(
             "((call, print) => {{\
-               globalThis.leo = Object.freeze(Object.fromEntries({listed}.map((n) => [n, (a) => call(n, JSON.stringify(a ?? {{}}))])));\
+               const tools = Object.freeze(Object.fromEntries({listed}.map((n) => [n, (a) => call(n, JSON.stringify(a ?? {{}}))])));\
+               globalThis.leo = new Proxy(tools, {{ get: (t, k) => k in t ? t[k] : () => {{ throw new Error(`leo.${{String(k)}} is not available in a script; use ${{Object.keys(t).join(', ')}}`); }} }});\
                globalThis.console = Object.freeze({{ log: (...a) => print(a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')) }});\
              }})(__leo_call, __leo_print); delete globalThis.__leo_call; delete globalThis.__leo_print;"
         ))
@@ -230,7 +231,7 @@ mod tests {
     fn a_script_reaches_only_the_tools_it_was_given() {
         let mut seen = Vec::new();
         let ran = run(
-            "const a = leo.search_notes({query: 'cells'}); return a + '|' + typeof leo.edit_note;",
+            "const a = leo.search_notes({query: 'cells'}); try { leo.edit_note({}); } catch (e) { return a + '|' + e.message; }",
             &["search_notes"],
             &LIMITS,
             &|| false,
@@ -240,7 +241,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(ran.text, "found|undefined");
+        assert_eq!(
+            ran.text,
+            "found|leo.edit_note is not available in a script; use search_notes"
+        );
         assert_eq!(ran.calls, 1);
         assert_eq!(
             seen,

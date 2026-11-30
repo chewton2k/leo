@@ -785,6 +785,111 @@ fn run_tool(
     result
 }
 
+fn read_only(
+    state: &AppState,
+    desk: &mut tools::Desk,
+    access: tools::Access,
+    call: &tools::Call,
+) -> Result<tools::Done> {
+    if tools::answered_by_organize(&call.name) {
+        return Ok(crate::routes::organize::run(state, desk, access, call));
+    }
+    if call.name == "calculate" {
+        let steps = call.text("steps");
+        let lines = steps.lines().filter(|l| !l.trim().is_empty()).count();
+        return Ok(tools::Done {
+            step: format!(
+                "Calculated {lines} step{}",
+                if lines == 1 { "" } else { "s" }
+            ),
+            result: crate::calc::run(&steps),
+            proposal: None,
+            found: Vec::new(),
+        });
+    }
+    desk.ready(call);
+    let cache = state.graphs.load();
+    read_now(state, |store| {
+        desk.titles = Some(state.titles.of(store));
+        Ok(desk.run(store, &cache, call))
+    })
+    .map_err(|_| anyhow::anyhow!("leo could not read the notes"))
+}
+
+fn run_script(
+    state: &AppState,
+    desk: &mut tools::Desk,
+    access: tools::Access,
+    call: &tools::Call,
+) -> tools::Done {
+    let connection = desk.reply_sender();
+    let stopped = || {
+        connection
+            .as_ref()
+            .is_some_and(crate::reply::Sender::is_closed)
+    };
+    let mut found = Vec::new();
+    let ran = crate::script::run(
+        &call.text("code"),
+        &tools::SCRIPT_TOOLS,
+        &crate::script::LIMITS,
+        &stopped,
+        &mut |name, args| {
+            let args = match args {
+                serde_json::Value::Object(map) => map
+                    .into_iter()
+                    .map(|(key, value)| match value {
+                        serde_json::Value::String(_) => (key, value),
+                        other => (key, serde_json::Value::String(other.to_string())),
+                    })
+                    .collect(),
+                _ => serde_json::Map::new(),
+            };
+            let inner = tools::Call {
+                name: name.to_string(),
+                args: serde_json::Value::Object(args),
+            }
+            .normalized();
+            if let Some(problem) = desk
+                .not_offered(&inner.name)
+                .or_else(|| tools::check(&inner).err())
+            {
+                return format!("That did not work: {problem}");
+            }
+            match read_only(state, desk, access, &inner) {
+                Ok(done) => {
+                    found.extend(done.found);
+                    done.result
+                }
+                Err(why) => format!("That did not work: {why}"),
+            }
+        },
+    );
+    match ran {
+        Ok(ran) => tools::Done {
+            step: format!(
+                "Ran a script ({} read{})",
+                ran.calls,
+                if ran.calls == 1 { "" } else { "s" }
+            ),
+            result: if ran.text.trim().is_empty() {
+                "The script printed and returned nothing; return or console.log what you need."
+                    .into()
+            } else {
+                ran.text
+            },
+            proposal: None,
+            found,
+        },
+        Err(why) => tools::Done {
+            step: "Tried a script with a mistake".into(),
+            result: format!("That did not work: the script failed: {why}"),
+            proposal: None,
+            found,
+        },
+    }
+}
+
 fn lowered(text: &str) -> String {
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |c| {
@@ -891,8 +996,10 @@ pub(crate) fn execute_tool(
             proposal: None,
             found: Vec::new(),
         }
+    } else if call.name == "run_script" {
+        run_script(state, desk, access, call)
     } else if tools::answered_by_organize(&call.name) {
-        crate::routes::organize::run(state, desk, access, call)
+        read_only(state, desk, access, call)?
     } else if call.name == "study_rules" {
         let heard = std::mem::replace(&mut desk.reads.study_rules, true);
         tools::Done {
@@ -905,30 +1012,12 @@ pub(crate) fn execute_tool(
             proposal: None,
             found: Vec::new(),
         }
-    } else if call.name == "calculate" {
-        let steps = call.text("steps");
-        let lines = steps.lines().filter(|l| !l.trim().is_empty()).count();
-        tools::Done {
-            step: format!(
-                "Calculated {lines} step{}",
-                if lines == 1 { "" } else { "s" }
-            ),
-            result: crate::calc::run(&steps),
-            proposal: None,
-            found: Vec::new(),
-        }
     } else if call.name == "look_at_picture" {
         look_at_picture(state, desk, call)?
     } else if call.name == "read_original" {
         read_original(state, desk, call)?
     } else {
-        desk.ready(call);
-        let cache = state.graphs.load();
-        read_now(state, |store| {
-            desk.titles = Some(state.titles.of(store));
-            Ok(desk.run(store, &cache, call))
-        })
-        .map_err(|_| anyhow::anyhow!("leo could not read the notes"))?
+        read_only(state, desk, access, call)?
     };
     if desk.marking
         && matches!(call.name.as_str(), "quiz" | "end_session")
@@ -1432,7 +1521,10 @@ fn answer(
         }
         spent
     };
-    let text = format!("{system}\n\n{}", tools::manual_for(access));
+    let text = format!(
+        "{system}\n\n{}",
+        tools::manual_for(access, !state.no_scripts)
+    );
     let last = format!("{system}\n\n{}", tools::NO_MORE_TOOLS);
     let native = format!("{system}\n\n{}", tools::guidance_for(access));
     let mut desk = tools::Desk::new(
@@ -1447,7 +1539,8 @@ fn answer(
     .with_meaning(state.meaning.clone(), Arc::clone(&state.vectors))
     .with_index(Arc::clone(&state.search_index))
     .with_reply(tx.clone())
-    .with_steer(steer);
+    .with_steer(steer)
+    .with_scripts(!state.no_scripts);
     desk.session = session;
     desk.marking = marking.is_some();
     desk.reads = continued
@@ -1455,7 +1548,7 @@ fn answer(
         .map(|c| c.warm.reads.clone())
         .unwrap_or_default();
     desk.reads.study_rules |= studying;
-    let specs = tools::native_specs(access);
+    let specs = tools::native_specs(access, !state.no_scripts);
     let keep = |talk: Box<dyn chat::Conversation>,
                 sent: usize,
                 sources: Vec<chat::SourceRef>,
