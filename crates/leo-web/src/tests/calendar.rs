@@ -387,6 +387,11 @@ fn mentions_are_the_notes_linking_any_occurrence_of_the_series_newest_first() {
         0,
     );
     made("Not a calendar link", "event=feed%3Aa%40b.com%4017", 0);
+    made(
+        "Ends with the series",
+        "[X](#/calendar?day=2026-12-01&event=feed%3Axa%40b.com%4017)",
+        0,
+    );
     store.save().unwrap();
 
     let found = mentions(&state, "a@b.com");

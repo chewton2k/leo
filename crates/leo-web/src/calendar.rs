@@ -899,7 +899,11 @@ fn percent_encoded(text: &str) -> String {
 }
 
 pub(crate) fn mentions_of(notes: &[leo_core::notes::Note], series: &str) -> Vec<serde_json::Value> {
-    let needle = format!("event={}%40", percent_encoded(series));
+    let series = percent_encoded(series);
+    let needles = [
+        format!("event={series}%40"),
+        format!("event=feed%3A{series}%40"),
+    ];
     let mut found: Vec<_> = notes
         .iter()
         .filter(|n| {
@@ -908,7 +912,7 @@ pub(crate) fn mentions_of(notes: &[leo_core::notes::Note], series: &str) -> Vec<
                     n.body[at..]
                         .split(|c: char| c.is_whitespace() || c == ')')
                         .next()
-                        .is_some_and(|link| link.contains(&needle))
+                        .is_some_and(|link| needles.iter().any(|n| link.contains(n.as_str())))
                 })
         })
         .collect();
