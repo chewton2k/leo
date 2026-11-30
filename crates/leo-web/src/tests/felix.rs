@@ -2624,6 +2624,105 @@ fn felix_renames_pins_restores_and_deletes_folders_only_when_asked_and_finds_old
 }
 
 #[test]
+fn remember_is_always_a_card_applies_through_act_and_is_undone_and_refuses_repeats() {
+    for access in ["ask", "auto"] {
+        let (mut state, _dir, _) = state_with(&[]);
+        let (streamer, _) = scripted(vec![
+            "<tool>{\"name\": \"remember\", \"line\": \"I study biology\"}</tool>",
+            "<tool>{\"name\": \"remember\", \"line\": \"  i STUDY   biology \"}</tool>",
+            "Done.",
+        ]);
+        state.chat = Some(streamer);
+        let lines = chat_lines_with(&state, "remember I study biology", Some(access));
+        let cards: Vec<&serde_json::Value> =
+            lines.iter().filter_map(|l| l.get("proposal")).collect();
+        assert_eq!(
+            cards.len(),
+            2,
+            "{access}: the repeat is a card too until applied"
+        );
+        assert_eq!(cards[0]["kind"], "remember");
+        assert!(
+            cards[0].get("state").is_none(),
+            "{access}: not applied at once"
+        );
+        assert!(crate::memory::list(&state.chats).unwrap().is_empty());
+        let act = |p: &serde_json::Value| {
+            json_of(run(crate::routes::organize::act_route(
+                State(state.clone()),
+                Json(serde_json::from_value(p.clone()).unwrap()),
+            )))
+        };
+        let applied = act(cards[0]);
+        assert_eq!(applied["state"], "applied");
+        let kept = crate::memory::list(&state.chats).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].line, "I study biology");
+        let desk = &mut tools::Desk::new(vec![], 8000);
+        let again = crate::routes::organize::run(
+            &state,
+            desk,
+            tools::Access::Ask,
+            &tools::Call {
+                name: "remember".into(),
+                args: serde_json::json!({"line": "i study BIOLOGY"}),
+            },
+        );
+        assert_eq!(
+            again.result,
+            "That did not work: that is already remembered."
+        );
+        let blank = crate::routes::organize::run(
+            &state,
+            desk,
+            tools::Access::Ask,
+            &tools::Call {
+                name: "remember".into(),
+                args: serde_json::json!({"line": "  "}),
+            },
+        );
+        assert!(blank.result.starts_with("That did not work:"));
+        act(&applied["undo"]);
+        assert!(crate::memory::list(&state.chats).unwrap().is_empty());
+    }
+    for access in [tools::Access::Ask, tools::Access::Auto] {
+        assert!(tools::manual_for(access).contains("### remember"));
+    }
+    assert!(!tools::manual_for(tools::Access::Read).contains("### remember"));
+    assert!(!tools::native_specs(tools::Access::Read)
+        .iter()
+        .any(|spec| spec.name == "remember"));
+}
+
+#[test]
+fn forgetting_by_undo_leaves_a_line_edited_since_it_was_added() {
+    let (state, _dir, _) = state_with(&[]);
+    let made = match crate::memory::add(&state.chats, "I study biology").unwrap() {
+        crate::memory::Put::Done(made) => made,
+        other => panic!("{other:?}"),
+    };
+    let undo = serde_json::json!({
+        "kind": "forget",
+        "summary": "Forget",
+        "id": made.id,
+        "line": made.line,
+    });
+    crate::memory::edit(&state.chats, made.id, "I study chemistry").unwrap();
+    let refused = json_of(run(crate::routes::organize::act_route(
+        State(state.clone()),
+        Json(serde_json::from_value(undo).unwrap()),
+    )));
+    assert_eq!(
+        refused["error"],
+        "that line was changed or removed since Felix added it"
+    );
+    assert_eq!(
+        crate::memory::list(&state.chats).unwrap()[0].line,
+        "I study chemistry"
+    );
+}
+
+#[test]
 fn a_follow_up_in_the_same_chat_reuses_one_warm_session_and_sends_only_whats_new() {
     struct Echo {
         heard: Arc<Mutex<Vec<String>>>,

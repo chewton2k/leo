@@ -5,9 +5,11 @@ pub(crate) mod boards;
 pub(crate) mod combine;
 pub(crate) mod downloads;
 pub(crate) mod felix;
+pub(crate) mod filters;
 pub(crate) mod housekeeping;
 pub(crate) mod insert;
 pub(crate) mod margin;
+pub(crate) mod memory;
 pub(crate) mod notes;
 pub(crate) mod organize;
 pub(crate) mod pictures;
@@ -84,6 +86,7 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .route("/api/calendar/refresh", post(crate::calendar::refresh_now))
         .route("/api/calendar/last", get(crate::calendar::last))
+        .route("/api/calendar/mentions", get(crate::calendar::mentions))
         .route(
             "/api/briefing",
             get(crate::briefing::get).post(crate::briefing::make),
@@ -156,6 +159,11 @@ pub(crate) fn router(state: AppState) -> Router {
         .route(
             "/api/margin",
             get(margin::settings).post(margin::change_settings),
+        )
+        .route("/api/memory", get(memory::list).post(memory::add))
+        .route(
+            "/api/memory/{id}",
+            axum::routing::patch(memory::edit).delete(memory::remove),
         )
         .route("/api/notes/{id}/related", get(related::related_notes))
         .route("/api/notes/unopened", get(list_unopened))
@@ -253,6 +261,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/pane-resize.js", script(assets::PANE_RESIZE_JS))
         .route("/api/chat", post(chat_reply).layer(text_limit()))
         .route("/api/quiz/mark", post(felix::mark_quiz))
+        .route("/api/filters/understand", post(filters::understand))
         .route(
             "/api/chat/compact",
             post(felix::compact_chat).layer(axum::extract::DefaultBodyLimit::max(

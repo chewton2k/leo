@@ -89,7 +89,7 @@ async function boardsFixture(browser, run, { width = 1280, height = 800 } = {}) 
     const SEARCH_STEP=60;const noteHash=id=>'#/n/'+enc(id);const split=()=>false;
     ${sheets.slice(sheets.indexOf('async function openTitle('), sheets.indexOf('function openSearch('))}
     ${read('app/boards.js')}
-    const actions={'kanban-new-board':()=>kanbanNewBoard(),'kanban-board-menu':kanbanBoardMenu,'kanban-column-menu':kanbanColumnMenu,'kanban-add-card':el=>kanbanComposer(el.dataset.col),'kanban-add-column':()=>kanbanAddColumn(),'kanban-open-card':el=>kanbanCardPanel(el.dataset.card),close:()=>closeSheet(),'open-title':el=>openTitle(el.dataset.title||'')};
+    const actions={'kanban-new-board':()=>kanbanNewBoard(),'kanban-board-menu':kanbanBoardMenu,'kanban-column-menu':kanbanColumnMenu,'kanban-views':kanbanViewsMenu,'kanban-add-card':el=>kanbanComposer(el.dataset.col),'kanban-add-column':()=>kanbanAddColumn(),'kanban-open-card':el=>kanbanCardPanel(el.dataset.card),close:()=>closeSheet(),'open-title':el=>openTitle(el.dataset.title||'')};
     document.addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(!el||!actions[el.dataset.action])return;e.preventDefault();Promise.resolve(actions[el.dataset.action](el)).catch(fail);});
     ${escapeCapture}
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.scrim'))closeSheet();});
@@ -1292,5 +1292,131 @@ test('a right click on a card, or Shift+F10, opens its quick actions and never t
     await page.keyboard.press('Escape');
     await mail.click();
     await expect(page.locator('#kanban-card-title')).toHaveValue('Email tutor <b>now</b>');
+  });
+});
+
+const viewItem = (page, name) => page.getByRole('menuitem', { name }).or(page.getByRole('menuitemradio', { name }));
+const openViews = async page => { await page.locator('.views-chip').click(); await expect(page.locator('.popup-menu')).toBeVisible(); };
+
+test('a board filters by priority and words, saves a view that survives a reload, and All cards clears it', async ({ browser }) => {
+  await boardsFixture(browser, async page => {
+    await expect(page.locator('.kanban-filter')).toHaveCount(1);
+    const priority = page.locator('[data-kanban-filter="priority"]');
+    const words = page.locator('[data-kanban-filter="words"]');
+    await priority.selectOption('high');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Write essay']);
+    expect(await titles(page, 'kdoing0001')).toEqual([]);
+    await expect(page.locator('[data-count-col="ktodo00001"]')).toHaveText('1');
+    await expect(page.locator('[data-count-col="kdoing0001"]')).toHaveText('0');
+    await priority.selectOption('');
+    await words.fill('CHAPTER');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Read chapter 3']);
+    await words.fill('due soon');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Write essay']);
+    await words.fill('outline');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Write essay']);
+    await words.fill('chapter');
+    await priority.selectOption('none');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Read chapter 3']);
+    await expect(page.locator('.views-chip')).not.toHaveClass(/\bon\b/);
+
+    await openViews(page);
+    await viewItem(page, 'Save view…').click();
+    await page.locator('#views-yes').click();
+    await expect(page.locator('.toast')).toContainText('Give the view a name.');
+    await expect(page.locator('#views-name')).toBeVisible();
+    await page.locator('#views-name').fill('Reading');
+    await page.locator('#views-name').press('Enter');
+    await expect(page.locator('.scrim')).toHaveCount(0);
+    await expect(page.locator('.views-chip')).toHaveText('Reading');
+    await expect(page.locator('.views-chip')).toHaveClass(/\bon\b/);
+    await expect(page.locator('.views-chip')).toHaveAttribute('aria-label', 'Views, Reading');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-bwork00001')))).toEqual([{ name: 'Reading', words: 'chapter', priority: 'none', column: '' }]);
+    expect(await page.evaluate(() => localStorage.getItem('leo-view-bwork00001'))).toBe('Reading');
+
+    await words.fill('chapte');
+    await expect(page.locator('.views-chip')).not.toHaveClass(/\bon\b/);
+    expect(await page.evaluate(() => localStorage.getItem('leo-view-bwork00001'))).toBe(null);
+    await openViews(page);
+    await viewItem(page, 'Reading').click();
+    await expect(words).toHaveValue('chapter');
+
+    await page.reload();
+    await expect(page.locator('.kanban-col')).toHaveCount(3);
+    await expect(page.locator('.views-chip')).toHaveText('Reading');
+    await expect(words).toHaveValue('chapter');
+    await expect(priority).toHaveValue('none');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Read chapter 3']);
+    expect(await titles(page, 'kdoing0001')).toEqual([]);
+
+    await openViews(page);
+    await expect(page.getByRole('menuitemradio', { name: 'Reading' })).toHaveAttribute('aria-checked', 'true');
+    await viewItem(page, 'All cards').click();
+    await expect(page.locator('.views-chip')).toHaveText('Views');
+    await expect(words).toHaveValue('');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Write essay', 'Read chapter 3']);
+    await expect(page.locator('[data-count-col="kdoing0001"]')).toHaveText('1');
+
+    await openViews(page);
+    await expect(page.getByRole('menuitemradio', { name: 'All cards' })).toHaveAttribute('aria-checked', 'true');
+    await viewItem(page, 'Reading').click();
+    expect(await titles(page, 'ktodo00001')).toEqual(['Read chapter 3']);
+    expect(await titles(page, 'kdoing0001')).toEqual([]);
+  });
+});
+
+test('a view renames and deletes, refuses a clashing name and a twenty-first view, and ignores a column that is gone', async ({ browser }) => {
+  await boardsFixture(browser, async page => {
+    await page.evaluate(() => localStorage.setItem('leo-views-bwork00001', JSON.stringify([{ name: 'Urgent', words: '', priority: 'high', column: 'gone000000' }, { name: 'Mail', words: 'email', priority: '', column: '' }])));
+    await openViews(page);
+    await viewItem(page, 'Urgent').click();
+    await expect(page.locator('[data-kanban-filter="column"]')).toHaveValue('');
+    expect(await titles(page, 'ktodo00001')).toEqual(['Write essay']);
+    await expect(page.locator('.views-chip')).toHaveText('Urgent');
+
+    await openViews(page);
+    await viewItem(page, 'Rename view…').click();
+    await expect(page.locator('#views-name')).toHaveValue('Urgent');
+    await page.locator('#views-name').fill('mail');
+    await page.locator('#views-yes').click();
+    await expect(page.locator('.toast')).toContainText('Another view already has that name.');
+    await page.locator('#views-name').fill('Important');
+    await page.locator('#views-yes').click();
+    await expect(page.locator('.views-chip')).toHaveText('Important');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-bwork00001')).map(v => v.name))).toEqual(['Important', 'Mail']);
+
+    await openViews(page);
+    await viewItem(page, 'Delete view').click();
+    await expect(page.locator('.views-chip')).toHaveText('Views');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-bwork00001')).map(v => v.name))).toEqual(['Mail']);
+    expect(await page.evaluate(() => localStorage.getItem('leo-view-bwork00001'))).toBe(null);
+
+    await page.evaluate(() => localStorage.setItem('leo-views-bwork00001', JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ name: 'View ' + i, words: '', priority: '', column: '' })))));
+    await openViews(page);
+    await viewItem(page, 'Save view…').click();
+    await page.locator('#views-name').fill('One too many');
+    await page.locator('#views-yes').click();
+    await expect(page.locator('.toast')).toContainText('You can keep up to 20 views.');
+    await expect(page.locator('#views-name')).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-bwork00001')).length)).toBe(20);
+    await page.locator('#views-name').fill('view 3');
+    await page.locator('#views-yes').click();
+    await expect(page.locator('.toast').last()).toContainText('Another view already has that name.');
+    await expect(page.locator('#views-name')).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-bwork00001')).length)).toBe(20);
+  });
+});
+
+test('keyboard moves work on the cards a filter shows and leave the hidden ones alone', async ({ browser }) => {
+  await boardsFixture(browser, async page => {
+    await page.locator('[data-kanban-filter="priority"]').selectOption('high');
+    await page.locator('[data-card="cessay0001"]').focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(() => titles(page, 'kdoing0001')).toEqual(['Write essay']);
+    await expect(page.locator('[data-card="cessay0001"]')).toBeFocused();
+    await settled(page);
+    await expect.poll(() => saved(page, 'bwork00001')).toEqual(['ktodo00001:Read chapter 3', 'kdoing0001:Email tutor <b>now</b>', 'kdoing0001:Write essay']);
+    await page.locator('[data-kanban-filter="priority"]').selectOption('');
+    expect(await titles(page, 'kdoing0001')).toEqual(['Email tutor <b>now</b>', 'Write essay']);
   });
 });

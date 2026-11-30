@@ -138,3 +138,129 @@ function closeOnOutsidePress(inside, leave) {
     }, fail);
   });
 }
+
+const VIEWS_MOST = 20;
+const VIEWS_NAME_MAX = 40;
+
+function viewsStore(scope) {
+  const lists = `leo-views-${scope}`;
+  const now = `leo-view-${scope}`;
+  const get = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+  const put = (key, value) => { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch (e) {} };
+  const all = () => {
+    try {
+      const rows = JSON.parse(get(lists));
+      return Array.isArray(rows) ? rows.filter((v) => v && typeof v.name === 'string' && v.name).slice(0, VIEWS_MOST) : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  return { all, save: (rows) => put(lists, JSON.stringify(rows)), pick: (name) => put(now, name), current: () => all().find((v) => v.name === get(now)) || null };
+}
+
+function viewsControls(attr, filter, noun, selects) {
+  const option = (field) => ([value, text]) => `<option value="${esc(value)}"${value === filter[field] ? ' selected' : ''}>${esc(text)}</option>`;
+  const box = ([field, name, options]) => `<label class="select-control"><select data-${attr}="${field}" aria-label="${esc(name)}">${options.map(option(field)).join('')}</select>${ICON.chevron}</label>`;
+  return `<label class="field">${ICON.search}<input type="text" data-${attr}="words" value="${esc(filter.words)}" placeholder="Filter ${noun}" aria-label="Filter ${noun} by words" title="Press Enter to describe a filter in a sentence. Only your sentence and filter names go to the quick model, which may be cloud, never your ${noun}." autocomplete="off" spellcheck="false"></label>${selects.map(box).join('')}`;
+}
+
+let viewsThinking = false;
+
+async function viewsUnderstand(input, kind, selects, apply, here) {
+  const sentence = input.value.trim();
+  const field = input.closest('.field');
+  if (!field || viewsThinking || sentence.split(/\s+/).length < 3) return;
+  if (sentence.length > 300) return toast('Describe the filter in up to 300 characters.', { bad: true });
+  const choices = {};
+  const ids = {};
+  for (const [name, , options] of selects) {
+    const rows = options.filter(([id]) => id);
+    choices[name] = rows.map(([, text]) => text);
+    ids[name] = new Map(rows.map(([id, text]) => [text, id]));
+  }
+  const where = here();
+  const idle = field.firstElementChild.outerHTML;
+  field.firstElementChild.outerHTML = '<svg class="margin-drop" aria-hidden="true"><use href="#leo-mark"/></svg>';
+  viewsThinking = true;
+  input.readOnly = true;
+  try {
+    const { filter } = await api('/api/filters/understand', { method: 'POST', body: { sentence, kind, choices } });
+    if (here() !== where) return;
+    apply({ words: filter.words || '', ...Object.fromEntries(selects.map(([name]) => [name, ids[name].get(filter[name]) || ''])) });
+  } catch (e) {
+    fail(e);
+  } finally {
+    field.firstElementChild.outerHTML = idle;
+    viewsThinking = false;
+    input.readOnly = false;
+  }
+}
+
+const viewsTitle = (name) => (name ? `Views, ${name}` : 'Views');
+
+function viewsChip(name, action) {
+  return `<button type="button" class="chip pick-chip views-chip${name ? ' on' : ''}" data-action="${action}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(viewsTitle(name))}">${ICON.list}<span>${esc(name || 'Views')}</span></button>`;
+}
+
+function viewsChipSync(chip, name) {
+  if (!chip) return;
+  chip.classList.toggle('on', Boolean(name));
+  chip.setAttribute('aria-label', viewsTitle(name));
+  chip.lastElementChild.textContent = name || 'Views';
+}
+
+function viewsAsk({ title, value = '', yes, take }) {
+  const box = sheet(`<h3>${esc(title)}</h3><label class="field">${ICON.pen}<input id="views-name" value="${esc(value)}" maxlength="${VIEWS_NAME_MAX}" placeholder="Name, e.g. This week" aria-label="View name" autocomplete="off"></label>${sheetButtons([yes, 'id="views-yes"'])}`);
+  const input = $('#views-name', box);
+  const send = () => {
+    const wrong = take(input.value.replace(/\s+/g, ' ').trim());
+    if (!wrong) return closeSheet();
+    toast(wrong, { bad: true });
+    input.focus();
+  };
+  $('#views-yes', box).addEventListener('click', send);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); }
+  });
+  input.select();
+}
+
+function viewsMenu(owner, store, { label, all, on, take, apply, done }) {
+  const list = store.all();
+  const current = store.current()?.name || '';
+  const taken = (name) => list.find((v) => v.name.toLowerCase() === name.toLowerCase());
+  const save = (name) => {
+    if (!name) return 'Give the view a name.';
+    const same = taken(name);
+    if (same && same.name !== current) return 'Another view already has that name.';
+    if (!same && list.length >= VIEWS_MOST) return `You can keep up to ${VIEWS_MOST} views. Delete one to save another.`;
+    const view = { name, ...take() };
+    store.save(same ? list.map((v) => (v === same ? view : v)) : [...list, view]);
+    store.pick(name);
+    done();
+  };
+  const rename = (name) => {
+    if (!name) return 'Give the view a name.';
+    const same = taken(name);
+    if (same && same.name !== current) return 'Another view already has that name.';
+    store.save(list.map((v) => (v.name === current ? { ...v, name } : v)));
+    store.pick(name);
+    done();
+  };
+  const remove = () => {
+    store.save(list.filter((v) => v.name !== current));
+    store.pick('');
+    done();
+  };
+  popupMenu(owner, {
+    label,
+    rows: [
+      ...list.map((v) => ({ text: v.name, checked: v.name === current, run: () => { store.pick(v.name); apply(v); } })),
+      { text: all, checked: !current && !on, run: () => { store.pick(''); apply(null); } },
+      { line: true },
+      { text: 'Save view…', icon: ICON.plus, run: () => viewsAsk({ title: 'Save view', yes: 'Save', take: save }) },
+      { text: 'Rename view…', icon: ICON.pen, off: !current, run: () => viewsAsk({ title: 'Rename view', value: current, yes: 'Rename', take: rename }) },
+      { text: 'Delete view', icon: ICON.trash, danger: true, off: !current, run: remove },
+    ],
+  });
+}

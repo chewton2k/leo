@@ -29,6 +29,12 @@ body.kanban-dragging .kanban-tab.kanban-over { display: inline-flex; }
 .kanban-title { flex: 0 1 auto; width: auto; field-sizing: content; min-width: 2ch; max-width: 100%; padding: 0; border: 0; outline: none; font: inherit; color: inherit; background: none; text-overflow: ellipsis; }
 .kanban-count { flex: none; min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .select-control.kanban-more { flex: none; width: 92px; }
+.kanban-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.kanban-filter .field { flex: 1 1 180px; max-width: 280px; }
+.kanban-filter .field input { padding: 6px 0; font-size: var(--fs-base); }
+.kanban-filter .select-control { flex: none; width: 168px; }
+.kanban-filter .select-menu-button { min-height: 34px; font-size: var(--fs-sm); }
+.kanban-filter .views-chip { margin-left: auto; }
 .kanban-more > select { appearance: none; width: 100%; padding: 6px 28px 6px 10px; border: 0; border-radius: var(--r-tile); background: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 550; }
 .kanban-more .select-menu-button { justify-content: flex-start; min-height: 32px; padding: 0 8px 0 10px; gap: 4px; border: 0; border-radius: var(--r-tile); background: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 550; }
 .kanban-more .select-menu-button:hover, .kanban-more .select-menu-button[aria-expanded="true"] { background: var(--surface-2); color: var(--text); box-shadow: none; }
@@ -194,7 +200,7 @@ body.kanban-panel-on .kanban-layout { grid-template-columns: minmax(0, 1fr) min(
   .kanban-head .btn.kanban-add-col { display: none; }
 }
 @media print {
-  .kanban-add-card, .kanban-add-col, .kanban-tab-new, .kanban-more, .kanban-col-more { display: none; }
+  .kanban-add-card, .kanban-add-col, .kanban-tab-new, .kanban-more, .kanban-col-more, .kanban-filter { display: none; }
   .kanban-layout { height: auto; }
   .kanban-cols, .kanban-cards { overflow: visible; }
 }

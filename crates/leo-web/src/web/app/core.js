@@ -109,6 +109,7 @@ const chat = felix.create({
   onOrganized: (proposal) => {
     const made = proposal.state === 'applied' && FELIX_MAKES[proposal.kind];
     if (made && proposal.undo?.[made]) inkLand(proposal.undo[made], true);
+    if (proposal.kind === 'remember' || proposal.kind === 'forget') return;
     if (MARGIN_KINDS.includes(proposal.kind)) {
       const open = paneWith(proposal.note);
       if (open) withPane(open, () => marginLoad(open.s)).catch(fail);
@@ -974,6 +975,7 @@ async function showNote(id, { fresh = null, draft = null, pane = panes[0] } = {}
     drawOriginals(note, pane);
     hideAskFloat();
     s.doc = leoDoc.mount(inPane('#doc', pane), { source: s.edit.body, outline: inPane('.note-outline', pane), onChange: (text) => { changed(s, text); marginEdited(s); readSoon(s, text); }, placeholder: 'Write, or paste anything', dir: note.directory || '', onPictures: (files) => addPictures(s, files), onSelection: (has) => placeAskFloat(has), noteTools: true, foldKey: note.id || '', active: () => here() === pane, scroller: main ? window : pane.el });
+    kanbanMention(inPane('#doc', pane), true);
     inPane('#doc', pane).addEventListener('leo-folds', () => { if (pane.s === s) withPane(pane, marginDraw); });
     withPane(pane, () => marginMount(s, current)).catch(fail);
     withPane(pane, () => restoreAside(held));

@@ -173,6 +173,7 @@ pub(crate) fn run(state: &AppState, desk: &mut tools::Desk, access: Access, call
         "add_margin_note" => add_margin_note(state, desk, call),
         "restore_note" => restore_note(state, call),
         "delete_folder" => delete_folder(state, call),
+        "remember" => remember(state, call),
         "restore_folder" => restore_folder(state, call),
         name if crate::board_tools::changes(name) => {
             crate::board_tools::propose(&state.chats, call)
@@ -215,6 +216,8 @@ pub(crate) fn summary_of(p: &Proposal) -> String {
         | Proposal::AddMarginNote { summary, .. }
         | Proposal::RemoveMarginNote { summary, .. }
         | Proposal::DeleteFolder { summary, .. }
+        | Proposal::Remember { summary, .. }
+        | Proposal::Forget { summary, .. }
         | Proposal::AddCard { summary, .. }
         | Proposal::UpdateCard { summary, .. }
         | Proposal::MoveCard { summary, .. }
@@ -397,6 +400,21 @@ fn delete_folder(state: &AppState, call: &Call) -> Result<Proposal, String> {
         })
     })
     .map_err(|_| format!("there is no folder \"{path}\""))
+}
+
+fn remember(state: &AppState, call: &Call) -> Result<Proposal, String> {
+    let line = call.text("line").trim().to_string();
+    if line.is_empty() {
+        return Err("give the line to remember".into());
+    }
+    match crate::memory::has(&state.chats, &line) {
+        Ok(true) => Err("that is already remembered".into()),
+        Ok(false) => Ok(Proposal::Remember {
+            summary: format!("Remember “{line}”"),
+            line,
+        }),
+        Err(_) => Err("leo could not read what Felix remembers".into()),
+    }
 }
 
 fn restore_folder(state: &AppState, call: &Call) -> Result<Proposal, String> {
@@ -1626,6 +1644,30 @@ pub(crate) async fn act(
                 },
             ))
         }
+        Proposal::Remember { line, .. } => match crate::memory::add(&state.chats, line) {
+            Ok(crate::memory::Put::Done(made)) => Ok((
+                serde_json::json!({ "id": made.id }),
+                Proposal::Forget {
+                    summary: format!("Forget “{}”", made.line),
+                    id: made.id,
+                    line: made.line,
+                },
+            )),
+            Ok(crate::memory::Put::Twice) => Err("Felix already remembers that".into()),
+            Ok(crate::memory::Put::Empty) => Err("there is nothing to remember".into()),
+            _ => Err("leo could not use what Felix remembers".into()),
+        },
+        Proposal::Forget { id, line, .. } => match crate::memory::forget(&state.chats, *id, line) {
+            Ok(true) => Ok((
+                serde_json::Value::Null,
+                Proposal::Remember {
+                    summary: format!("Remember “{line}”"),
+                    line: line.clone(),
+                },
+            )),
+            Ok(false) => Err("that line was changed or removed since Felix added it".into()),
+            Err(_) => Err("leo could not use what Felix remembers".into()),
+        },
         Proposal::RestoreFolder { ids, dirs, .. } => {
             let body: trash::TrashChoice = parse(serde_json::json!({ "ids": ids, "dirs": dirs }))?;
             let _ = trash::restore_many(State(state.clone()), Json(body))

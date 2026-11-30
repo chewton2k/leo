@@ -1083,7 +1083,7 @@ pub fn prompt_within(
     room: usize,
     memory: Option<&crate::chats::Memory>,
 ) -> (String, String) {
-    prompt_material(notes, documents, messages, room, room, memory)
+    prompt_material(notes, documents, messages, room, room, memory, "")
 }
 
 pub fn study_rules_block() -> String {
@@ -1097,8 +1097,13 @@ pub fn prompt_material(
     room: usize,
     material_room: usize,
     memory: Option<&crate::chats::Memory>,
+    remembered: &str,
 ) -> (String, String) {
-    let system = format!("{BASE}\n\n{REPLY_STYLE}\n\n{HELPING}\n\n{STUDY_FIRST}");
+    let mut system = format!("{BASE}\n\n{REPLY_STYLE}\n\n{HELPING}\n\n{STUDY_FIRST}");
+    if !remembered.is_empty() {
+        let fence = fence();
+        system.push_str(&format!("\n\n<what_the_user_asked_you_to_remember_{fence}>\nThese are the user's own notes about themselves and their preferences.\n{remembered}</what_the_user_asked_you_to_remember_{fence}>"));
+    }
     let zone = iana_time_zone::get_timezone().ok();
     let mut user = material_line();
     user.push_str(&documents_within(

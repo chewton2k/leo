@@ -172,7 +172,15 @@ body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; user-selec
 .cal-pop::before { content: ''; flex: none; height: 24px; }
 .cal-more { align-self: flex-start; padding: 0 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .cal-side { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 18px; padding: 14px 14px 24px; border-radius: var(--radius); background: var(--tint); }
-.cal-side > * { flex-shrink: 0; }
+.cal-side > *, .cal-tray-body > * { flex-shrink: 0; }
+.cal-tray-body { display: contents; }
+.cal-filter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.cal-filter .field { grid-column: 1 / -1; min-width: 0; }
+.cal-filter .field input { padding: 6px 0; font-size: var(--fs-base); }
+.cal-filter .select-control { width: auto; }
+.cal-filter .select-menu-button { min-height: 34px; font-size: var(--fs-sm); }
+.cal-filter .views-chip { justify-self: start; }
+.cal-hidden { margin: 0; }
 .cal-tasks-head { display: flex; align-items: center; justify-content: space-between; }
 .cal-tasks-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
 .cal-tasks-head .icon-btn { width: 28px; height: 28px; }
@@ -233,6 +241,7 @@ h2.cal-peek-title { margin-left: 0; padding: 4px 0; }
   .cal-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .cal-side:not(.peek) { grid-row: 1; max-height: 200px; gap: 12px; padding: 10px 14px; }
   .cal-side:not(.peek) .cal-mini { display: none; }
+  .cal-side:not(.peek) .cal-filter { order: 9; }
   .cal-page:has(> .cal-side.peek) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .cal-side.peek { position: fixed; z-index: 40; inset: calc(var(--top) + 61px) var(--right) 0 var(--side); border: 0; background: var(--raised); }
   .cal-status { display: none; }

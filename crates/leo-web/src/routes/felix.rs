@@ -510,7 +510,7 @@ pub(crate) struct MarkBody {
 const SURE: [&str; 4] = ["", "sure", "think", "guess"];
 const THINKING_READ_CHARS: usize = 2_000;
 
-fn sealed(said: &str) -> String {
+pub(crate) fn sealed(said: &str) -> String {
     said.trim().replace("</", "&lt;/")
 }
 
@@ -2097,7 +2097,7 @@ pub(crate) async fn chat_reply(
         Ok(found) => found,
         Err(code) => return code.into_response(),
     };
-    let (documents, memory) = {
+    let (documents, memory, remembered) = {
         let chats_dir = state.chats.clone();
         let chat = body.chat.clone();
         let files = body.files.clone();
@@ -2113,7 +2113,8 @@ pub(crate) async fn chat_reply(
                 .as_deref()
                 .and_then(|id| chats::load(&chats_dir, id))
                 .and_then(|c| c.memory);
-            (documents, memory)
+            let remembered = crate::memory::list(&chats_dir).unwrap_or_default();
+            (documents, memory, remembered)
         })
         .await
         {
@@ -2137,6 +2138,7 @@ pub(crate) async fn chat_reply(
         room,
         documents_room,
         memory.as_ref(),
+        &crate::memory::prompt_block(&remembered),
     );
     system.push_str("\n\n");
     system.push_str(tools::MARKING);
@@ -2178,6 +2180,7 @@ pub(crate) async fn chat_reply(
         documents_room,
         crate::warm::config_stamp(),
         light,
+        crate::memory::hash(&remembered),
     ));
     let documents_seen: std::collections::BTreeSet<u64> =
         documents.iter().map(crate::warm::hash_of).collect();
