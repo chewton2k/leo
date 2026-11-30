@@ -708,6 +708,17 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   Failed sessions fall back with a fresh
   read cache; provider context accounting still bounds each retained session.
 
+- What Felix remembers (2026-11-30, the user's call; preview card 7, "a new settings
+  tab that is under memory for this"): Settings → Memory holds lines the person
+  wants Felix to know (rows of text with Edit and Delete, a field to add one, the
+  hint "Used in every chat. Felix reads the first 2,000 characters. Your edits
+  always win."). They sit in leo.db `felix_memory`, on this computer only, never in
+  an export, any number of any length. Felix's chat reads them in its system
+  prompt in the order they were added, cut on a line boundary at 2,000 characters
+  with the number left out named; margin reads and Quick Leo never get them. A
+  blank line or a repeat (ignoring case and spacing) is refused with a sentence;
+  Delete asks first. Any edit starts the chat on a fresh warm session.
+
 - Idle compaction (2026-11-02, the user's request; usage drained fast): 30 s
   before the provider's prompt cache expires (`warm::compact_after`, sent as
   `compact_after` on each answer's `done` line: Codex 29.5 min; ten minutes,
@@ -1757,6 +1768,9 @@ Board tabs show only their names (2026-11-16); columns keep their card counts.
 
 - Settings (`SettingsApi`, `leo_host::WebSettings`): one model picker
   per AI with prices and effort chips.
+
+- Memory section (2026-11-30, the user's call): `#/settings/memory` follows Felix in the
+  leo group (book icon) with one card, What Felix remembers; see Felix.
 
 - Theme (2026-10-14, the user's request): Settings → Appearance picks Match
   this device, Light or Dark, kept per browser in `leo-theme`. Theme and Felix

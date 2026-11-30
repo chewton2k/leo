@@ -116,6 +116,19 @@ const actions = {
   'open-title': (el) => openTitle(el.dataset.title || ''),
   'toggle-search': () => toggleQuickLeo(),
   menu,
+  'memory-add': () => memoryAdd().catch(fail),
+  'memory-edit': (el) => {
+    state.memoryEditing = Number(el.dataset.id);
+    drawSettings(state.settings);
+    $('[data-memory-edit]')?.focus();
+  },
+  'memory-save': (el) => memorySave(Number(el.dataset.id)).catch(fail),
+  'memory-cancel': () => {
+    state.memoryEditing = 0;
+    drawSettings(state.settings);
+  },
+  'memory-delete': (el) => memoryDeleteAsk(el),
+  'memory-delete-now': (el) => memoryDeleteNow(el).catch(fail),
   'calendar-add': () => addCalendar().catch(fail),
   'calendar-remove': (el) => removeCalendar(el).catch(fail),
   'calendar-more': () => {

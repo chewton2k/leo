@@ -702,6 +702,7 @@ read (root CLAUDE.md, 2026-11-17).
   outside the slot mutex and off async workers. Only unchanged history plus the
   last reply/new message can continue. Automatic note retrieval is separate from
   warm capacity: reducing excerpts must not evict a long conversation early.
+- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order within the first `MEMORY_READ_CHARS` (2,000), cut on a line boundary and saying how many were left out; `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember>`, never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session.
 - Idle compaction: 30 s before that lifetime ends (`warm::compact_after`, sent
   as `compact_after` on each answer's `done` line; ten minutes, `COMPACT_IDLE_MS`,
   for providers without a known cache, 2026-11-21, the user's call) the page POSTs
@@ -1576,6 +1577,7 @@ a modal.
   `settings-navigation.test.js` fails on an unknown section, a duplicate id or
   an id no source draws. Routes stay `#/settings/<section>`; `#/trash` still
   works and a bare `#/settings` never reopens Trash.
+- Memory is a Settings section (`#/settings/memory`, after Felix; 2026-11-30, the user's call): one card, What Felix remembers (`data-find="felix-memory"`), its lines each with Edit (in place, Save or Enter) and Delete (`confirmSheet`), and a field to add one.
 - Usage is a Settings page (`#/settings/usage`, under This app; 2026-11-21, the user's
   call, replacing the sheet): Plan limits on top, then Felix activity (moved from Writing
   AI), not the icon rail or the phone More sheet. Ordinary Settings reads never refresh

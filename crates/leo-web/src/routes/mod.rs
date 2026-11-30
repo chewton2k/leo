@@ -8,6 +8,7 @@ pub(crate) mod felix;
 pub(crate) mod housekeeping;
 pub(crate) mod insert;
 pub(crate) mod margin;
+pub(crate) mod memory;
 pub(crate) mod notes;
 pub(crate) mod organize;
 pub(crate) mod pictures;
@@ -156,6 +157,11 @@ pub(crate) fn router(state: AppState) -> Router {
         .route(
             "/api/margin",
             get(margin::settings).post(margin::change_settings),
+        )
+        .route("/api/memory", get(memory::list).post(memory::add))
+        .route(
+            "/api/memory/{id}",
+            axum::routing::patch(memory::edit).delete(memory::remove),
         )
         .route("/api/notes/{id}/related", get(related::related_notes))
         .route("/api/notes/unopened", get(list_unopened))

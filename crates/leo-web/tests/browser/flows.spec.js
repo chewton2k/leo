@@ -5875,6 +5875,32 @@ test('choosing the model automatically can be turned off and stays off', async (
   await expect.poll(async () => (await (await page.request.get('/api/margin')).json()).auto_model).toBe(true);
 });
 
+test('Settings → Memory adds, edits and deletes a line Felix remembers', async ({ page }) => {
+  const tag = `m${Date.now()}`;
+  await page.goto('/#/settings/memory');
+  const card = page.locator('[data-find="felix-memory"]');
+  await expect(card).toContainText('Felix reads the first 2,000 characters');
+  await card.locator('#memory-new').fill(`I study biology ${tag}`);
+  await card.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(card).toContainText(`I study biology ${tag}`);
+  await card.locator('#memory-new').fill(`i STUDY biology ${tag}`);
+  await card.locator('#memory-new').press('Enter');
+  await expect(page.locator('.toast').last()).toContainText('already remembers');
+  await card.getByRole('button', { name: `Edit: I study biology ${tag}` }).click();
+  const edit = card.locator('[data-memory-edit]');
+  await edit.fill(`I study chemistry ${tag}`);
+  await edit.press('Enter');
+  await expect(card).toContainText(`I study chemistry ${tag}`);
+  await expect(card).not.toContainText(`biology ${tag}`);
+  await page.reload();
+  await expect(card).toContainText(`I study chemistry ${tag}`);
+  await card.getByRole('button', { name: `Delete: I study chemistry ${tag}` }).click();
+  await page.locator('.sheet [data-action="memory-delete-now"]').click();
+  await expect(card).not.toContainText(tag);
+  const kept = await (await page.request.get('/api/memory')).json();
+  expect(kept.lines.some((l) => l.line.includes(tag))).toBe(false);
+});
+
 test('the same step repeated in a row shows once with how many times', async ({ page }) => {
   const step = (text, tool = 'open_note') => JSON.stringify({ step: text, tool, found: [] });
   await page.route('**/api/chat', (route) => route.fulfill({ contentType: 'application/x-ndjson', body: [step('Read “Pipelining”'), step('Read “Pipelining” again (unchanged)'), step('Read “Pipelining” again (unchanged)'), step('Read “Pipelining” again (unchanged)'), step('Retried open note: "note" is missing.', 'open_note'), JSON.stringify({ t: 'It overlaps instructions.' }), JSON.stringify({ done: true })].join('\n') + '\n' }));

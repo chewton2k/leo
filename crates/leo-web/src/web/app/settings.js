@@ -9,7 +9,7 @@ const TASK_USE = {
   speech: 'Turns what was said into text while you record.',
 };
 
-const SETTINGS_WANTS = { shortcuts: ['dictation'], dictation: ['dictation'], models: ['speech'], calendar: ['calendar'], felix: ['margin'] };
+const SETTINGS_WANTS = { shortcuts: ['dictation'], dictation: ['dictation'], models: ['speech'], calendar: ['calendar'], felix: ['margin'], memory: ['memory'] };
 
 async function showSettings(section) {
   section = settingsSection(section);
@@ -25,9 +25,10 @@ async function showSettings(section) {
   refreshPanel(app, settingsFrame(section, skeleton(3, 'settings')));
   const wants = SETTINGS_WANTS[section] || [];
   const ask = (name, url) => (wants.includes(name) ? api(url).catch(() => null) : null);
-  const [page, calendar, speech, dictation, margin] = await Promise.all([api('/api/settings'), ask('calendar', '/api/calendar'), ask('speech', '/api/speech'), ask('dictation', '/api/dictation'), ask('margin', '/api/margin')]);
+  const [page, calendar, speech, dictation, margin, memory] = await Promise.all([api('/api/settings'), ask('calendar', '/api/calendar'), ask('speech', '/api/speech'), ask('dictation', '/api/dictation'), ask('margin', '/api/margin'), ask('memory', '/api/memory')]);
   if (mine !== seq) return;
   state.margin = margin;
+  state.memory = memory;
   state.calendar = calendar;
   state.speech = speech;
   state.dictation = dictation;
@@ -290,6 +291,67 @@ async function removeCalendar(el) {
   drawSettings(state.settings);
   toast(`Removed “${el.dataset.name}”.`);
 }
+
+function memoryCard(memory) {
+  if (!memory) return '';
+  const rows = memory.lines.map(({ id, line }) => (state.memoryEditing === id
+    ? `<div class="set-row"><input class="set-input grow" data-memory-edit="${id}" value="${esc(line)}" aria-label="Edit this line" autocomplete="off"><button class="btn primary sm" data-action="memory-save" data-id="${id}">Save</button><button class="btn plain sm" data-action="memory-cancel">Cancel</button></div>`
+    : `<div class="set-row"><span class="grow memory-line">${esc(line)}</span><button class="btn plain sm" data-action="memory-edit" data-id="${id}" aria-label="Edit: ${esc(line)}">Edit</button><button class="btn plain sm" data-action="memory-delete" data-id="${id}" data-line="${esc(line)}" aria-label="Delete: ${esc(line)}">Delete</button></div>`)).join('');
+  return `<section class="set-card" data-find="felix-memory">
+    <header><h3>What Felix remembers</h3></header>
+    <p class="hint">Used in every chat. Felix reads the first ${memory.reads.toLocaleString('en')} characters. Your edits always win.</p>
+    ${rows}
+    <div class="set-row"><input id="memory-new" class="set-input grow" placeholder="+ Add a line" aria-label="Add a line" autocomplete="off"><button class="btn primary sm" data-action="memory-add">Add</button></div>
+  </section>`;
+}
+
+function memoryChange(mine, change) {
+  if (mine !== seq || state.view !== 'settings' || !state.memory) return;
+  change(state.memory.lines);
+  state.memoryEditing = 0;
+  drawSettings(state.settings);
+}
+
+async function memoryAdd() {
+  const box = $('#memory-new');
+  if (!box?.value.trim()) return toast('Write a line first.', { bad: true });
+  const mine = seq;
+  const line = await api('/api/memory', { method: 'POST', body: { line: box.value } });
+  memoryChange(mine, (lines) => lines.push(line));
+  $('#memory-new')?.focus();
+}
+
+async function memorySave(id) {
+  const box = $(`[data-memory-edit="${id}"]`);
+  if (!box) return;
+  const mine = seq;
+  const line = await api(`/api/memory/${id}`, { method: 'PATCH', body: { line: box.value } });
+  memoryChange(mine, (lines) => { lines[lines.findIndex((l) => l.id === id)] = line; });
+}
+
+function memoryDeleteAsk(el) {
+  const box = confirmSheet({ title: 'Forget this line?', text: `Felix will stop remembering “${esc(el.dataset.line)}”. This cannot be undone.`, yes: 'Forget it', action: 'memory-delete-now', data: ` data-id="${esc(el.dataset.id)}"` });
+  box.returnFocus = el;
+  box.querySelector('[data-action="close"]').focus();
+}
+
+async function memoryDeleteNow(el) {
+  const id = Number(el.dataset.id), mine = seq;
+  await api(`/api/memory/${id}`, { method: 'DELETE' });
+  closeSheet();
+  memoryChange(mine, (lines) => lines.splice(lines.findIndex((l) => l.id === id), 1));
+}
+
+app.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !e.isComposing && e.target.matches?.('[data-memory-edit]')) {
+    e.stopPropagation();
+    return actions['memory-cancel']();
+  }
+  const box = e.key === 'Enter' && e.target.closest('#memory-new, [data-memory-edit]');
+  if (!box) return;
+  e.preventDefault();
+  (box.id ? memoryAdd() : memorySave(Number(box.dataset.memoryEdit))).catch(fail);
+});
 
 function settingsOption(value, label, current) {
   return `<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(label)}</option>`;
@@ -1215,6 +1277,7 @@ function drawSettings(page) {
   else if (section === 'writing') content = page.tasks.filter((task) => task.task === 'writing').map(taskCard).join('');
   else if (section === 'usage') content = `<section class="set-card usage-plans" data-find="usage-plans">${usagePlansInner(page)}</section>${felixUsageCard(page)}`;
   else if (section === 'felix') content = felixSettingsCards(state.margin, page);
+  else if (section === 'memory') content = memoryCard(state.memory);
   else if (section === 'calendar') content = calendarCard(state.calendar);
   else if (section === 'health') content = `<div id="app-health">${healthCards(state.health)}</div>`;
   else if (section === 'updates') content = `<div id="app-updates">${updatesCard(desktopApp)}</div>`;

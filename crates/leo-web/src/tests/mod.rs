@@ -11,6 +11,7 @@ mod errors;
 mod felix;
 mod housekeeping;
 mod margin;
+mod memory;
 mod notes;
 mod ollama;
 mod passages;
