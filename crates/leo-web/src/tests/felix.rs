@@ -2712,7 +2712,7 @@ fn forgetting_by_undo_leaves_a_line_edited_since_it_was_added() {
         State(state.clone()),
         Json(serde_json::from_value(undo).unwrap()),
     )));
-    assert_eq!(refused["error"], "That line changed since Felix added it.");
+    assert_eq!(refused["error"], "that line was changed or removed since Felix added it");
     assert_eq!(
         crate::memory::list(&state.chats).unwrap()[0].line,
         "I study chemistry"

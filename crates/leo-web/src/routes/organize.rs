@@ -1665,7 +1665,7 @@ pub(crate) async fn act(
                     line: line.clone(),
                 },
             )),
-            Ok(false) => Err("That line changed since Felix added it.".into()),
+            Ok(false) => Err("that line was changed or removed since Felix added it".into()),
             Err(_) => Err("leo could not use what Felix remembers".into()),
         },
         Proposal::RestoreFolder { ids, dirs, .. } => {

@@ -1278,7 +1278,9 @@ async function kanbanDrop() {
   if (!column) return kanbanRefresh();
   const after = d.item.previousElementSibling?.dataset.card || null;
   const back = { column: card.column, after: kanbanAbove(card) };
-  if (column === card.column && after === back.after) return;
+  const shown = kanbanCardsIn(card.column);
+  const at = shown.findIndex((c) => c.id === card.id);
+  if (column === card.column && after === (at > 0 ? shown[at - 1].id : null)) return;
   card.column = column;
   kanbanCounts();
   d.item.focus({ preventScroll: true });
