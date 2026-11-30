@@ -40,6 +40,11 @@ pub(crate) fn list(chats_dir: &Path) -> Result<Vec<Line>> {
     })
 }
 
+pub(crate) fn has(chats_dir: &Path, text: &str) -> Result<bool> {
+    let wanted = same(text);
+    Ok(list(chats_dir)?.iter().any(|l| same(&l.line) == wanted))
+}
+
 pub(crate) fn add(chats_dir: &Path, text: &str) -> Result<Put> {
     let text = text.trim();
     if text.is_empty() {

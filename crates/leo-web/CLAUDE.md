@@ -722,7 +722,7 @@ read (root CLAUDE.md, 2026-11-17).
   sessions (Claude Code MCP bridge, isolation-capable Codex, compatible Ollama),
   all generated from `tools::SPECS` and `check`ed. At most `MOST_STEPS` (12)
   steps and `MOST_PROPOSALS` (8) changes (every change tool counts). The text
-  manual stays under 14,500 bytes; manuals keep every parameter/return contract,
+  manual stays under 15,000 bytes; manuals keep every parameter/return contract,
   and all permitted tools stay discoverable (no keyword filtering). Broken JSON
   is repaired when it can be (`tools::repaired`) before refusal, then
   `Call::normalized` repairs what keeps its meaning (tool-name case, `options`
@@ -753,8 +753,8 @@ read (root CLAUDE.md, 2026-11-17).
 - Change tools become `Proposal` cards, validate against the store, run through
   POST `/api/felix/act` (reusing normal routes) and return the inverse as `undo`.
   edit_note/create_note Apply POSTs `/api/notes/{id}/suggestion` (409 unless
-  `find` is there exactly once). delete_folder and delete_board are always a
-  card, even in Auto. add_margin_note's quote must be in the note and it never
+  `find` is there exactly once). delete_folder, delete_board and remember (2026-11-30, the user's call) are
+  always a card, even in Auto; remember adds one line to Settings → Memory, Undo deletes it. add_margin_note's quote must be in the note and it never
   changes the note. `open_note` reads bounded `part`s that preserve every
   Unicode character.
 - Successful replies may contain only proposal, ask or quiz cards. Stopped means

@@ -109,6 +109,7 @@ const chat = felix.create({
   onOrganized: (proposal) => {
     const made = proposal.state === 'applied' && FELIX_MAKES[proposal.kind];
     if (made && proposal.undo?.[made]) inkLand(proposal.undo[made], true);
+    if (proposal.kind === 'remember' || proposal.kind === 'forget') return;
     if (MARGIN_KINDS.includes(proposal.kind)) {
       const open = paneWith(proposal.note);
       if (open) withPane(open, () => marginLoad(open.s)).catch(fail);

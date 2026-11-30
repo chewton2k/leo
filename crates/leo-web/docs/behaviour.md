@@ -918,7 +918,10 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   an open board after one applies (`BOARD_KINDS`). add_margin_note (`quote` must
   be in the note; Undo is `remove_margin_note`) redraws the open note's margin
   (`MARGIN_KINDS`); it never changes the note. The text manual stays under
-  14,500 bytes. `MOST_PROPOSALS` counts every change tool.
+  15,000 bytes. `MOST_PROPOSALS` counts every change tool.
+  remember (2026-11-30, the user's call; `line`) proposes one line for Settings → Memory as a card
+  in Ask and Auto alike, never applied at once; a line already in memory is refused. Apply
+  goes through `/api/felix/act` and its `undo` (`forget`) deletes that line; Felix can only add.
   A proposal still waiting for Apply in Felix's latest reply carries a small
   "Waiting for you" label with a dot in Felix's blue (no coloured edge; Apply stays an
   ink button); Apply or Dismiss removes it at once,
