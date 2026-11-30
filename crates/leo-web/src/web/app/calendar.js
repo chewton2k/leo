@@ -23,6 +23,16 @@ const CAL_STILL = ['cell', 'press'];
 const CAL_MONTH_CHIPS = 3;
 const KIND_LABEL = { assignment: 'Assignment', exam: 'Exam', meeting: 'Meeting', 'follow-up': 'Follow-up', deadline: 'Deadline', other: 'Other' };
 const KIND_ORDER = ['assignment', 'exam', 'meeting', 'follow-up', 'deadline', 'other'];
+const CAL_FROM = [['', 'Any source'], ['notes', 'From notes'], ['own', 'Not from notes']];
+const CAL_TIME = [['', 'Any time'], ['earlier', 'Earlier'], ['none', 'No date']];
+const calViews = viewsStore('tasks');
+
+function calFilterOf(view) {
+  const known = (options, value) => (options.some(([id]) => id === value) ? value : '');
+  return { words: String(view?.words ?? ''), from: known(CAL_FROM, view?.from), kind: KIND_ORDER.includes(view?.kind) ? view.kind : '', time: known(CAL_TIME, view?.time) };
+}
+
+cal.filter = calFilterOf(calViews.current());
 function kindChips(id, selected) {
   return `<div class="set-row column"><span class="set-label">Type</span><div class="chips task-kinds" id="${id}">${KIND_ORDER.map((k) => `<button type="button" class="chip pick-chip${selected === k ? ' on' : ''}" data-kind="${k}" aria-pressed="${selected === k}">${esc(KIND_LABEL[k])}</button>`).join('')}</div></div>`;
 }
@@ -534,17 +544,58 @@ function calTrayRow(task) {
   return `<div class="cal-tray-row" data-kind="task" data-id="${esc(task.id)}"${calMovable(task) ? ' data-drag="tray"' : ''} style="--tone: var(${task.date ? '--hue-red' : toneOfTask(task)})">${calCheck(task)}<button type="button" class="cal-open" data-action="cal-open" data-kind="task" data-id="${esc(task.id)}"><span class="cal-tray-text"><span class="cal-title">${esc(task.title)}</span>${task.note && task.note.title ? `<span class="cal-from">From ${esc(task.note.title)}</span>` : ''}</span>${when ? `<span class="cal-sub" aria-hidden="true" title="${esc(S.dayName(task.date, calLocale()))}">${esc(when)}</span><span class="said">, ${esc(S.dayName(task.date, calLocale()))}</span>` : ''}</button></div>`;
 }
 
+function calTrayBody(plan) {
+  const d = cal.data;
+  const now = new Date();
+  const match = (tasks) => tasks.filter((t) => S.taskMatches(t, cal.filter, now));
+  const overdue = match(plan.overdue);
+  const undated = match(plan.undated);
+  const hidden = plan.overdue.length + plan.undated.length - overdue.length - undated.length;
+  const list = (title, tasks, late) => tasks.length ? `<section class="cal-tray-list"><h2${late ? ' class="late"' : ''}>${title} <span class="cal-count">${tasks.length}</span></h2>${tasks.slice(0, cal.trayRows || CAL_TRAY_ROWS).map(calTrayRow).join('')}</section>` : '';
+  const tasks = (d && d.tasks) || [];
+  const rows = cal.trayRows || CAL_TRAY_ROWS;
+  const more = Math.max(overdue.length, undated.length) > rows || (tasksWin.tasks || []).length < tasksWin.total ? '<button type="button" class="btn plain cal-tray-more" data-action="cal-tray-more">Show more</button>' : '';
+  const toggle = tasks.some((t) => t.done || (t.done_on || []).length) ? `<button type="button" class="link-btn cal-done-toggle" data-action="cal-done">${cal.showDone ? 'Hide completed' : 'Show completed'}</button>` : '';
+  return `${list('Earlier', overdue, true)}${list('No date', undated, false)}${hidden ? `<p class="hint cal-hidden" role="status">${hidden} ${hidden === 1 ? 'task' : 'tasks'} hidden by this view</p>` : ''}${!plan.overdue.length && !plan.undated.length ? `${DRAWN.tasks}<p class="hint cal-empty">Nothing from earlier. Tasks without a date land here, ready to drag onto the calendar.</p>` : ''}${undated.length && !calQuiet(plan) ? '<p class="hint cal-hint">Drag a task onto the calendar to give it a time</p>' : ''}${more}${toggle}`;
+}
+
 function calTray(plan, today) {
   const d = cal.data;
   const connect = d && !d.connected ? `<div class="cal-connect"><span class="cal-connect-text">Google Calendar<span>Your classes here</span></span><a class="btn plain sm" href="#/settings/calendar">Connect</a></div>` : '';
-  const list = (title, tasks, late) => tasks.length ? `<section class="cal-tray-list"><h2${late ? ' class="late"' : ''}>${title} <span class="cal-count">${tasks.length}</span></h2>${tasks.slice(0, cal.trayRows || CAL_TRAY_ROWS).map(calTrayRow).join('')}</section>` : '';
-  const undated = list('No date', plan.undated, false);
-  const tasks = (d && d.tasks) || [];
-  const rows = cal.trayRows || CAL_TRAY_ROWS;
-  const more = Math.max(plan.overdue.length, plan.undated.length) > rows || (tasksWin.tasks || []).length < tasksWin.total ? '<button type="button" class="btn plain cal-tray-more" data-action="cal-tray-more">Show more</button>' : '';
-  const toggle = tasks.some((t) => t.done || (t.done_on || []).length) ? `<button type="button" class="link-btn cal-done-toggle" data-action="cal-done">${cal.showDone ? 'Hide completed' : 'Show completed'}</button>` : '';
-  return `${calMini(today)}<div class="cal-tasks-head"><h2>Tasks</h2><button type="button" class="icon-btn" data-action="task-new" aria-label="New task" title="New task">${ICON.plus}</button></div>${list('Earlier', plan.overdue, true)}${undated}${!plan.overdue.length && !plan.undated.length ? `${DRAWN.tasks}<p class="hint cal-empty">Nothing from earlier. Tasks without a date land here, ready to drag onto the calendar.</p>` : ''}${plan.undated.length && !calQuiet(plan) ? '<p class="hint cal-hint">Drag a task onto the calendar to give it a time</p>' : ''}${more}${toggle}${connect}`;
+  const kinds = [['', 'Any kind'], ...KIND_ORDER.map((k) => [k, KIND_LABEL[k]])];
+  const filter = `<div class="cal-filter" role="group" aria-label="Filter tasks">${viewsControls('cal-filter', cal.filter, 'tasks', [['from', 'From', CAL_FROM], ['kind', 'Kind', kinds], ['time', 'Time', CAL_TIME]])}${viewsChip(calViews.current()?.name || '', 'cal-saved-views')}</div>`;
+  return `${calMini(today)}<div class="cal-tasks-head"><h2>Tasks</h2><button type="button" class="icon-btn" data-action="task-new" aria-label="New task" title="New task">${ICON.plus}</button></div>${filter}<div class="cal-tray-body">${calTrayBody(plan)}</div>${connect}`;
 }
+
+function calFiltered() {
+  const body = $('#cal-side .cal-tray-body');
+  if (!body) return;
+  for (const el of $('#cal-side').querySelectorAll('[data-cal-filter]')) el.value = cal.filter[el.dataset.calFilter];
+  body.innerHTML = calTrayBody(calPlanFor(calDays(), S.dayKey(new Date())));
+  viewsChipSync($('#cal-side .views-chip'), calViews.current()?.name || '');
+}
+
+function calFilterSet(el) {
+  const field = el.dataset?.calFilter;
+  if (!field || cal.filter[field] === el.value) return;
+  cal.filter[field] = el.value;
+  calViews.pick('');
+  calFiltered();
+}
+
+function calViewsMenu(owner) {
+  viewsMenu(owner, calViews, {
+    label: 'Task views',
+    all: 'All tasks',
+    on: Object.values(cal.filter).some(Boolean),
+    take: () => ({ ...cal.filter }),
+    apply: (view) => { cal.filter = calFilterOf(view); calFiltered(); },
+    done: calFiltered,
+  });
+}
+
+document.addEventListener('input', (e) => calFilterSet(e.target));
+document.addEventListener('change', (e) => calFilterSet(e.target));
 
 async function calTrayMore() {
   cal.trayRows = (cal.trayRows || CAL_TRAY_ROWS) + CAL_TRAY_ROWS;
@@ -1199,7 +1250,14 @@ function calShowTray(plan, today) {
   const side = $('#cal-side');
   if (!side) return;
   side.classList.remove('peek');
+  const words = document.activeElement?.dataset?.calFilter === 'words' && side.contains(document.activeElement) ? document.activeElement : null;
+  const caret = words && [words.selectionStart, words.selectionEnd];
   side.innerHTML = calTray(plan, today);
+  if (words) {
+    const again = side.querySelector('[data-cal-filter="words"]');
+    again.focus({ preventScroll: true });
+    again.setSelectionRange(...caret);
+  }
 }
 
 function calPeekRefresh(id) {

@@ -711,9 +711,20 @@
     return ['Nothing scheduled today. Next is ', title(next.title), `, ${when}`];
   }
 
+  function taskMatches(task, filter, now) {
+    const words = String(filter.words || '').trim().toLowerCase();
+    if (words && !String(task.title || '').toLowerCase().includes(words)) return false;
+    if (filter.from === 'notes' && !task.note) return false;
+    if (filter.from === 'own' && task.note) return false;
+    if (filter.kind && task.kind !== filter.kind) return false;
+    if (filter.time === 'earlier') return Boolean(task.date) && task.date < dayKey(now);
+    if (filter.time === 'none') return !task.date;
+    return true;
+  }
+
   const busy = (item) => (item.type === 'event' ? !item.event.all_day && !item.event.free && item.event.reply !== 'declined' : !!item.task.time && !item.task.done);
 
-  const api = { busy, overlaps, freeSlots, meetingLink, homeDay, dateline, minutesOf, timeOf, snap, daysOf, spanOn, dayColumns, lanes, shiftRepeat, quickParse, quickRank, richText, eventDetails, dayKey, fromKey, addDays, weekStart, monthGrid, weekOf, eventDays, plan, quickDates, weekdayOf, repeats, repeatsOn, occurrences, nextOpen, repeatLabel, rrule, googleLink, googleDay, timeLabel, dayWord, dayName, tally, nextWeekday };
+  const api = { taskMatches, busy, overlaps, freeSlots, meetingLink, homeDay, dateline, minutesOf, timeOf, snap, daysOf, spanOn, dayColumns, lanes, shiftRepeat, quickParse, quickRank, richText, eventDetails, dayKey, fromKey, addDays, weekStart, monthGrid, weekOf, eventDays, plan, quickDates, weekdayOf, repeats, repeatsOn, occurrences, nextOpen, repeatLabel, rrule, googleLink, googleDay, timeLabel, dayWord, dayName, tally, nextWeekday };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.leoSchedule = api;
 })(typeof window !== 'undefined' ? window : globalThis);

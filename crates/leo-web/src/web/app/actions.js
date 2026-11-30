@@ -41,6 +41,7 @@ const actions = {
   'kanban-new-board': () => kanbanNewBoard(),
   'kanban-board-menu': kanbanBoardMenu,
   'kanban-column-menu': kanbanColumnMenu,
+  'kanban-views': kanbanViewsMenu,
   'kanban-add-card': (el) => kanbanComposer(el.dataset.col),
   'kanban-add-column': () => kanbanAddColumn(),
   'kanban-open-card': (el) => kanbanCardPanel(el.dataset.card),
@@ -80,6 +81,7 @@ const actions = {
     return api('/api/calendar/refresh', { method: 'POST' }).catch(() => null).then(() => loadSchedule(seq));
   },
   'cal-tray-more': () => calTrayMore(),
+  'cal-saved-views': calViewsMenu,
   'cal-done': () => {
     cal.showDone = !cal.showDone;
     try {

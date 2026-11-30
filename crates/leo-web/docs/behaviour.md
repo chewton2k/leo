@@ -1626,6 +1626,15 @@ and keeps its position across redraws instead of clipping larger task cards.
 Quick Leo accepts a year directly after a comma and validates local minute-based
 ISO datetimes as one date/time before removing them from the title.
 
+- Task filters and saved views (2026-11-30, the user's call): the tray holds a words field
+  (title), From (Any, From notes, Not from notes), Kind, Time (Any, Earlier,
+  No date: the tray holds only those) and a Views chip, above `.cal-tray-body` (`display: contents`, redrawn alone while typing).
+  `schedule.taskMatches(task, filter, now)` is the pure rule; Earlier and No date show only
+  matching rows and "N tasks hidden by this view" says what is held back; Hide completed is
+  unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
+  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any. The tray lists
+  only Earlier and No date, so Today matches nothing there and This week only earlier days of it.
+
 
 ## Boards
 Board tabs show only their names (2026-11-16); columns keep their card counts.
@@ -1727,6 +1736,17 @@ Board tabs show only their names (2026-11-16); columns keep their card counts.
   drop is swallowed; leaving the page mid-drag cancels. Columns drag by their name
   bar. Keyboard: Enter opens a card, Alt+arrows move it. After a move the board is
   fetched again so renumbered ranks are known. The Tasks panel hides on Boards.
+- Filters and saved views (2026-11-30, the user's call): a row under the header holds a words
+  field (title, subheading and the description face, case-insensitive), Priority and Column
+  `.select-control`s and a Views chip. Filtering is page-side over the loaded faces
+  (`kanbanMatches`, `kanbanFilterOf`; `kanbanCardsIn` returns shown cards, so counts, drags
+  and keyboard moves see only them; hidden cards are not drawn and never change). Views
+  (`viewsStore`, `viewsMenu` in popup-menu.js, shared with the Calendar tray) are
+  `{name, words, priority, column}` in `leo-views-<board id>` (at most 20) with the current name in
+  `leo-view-<board id>`; editing a field clears the current name, a saved column or priority
+  that no longer exists reads as Any, and Save view, Rename view and Delete view refuse an empty
+  or clashing name and a 21st view with a sentence. The filter is restored from the current view
+  when a board opens.
 
 - Tests: `src/tests/boards.rs`, unit tests in `boards.rs`, `tests/browser/boards.spec.js`
   (fixture: real CSS and boards.js over an in-memory API; desktop and webkit) and

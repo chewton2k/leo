@@ -1449,6 +1449,14 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   `board`) take `request` the same way, so a resent first save or board create makes one.
 - Export adds `tasks.json`; POST `/api/tasks/import` (ids dedupe; a newer local
   copy is kept).
+- Task filters and saved views (2026-11-30, the user's call): the tray holds a words field
+  (title), From (Any, From notes, Not from notes), Kind, Time (Any, Earlier,
+  No date: the tray holds only those) and a Views chip, above `.cal-tray-body` (`display: contents`, redrawn alone while typing).
+  `schedule.taskMatches(task, filter, now)` is the pure rule; Earlier and No date show only
+  matching rows and "N tasks hidden by this view" says what is held back; Hide completed is
+  unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
+  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any. The tray lists
+  only Earlier and No date, so Today matches nothing there and This week only earlier days of it.
 
 ## Boards (`boards.rs`, `routes/boards.rs`, `board_tools.rs`, `app/boards.js`)
 
@@ -1513,6 +1521,17 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   medium `--hue-amber`, high `--hue-red`), the title indented by
   `text-indent`; the word stays as hidden text (`.kanban-priority-word`) plus a
   `title`, and the `.kanban-priority.<level>` classes remain.
+- Filters and saved views (2026-11-30, the user's call): a row under the header holds a words
+  field (title, subheading and the description face, case-insensitive), Priority and Column
+  `.select-control`s and a Views chip. Filtering is page-side over the loaded faces
+  (`kanbanMatches`, `kanbanFilterOf`; `kanbanCardsIn` returns shown cards, so counts, drags
+  and keyboard moves see only them; hidden cards are not drawn and never change). Views
+  (`viewsStore`, `viewsMenu` in popup-menu.js, shared with the Calendar tray) are
+  `{name, words, priority, column}` in `leo-views-<board id>` (at most 20) with the current name in
+  `leo-view-<board id>`; editing a field clears the current name, a saved column or priority
+  that no longer exists reads as Any, and Save view, Rename view and Delete view refuse an empty
+  or clashing name and a 21st view with a sentence. The filter is restored from the current view
+  when a board opens.
 
 Decided: Jira-style boards on their own page (2026-11-02); the card panel is not
 a modal.
