@@ -41,7 +41,7 @@ test('Quick Leo reads a reminder, a question or a note from one line', () => {
   assert.deepEqual(S.quickParse('Pay rent on Friday', now), { kind: 'task', title: 'Pay rent', date: '2026-10-23', time: null });
   assert.deepEqual(S.quickParse('todo: submit form next week', now), { kind: 'task', title: 'submit form', date: '2026-10-26', time: null });
   assert.deepEqual(S.quickParse('call mom tonight', now), { kind: 'task', title: 'call mom', date: '2026-10-19', time: '20:00' });
-  assert.deepEqual(S.quickParse('standup 9:30', now), { kind: 'task', title: 'standup', date: '2026-10-19', time: '09:30' });
+  assert.deepEqual(S.quickParse('standup 9:30', now), { kind: 'task', title: 'standup', date: '2026-10-20', time: '09:30', guessed: ['am', 'tomorrow'] });
   assert.deepEqual(S.quickParse('dentist in 3 days', now), { kind: 'task', title: 'dentist', date: '2026-10-22', time: null });
   assert.equal(S.quickParse('next monday review notes', now).date, '2026-10-26', 'next Monday is the week after the coming one');
   assert.equal(S.quickParse('gym monday', now).date, '2026-10-19', 'a weekday that is today means today');
@@ -60,6 +60,45 @@ test('Quick Leo reads a reminder, a question or a note from one line', () => {
   assert.deepEqual(S.quickParse('note: idea for the essay', now), { kind: 'note', title: 'idea for the essay', date: null, time: null });
   assert.equal(S.quickParse('remind me to stretch', now).kind, 'task');
   assert.equal(S.quickParse('remind me to stretch', now).date, null);
+});
+
+test('Quick Leo guesses am or pm for a bare hour and says so', () => {
+  const now = new Date(2026, 9, 19, 10, 0);
+  const at = (text) => { const p = S.quickParse(text, now); return [p.time, p.date, p.guessed, p.title]; };
+  assert.deepEqual(at('call Sam at 3pm'), ['15:00', '2026-10-19', undefined, 'call Sam']);
+  assert.deepEqual(at('call Sam 3 pm'), ['15:00', '2026-10-19', undefined, 'call Sam']);
+  assert.deepEqual(at('call Sam 3 o\'clock'), ['15:00', '2026-10-19', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam 3:00'), ['15:00', '2026-10-19', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 3'), ['15:00', '2026-10-19', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam by 3.'), ['15:00', '2026-10-19', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam @3'), ['15:00', '2026-10-19', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 3 tomorrow'), ['15:00', '2026-10-20', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 3 on friday'), ['15:00', '2026-10-23', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 3 next week'), ['15:00', '2026-10-26', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 11'), ['11:00', '2026-10-19', ['am'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 12'), ['12:00', '2026-10-19', ['pm'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 7 tomorrow'), ['07:00', '2026-10-20', ['am'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 9'), ['09:00', '2026-10-20', ['am', 'tomorrow'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 9 today'), ['09:00', '2026-10-19', ['am'], 'call Sam']);
+  assert.deepEqual(at('call Sam at 13:00'), ['13:00', '2026-10-19', undefined, 'call Sam']);
+  assert.deepEqual(at('call Sam at 0:30'), ['00:30', '2026-10-19', undefined, 'call Sam']);
+  assert.deepEqual(at('call Sam at noon'), ['12:00', '2026-10-19', undefined, 'call Sam']);
+  for (const text of ['due by 3 May', 'at 3 people', 'meet at 7 Main St', 'call 3 people', 'buy 3 apples', 'gym 7', 'call at 15']) {
+    const p = S.quickParse(text, now);
+    assert.equal(p.time, null, text);
+    assert.equal(p.guessed, undefined, text);
+  }
+  assert.deepEqual(S.quickParse('call Sam at 3', now, true).guessed, ['am', 'tomorrow']);
+  assert.equal(S.quickParse('call Sam at 3', now, true).time, '03:00');
+  assert.equal(S.quickParse('call Sam at 3', now, true).date, '2026-10-20');
+});
+
+test('Quick Leo offers the other reading of a guessed hour right below the task', () => {
+  const now = new Date(2026, 9, 19, 10, 0);
+  const rows = S.quickRank('call Sam at 3', {}, now);
+  assert.deepEqual(rows[0], { kind: 'task', title: 'call Sam', date: '2026-10-19', time: '15:00', guessed: ['pm'] });
+  assert.deepEqual(rows[1], { kind: 'task', title: 'call Sam', date: '2026-10-20', time: '03:00', other: true });
+  assert.equal(S.quickRank('call Sam at 3pm', {}, now).filter((r) => r.kind === 'task').length, 1);
 });
 
 test('Quick Leo puts what you most likely want first, like Spotlight', () => {
@@ -459,6 +498,15 @@ test('free slots subtract busy time on a step grid from the next step, skip the 
   assert.deepEqual(times(S.freeSlots({ busy: [{ start: at(3, 9, 30), end: at(3, 10) }], days: ['2026-11-03'], hours: { ...hours, to: '10:30' }, minutes: 30, step: 15, now: at(3, 8) })[0].slots), ['9:00', '10:00']);
 });
 
+test('an hour said with tonight or this evening is PM and nothing is assumed', () => {
+  const now = new Date(2026, 10, 30, 10, 0);
+  for (const said of ['call mom at 8 tonight', 'call mom at 8 this evening']) {
+    const parsed = S.quickParse(said, now);
+    assert.equal(parsed.time, '20:00', said);
+    assert.equal(parsed.guessed, undefined, said);
+  }
+});
+
 let failed = 0;
 for (const [name, fn] of cases) {
   try {
@@ -471,3 +519,4 @@ for (const [name, fn] of cases) {
 }
 console.log(`${cases.length - failed} passed, ${failed} failed`);
 if (failed) process.exit(1);
+

@@ -486,7 +486,7 @@
 
   const NUDGE = /\b(?:(?:can|could|would) you\s+|please\s+)?(?:remind me(?:\s+to)?|don'?t forget to|do not forget to)\b\s*[:\-]?/i;
 
-  function quickParse(input, now = new Date()) {
+  function quickParse(input, now = new Date(), flip = false) {
     let text = String(input || '').trim();
     let kind = '';
     const strip = (re) => {
@@ -500,15 +500,23 @@
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     let date = null;
     let time = null;
-    const clock = /(?:\b(?:at|by|@)\s*)?\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?=\s|$|[.,!?])|(?:\b(?:at|by|@)\s*)(\d{1,2}):(\d{2})\b|\b(\d{1,2}):(\d{2})\b|\b(?:at\s+)?(noon|midnight)\b/i;
+    const guessed = [];
+    const clock = /(?:\b(?:at|by|@)\s*)?\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?=\s|$|[.,!?])|(?:\b(?:at|by|@)\s*)(\d{1,2}):(\d{2})\b|\b(\d{1,2}):(\d{2})\b|\b(?:at\s+)?(noon|midnight)\b|(?:\b(?:at|by|@)\s*)?\b(1[0-2]|[1-9])\s*o['’]?clock\b|(?:\b(?:at|by)\s+|(?:^|\s)@)(1[0-2]|[1-9])(?=\s+(?:today|tonight|this (?:evening|afternoon)|tomorrow|tmrw|tmr|next week|(?:on\s+)?(?:sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|day|sday|nesday|rsday|urday)?)\b|\s*(?:[.,;:!?](?!\d)|$))/i;
     const t = clock.exec(text);
     if (t) {
       let h; let m = 0;
       if (t[1]) { h = Number(t[1]) % 12; m = Number(t[2] || 0); if (/^p/i.test(t[3])) h += 12; }
       else if (t[4]) { h = Number(t[4]); m = Number(t[5]); }
       else if (t[6]) { h = Number(t[6]); m = Number(t[7]); }
+      else if (t[9] || t[10]) { h = Number(t[9] || t[10]); }
       else { h = /noon/i.test(t[8]) ? 12 : 0; }
       if (h < 24 && m < 60) {
+        if (!t[1] && !t[8] && h >= 1 && h <= 11 && /\b(?:tonight|this (?:evening|afternoon))\b/i.test(text)) h += 12;
+        else if (!t[1] && !t[8] && h >= 1 && h <= 12) {
+          const pm = (h <= 6 || h === 12) !== flip;
+          h = (h % 12) + (pm ? 12 : 0);
+          guessed.push(pm ? 'pm' : 'am');
+        }
         time = `${pad(h)}:${pad(m)}`;
         text = (text.slice(0, t.index) + ' ' + text.slice(t.index + t[0].length)).replace(/\s{2,}/g, ' ').trim();
       }
@@ -551,10 +559,15 @@
         }
       }
     }
-    if (time && !date && !explicit) date = today;
+    if (time && !date && !explicit) {
+      date = today;
+      const at = new Date(today);
+      at.setMinutes(minutesOf(time));
+      if (guessed.length && at < now) { date = addDays(today, 1); guessed.push('tomorrow'); }
+    }
     text = text.replace(/^[\s,.;:!?-]+/, '').replace(/\s+(on|at|by|for|due)$/i, '').replace(/^(on|at|by|for|to)\s+/i, '').replace(/[\s,.;:!?]+$/, '').trim();
     if (!kind) kind = /\?$/.test(String(input).trim()) || ASK.test(String(input).trim()) ? 'ask' : date ? 'task' : 'ask';
-    return { kind, title: kind === 'ask' ? String(input).trim() : text, date: date ? dayKey(date) : null, time };
+    return { kind, title: kind === 'ask' ? String(input).trim() : text, date: date ? dayKey(date) : null, time, ...(guessed.length && { guessed }) };
   }
 
   const TODO = /^(buy|get|grab|pick up|pick|drop off|bring|order|return|pay|book|call|phone|ring|email|e-mail|text|message|reply to|reply|respond to|follow up|send|ask|tell|remind|invite|meet|visit|finish|submit|file|sign|apply|register|renew|cancel|schedule|reschedule|plan|prepare|prep|pack|print|clean|wash|tidy|cook|water|feed|walk|fix|repair|install|update|back up|backup|charge|study|practice|practise|review|revise|read|write|draft|edit|work on|look into|research|check|move|sell|donate|shop for|go to|take|make|post|upload|download|watch|listen to|learn)\b/i;
@@ -579,7 +592,9 @@
     const talks = chats.slice(0, 2).map((c) => ({ kind: 'chat', id: c.id, title: c.title }));
     const goes = lower.length >= 2 ? places.filter((p) => p.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(lower)) || p.name.toLowerCase().startsWith(lower)).slice(0, 2).map((p) => ({ kind: 'place', name: p.name, hash: p.hash })) : [];
     const ask = { kind: 'ask', text };
-    const task = { kind: 'task', title: reminder.title || text, date: reminder.date, time: reminder.time };
+    const task = { kind: 'task', title: reminder.title || text, date: reminder.date, time: reminder.time, ...(reminder.guessed && { guessed: reminder.guessed }) };
+    const swapped = reminder.guessed ? quickParse(parsed.kind === 'task' ? text : `remind me to ${text}`, now, true) : null;
+    const swaps = swapped ? [{ kind: 'task', title: task.title, date: swapped.date, time: swapped.time, other: true }] : [];
     const note = { kind: 'note', title: parsed.kind === 'note' ? parsed.title : text };
     const search = { kind: 'search', text };
     let top = ask;
@@ -591,9 +606,10 @@
     else if (goes.length && words <= 2 && lower.length >= 3 && (!started.length || goes[0].name.toLowerCase().startsWith(lower))) top = goes[0];
     else if (started.length && words <= 4) top = opens[0];
     else if (TODO.test(text) && words >= 2 && words <= 6 && !STUDY.test(text)) top = task;
-    const rows = [top, ask, ...opens, search, ...shelves, ...talks, ...goes, task, note].filter((row, i, all) => all.indexOf(row) === i);
-    const found = rows.filter((row) => row !== task && row !== note).slice(0, 6);
-    return rows.filter((row) => found.includes(row) || row === task || row === note);
+    const rows = [top, ...(top === task ? swaps : []), ask, ...opens, search, ...shelves, ...talks, ...goes, task, ...swaps, note].filter((row, i, all) => all.indexOf(row) === i);
+    const kept = [task, ...swaps, note];
+    const found = rows.filter((row) => !kept.includes(row)).slice(0, 6);
+    return rows.filter((row) => found.includes(row) || kept.includes(row));
   }
 
 

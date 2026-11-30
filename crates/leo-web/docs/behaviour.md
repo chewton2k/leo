@@ -179,6 +179,12 @@ New note buttons stay. Focus rings and the indigo tone are Felix blue (2026-11-1
   was typed, so a fast Enter still opens the note), arrow keys move. Empty, it lists what is overdue or due
   today with boxes to tick. Lookups are scoped to the open sheet
   (`inQuick`), since a closing one can still be in the page.
+  Bare hours (2026-11-30, the user's call): `quickParse` reads "3pm", "3 o'clock", "3:00" and
+  "at/by/@ 3" (the last only before the end, punctuation or a day word, so "due by 3 May" and
+  "meet at 7 Main St" stay words) as times. An hour with no am/pm is guessed, 1-6 PM, 7-11 AM,
+  12 PM, and today's past time moves to tomorrow when no date was given (`guessed`: `pm`, `am`,
+  `tomorrow`); the task row ends " · PM assumed" and the row below offers the other reading
+  ("at 3:00 AM instead"). Explicit am/pm and 24-hour times are never guessed.
 
 - Escape from Settings, Keeping or Trash returns to the page before them
   (`places.before`, kept on `hashchange`; Keeping opened from Settings goes

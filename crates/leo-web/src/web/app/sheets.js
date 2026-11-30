@@ -261,9 +261,10 @@ function quickWhen(date, time) {
 const quickSaid = (...parts) => parts.map((part, i) => (i % 2 ? `<span class="quick-words">“${esc(part)}”</span>` : part && `<span class="quick-verb">${esc(part)}</span>`)).join(' ');
 
 function quickTaskWhen(row) {
+  const said = row.guessed ? ` · ${row.guessed.map((g) => (g === 'tomorrow' ? g : g.toUpperCase())).join(', ')} assumed` : row.other ? ' instead' : '';
   if (!row.date) return 'to tasks';
-  if (row.date === S.dayKey(new Date())) return `to today’s tasks${row.time ? ` at ${S.timeLabel(row.time, calLocale())}` : ''}`;
-  return `to tasks for ${quickWhen(row.date, row.time).replace(/^Tomorrow/, 'tomorrow')}`;
+  if (row.date === S.dayKey(new Date())) return `to today’s tasks${row.time ? ` at ${S.timeLabel(row.time, calLocale())}` : ''}${said}`;
+  return `to tasks for ${quickWhen(row.date, row.time).replace(/^Tomorrow/, 'tomorrow')}${said}`;
 }
 
 function quickLook(row) {

@@ -1718,7 +1718,7 @@ Config and data file paths use the same `leo_core::paths::own` names as uninstal
   the place or description (`context`) holds a link; the event id is the feed's uid; ended and all-day events are left out) and Recently
   written previews are plain text (`md.plain`). Quick Leo opens, before any typing, on the three
   notes edited last (`recentNotes`, home's own list), then New note, Start recording, New task and Ask Felix (`quickStart`), then
-  Due today. Note headings fold (`doc.js` `applyFolds`: a `.fold-btn` inside the heading, the
+  Due today. Quick Leo guesses am/pm for a bare hour, says so and offers the other (2026-11-30, the user's call; docs/behaviour.md). Note headings fold (`doc.js` `applyFolds`: a `.fold-btn` inside the heading, the
   heading's `data-fold-said` drawn by `::after` so no text node reaches the caret or margin
   maths; folds per note in `leo-folds`, at most 40 notes; same-text headings fold apart; the note
   file never changes; opening a line inside a fold unfolds it, and folding closes an open line first; the folding
