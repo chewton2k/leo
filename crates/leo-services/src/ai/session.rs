@@ -156,6 +156,30 @@ struct ApiTalk {
     history: Vec<Value>,
     sent: usize,
     max_tokens: u32,
+    room: Option<Room>,
+}
+
+const SET_ASIDE_FROM: usize = 85;
+const SET_ASIDES_PER_ANSWER: usize = 2;
+const SUMMARY_CHARS: usize = 2_000;
+
+struct Room {
+    window: usize,
+    schemas: usize,
+    next: usize,
+    placed: Vec<(usize, usize)>,
+    archive: std::collections::VecDeque<(usize, String)>,
+    archived: usize,
+    this_answer: usize,
+}
+
+fn result_id(value: &Value) -> Option<usize> {
+    value
+        .as_str()?
+        .trim()
+        .trim_start_matches(['r', 'R'])
+        .parse()
+        .ok()
 }
 
 fn unreadable(args: &str) -> Value {
@@ -199,6 +223,144 @@ impl ApiTalk {
             history,
             sent,
             max_tokens,
+            room: None,
+        }
+    }
+
+    fn with_window(mut self, tokens: u32) -> ApiTalk {
+        let string = |about: &str| json!({ "type": "string", "description": about });
+        self.tools.push(openai::function_of(
+            "collapse",
+            "Set aside earlier tool results you no longer need word for word, replacing them with your own short summary to free room. Only from 85% context; the newest result stays. Each result ends with its id, like [r4 · context 62%].",
+            &json!({
+                "type": "object",
+                "properties": {
+                    "from": string("First result id, like r2"),
+                    "to": string("Last result id"),
+                    "summary": string("What you still need from them, at most 2,000 characters"),
+                },
+                "required": ["from", "to", "summary"],
+            }),
+        ));
+        self.tools.push(openai::function_of(
+            "recall",
+            "Bring back the full text of a result you set aside.",
+            &json!({
+                "type": "object",
+                "properties": { "id": string("Result id, like r2") },
+                "required": ["id"],
+            }),
+        ));
+        let schemas = self
+            .tools
+            .iter()
+            .map(|t| t.to_string().chars().count())
+            .sum();
+        self.room = Some(Room {
+            window: tokens as usize * 4,
+            schemas,
+            next: 1,
+            placed: Vec::new(),
+            archive: Default::default(),
+            archived: 0,
+            this_answer: 0,
+        });
+        self
+    }
+
+    fn used(&self, more: usize) -> usize {
+        self.room.as_ref().map_or(0, |room| {
+            (self.sent + room.schemas + more) * 100 / room.window.max(1)
+        })
+    }
+
+    fn set_aside(&mut self, args: &Value) -> String {
+        let used = self.used(0);
+        let Some(room) = self.room.as_mut() else {
+            return "That did not work: there is no collapse tool here.".into();
+        };
+        let (from, to) = (result_id(&args["from"]), result_id(&args["to"]));
+        let summary = args["summary"].as_str().unwrap_or("").trim();
+        let newest = room.next.saturating_sub(1);
+        let problem = if used < SET_ASIDE_FROM {
+            Some(format!(
+                "context is at {used}%; keep working, nothing needs setting aside before {SET_ASIDE_FROM}%"
+            ))
+        } else if room.this_answer >= SET_ASIDES_PER_ANSWER {
+            Some(format!(
+                "you can set results aside at most {SET_ASIDES_PER_ANSWER} times per answer"
+            ))
+        } else if summary.is_empty() || summary.chars().count() > SUMMARY_CHARS {
+            Some(format!(
+                "summary must say what you still need in at most {SUMMARY_CHARS} characters"
+            ))
+        } else {
+            match (from, to) {
+                (Some(from), Some(to)) if from >= 1 && from <= to && to < newest => None,
+                (Some(_), Some(to)) if to >= newest => {
+                    Some(format!("r{newest} is the newest result and stays"))
+                }
+                _ => Some("from and to must be result ids like r2 and r4, from first".into()),
+            }
+        };
+        if let Some(problem) = problem {
+            return format!("That did not work: {problem}.");
+        }
+        let (from, to) = (from.unwrap_or(0), to.unwrap_or(0));
+        room.this_answer += 1;
+        let mut moved = 0;
+        let chosen: Vec<(usize, usize)> = room
+            .placed
+            .iter()
+            .filter(|(id, _)| (from..=to).contains(id))
+            .copied()
+            .collect();
+        for (id, at) in chosen {
+            let Some(text) = self.history[at]["content"].as_str().map(str::to_string) else {
+                continue;
+            };
+            if text.starts_with("[set aside") {
+                continue;
+            }
+            self.history[at]["content"] = Value::String(if moved == 0 {
+                format!("[set aside r{from}..r{to}] {summary}")
+            } else {
+                format!("[set aside, see r{from}]")
+            });
+            room.archived += text.chars().count();
+            room.archive.push_back((id, text));
+            moved += 1;
+        }
+        while room.archived > room.window {
+            if let Some((_, text)) = room.archive.pop_front() {
+                room.archived -= text.chars().count();
+            }
+        }
+        self.sent = self
+            .history
+            .iter()
+            .map(|m| m.to_string().chars().count())
+            .sum();
+        format!(
+            "Set aside {moved} result{} (r{from}..r{to}); recall brings one back. Context is now {}%.",
+            if moved == 1 { "" } else { "s" },
+            self.used(0)
+        )
+    }
+
+    fn recall(&self, args: &Value) -> String {
+        let Some(room) = self.room.as_ref() else {
+            return "That did not work: there is no recall tool here.".into();
+        };
+        match result_id(&args["id"]) {
+            Some(id) => match room.archive.iter().find(|(kept, _)| *kept == id) {
+                Some((_, text)) => text.clone(),
+                None if id < room.next => format!(
+                    "That did not work: r{id} is not set aside or is no longer kept; read it again with its tool."
+                ),
+                None => format!("That did not work: there is no result r{id}."),
+            },
+            None => "That did not work: id must be a result id like r2.".into(),
         }
     }
 
@@ -250,6 +412,9 @@ impl Session for ApiTalk {
         };
         let mut sent_chars = self.system.chars().count() + self.sent;
         let mut calls = 0usize;
+        if let Some(room) = self.room.as_mut() {
+            room.this_answer = 0;
+        }
         for _ in 0..=most_calls {
             anyhow::ensure!(!stopped(), "The answer was stopped.");
             let no_tools = calls >= most_calls || tools_done();
@@ -323,15 +488,37 @@ impl Session for ApiTalk {
             for (id, name, args) in &asked {
                 anyhow::ensure!(!stopped(), "The answer was stopped.");
                 if calls >= most_calls || tools_done() {
-                    results.push((id.clone(), NO_MORE_TOOLS.to_string()));
+                    results.push((id.clone(), NO_MORE_TOOLS.to_string(), None));
                     continue;
                 }
                 calls += 1;
-                let result = result_for(call, name, args);
+                let result = match (name.as_str(), self.room.is_some()) {
+                    ("collapse", true) => self.set_aside(args),
+                    ("recall", true) => self.recall(args),
+                    _ => result_for(call, name, args),
+                };
+                let numbered = self.room.as_mut().map(|room| {
+                    room.next += 1;
+                    room.next - 1
+                });
+                let (result, numbered) = match numbered {
+                    Some(n) => {
+                        let pending: usize = results
+                            .iter()
+                            .map(|(_, text, _)| text.chars().count())
+                            .sum();
+                        let used = self.used(pending + result.chars().count());
+                        (format!("{result}\n[r{n} · context {used}%]"), Some(n))
+                    }
+                    None => (result, None),
+                };
                 sent_chars += result.chars().count();
-                results.push((id.clone(), result));
+                results.push((id.clone(), result, numbered));
             }
-            for (id, result) in results {
+            for (id, result, numbered) in results {
+                if let (Some(room), Some(numbered)) = (self.room.as_mut(), numbered) {
+                    room.placed.push((numbered, self.history.len()));
+                }
                 self.push(json!({ "role": "tool", "tool_call_id": id, "content": result }));
             }
         }
@@ -436,13 +623,10 @@ pub fn open(
                 if !chat.available() {
                     continue;
                 }
-                return Some(Box::new(ApiTalk::new(
-                    chat,
-                    name,
-                    config,
-                    systems.native,
-                    tools,
-                )));
+                let window = crate::ai::budget::window_of(name, &provider).tokens;
+                return Some(Box::new(
+                    ApiTalk::new(chat, name, config, systems.native, tools).with_window(window),
+                ));
             }
             _ => {
                 let usable = crate::ai::provider::build_one_chat(name, &provider, store)
@@ -623,6 +807,153 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("That did not work: the arguments were not a JSON object"));
+    }
+
+    fn ollama(url: &str) -> OpenAiChat {
+        let cfg = ProviderConfig {
+            base_url: Some(url.into()),
+            ..ProviderConfig::default()
+        };
+        OpenAiChat::new("ollama".into(), &cfg, None)
+    }
+
+    #[test]
+    fn each_result_says_its_id_and_how_full_the_context_is_and_collapse_waits_for_room() {
+        let (url, seen) = serve(vec![
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"search_notes","arguments":"{\"query\":\"heap\"}"}}]}}]}"#,
+                "[DONE]",
+            ]),
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c2","function":{"name":"collapse","arguments":"{\"from\":\"r1\",\"to\":\"r1\",\"summary\":\"root\"}"}}]}}]}"#,
+                "[DONE]",
+            ]),
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"At the root."}}]}"#,
+                "[DONE]",
+            ]),
+        ]);
+        let mut talk = ApiTalk::new(
+            ollama(&url),
+            "ollama",
+            &Config::default(),
+            "Be Felix.",
+            &tools(),
+        )
+        .with_window(1_000_000);
+        let ran = run(&mut talk, 12);
+        assert_eq!(ran.answer, "At the root.");
+        assert_eq!(ran.calls.len(), 1, "collapse never reaches leo's tools");
+        let seen = seen.lock().unwrap();
+        let tools_offered: Vec<&str> = seen[0].1["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["function"]["name"].as_str())
+            .collect();
+        assert!(tools_offered.contains(&"collapse") && tools_offered.contains(&"recall"));
+        let first = seen[1].1["messages"][3]["content"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(first.ends_with("\n[r1 · context 0%]"), "{first}");
+        let refused = seen[2].1["messages"][5]["content"].as_str().unwrap();
+        assert!(
+            refused.starts_with("That did not work: context is at 0%; keep working"),
+            "{refused}"
+        );
+        assert_eq!(seen[2].1["messages"][3]["content"], first.as_str());
+    }
+
+    #[test]
+    fn a_collapsed_result_leaves_the_next_request_and_comes_back_on_recall() {
+        let (url, seen) = serve(vec![
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"search_notes","arguments":"{\"query\":\"heap\"}"}},{"index":1,"id":"c2","function":{"name":"search_notes","arguments":"{\"query\":\"tree\"}"}}]}}]}"#,
+                "[DONE]",
+            ]),
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c3","function":{"name":"collapse","arguments":"{\"from\":\"r1\",\"to\":\"r1\",\"summary\":\"heap: min at root\"}"}}]}}]}"#,
+                "[DONE]",
+            ]),
+            sse(&[
+                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c4","function":{"name":"recall","arguments":"{\"id\":\"r1\"}"}}]}}]}"#,
+                "[DONE]",
+            ]),
+            sse(&[
+                r#"{"choices":[{"delta":{"content":"At the root."}}]}"#,
+                "[DONE]",
+            ]),
+        ]);
+        let mut talk = ApiTalk::new(
+            ollama(&url),
+            "ollama",
+            &Config::default(),
+            "Be Felix.",
+            &tools(),
+        )
+        .with_window(100);
+        let before = talk.context_chars().unwrap();
+        let ran = run(&mut talk, 12);
+        assert_eq!(ran.answer, "At the root.");
+        assert_eq!(ran.calls.len(), 2);
+        let seen = seen.lock().unwrap();
+        let third = &seen[2].1["messages"];
+        assert_eq!(third[3]["content"], "[set aside r1..r1] heap: min at root");
+        assert!(third[4]["content"]
+            .as_str()
+            .unwrap()
+            .contains("minimum sits at the root"));
+        assert!(third[6]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("Set aside 1 result (r1..r1)"));
+        let recalled = seen[3].1["messages"][8]["content"].as_str().unwrap();
+        assert!(
+            recalled.starts_with("[n1] \"Heaps\": the minimum sits at the root."),
+            "{recalled}"
+        );
+        assert!(talk.context_chars().unwrap() > before);
+    }
+
+    #[test]
+    fn collapse_keeps_the_newest_result_is_capped_and_never_keeps_more_than_a_window() {
+        let (url, _) = serve(Vec::new());
+        let mut talk =
+            ApiTalk::new(ollama(&url), "ollama", &Config::default(), "", &[]).with_window(100);
+        for n in 1..=6 {
+            let at = talk.history.len();
+            talk.history
+                .push(json!({ "role": "tool", "content": format!("{n}{}", "x".repeat(299)) }));
+            talk.room.as_mut().unwrap().placed.push((n, at));
+        }
+        talk.room.as_mut().unwrap().next = 7;
+        let newest = talk.set_aside(&json!({ "from": "r5", "to": "r6", "summary": "s" }));
+        assert!(
+            newest.contains("r6 is the newest result and stays"),
+            "{newest}"
+        );
+        let said = talk.set_aside(&json!({ "from": "r1", "to": "r3", "summary": "s" }));
+        assert!(said.starts_with("Set aside 3 results"), "{said}");
+        let room = talk.room.as_ref().unwrap();
+        assert!(room.archived <= room.window);
+        assert_eq!(room.archive.len(), 1);
+        assert!(talk
+            .recall(&json!({ "id": "r1" }))
+            .contains("no longer kept"));
+        assert!(talk.recall(&json!({ "id": "r3" })).starts_with('3'));
+        assert!(talk
+            .recall(&json!({ "id": "r9" }))
+            .contains("there is no result r9"));
+        assert!(talk
+            .set_aside(&json!({ "from": "r4", "to": "r4", "summary": "s" }))
+            .starts_with("Set aside 1 result"));
+        assert!(talk
+            .set_aside(&json!({ "from": "r5", "to": "r5", "summary": "s" }))
+            .contains("at most 2 times per answer"));
+        assert!(talk
+            .set_aside(&json!({ "from": "r5", "to": "r5", "summary": "" }))
+            .starts_with("That did not work:"));
     }
 
     #[cfg(unix)]
