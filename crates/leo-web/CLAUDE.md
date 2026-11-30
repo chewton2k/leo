@@ -1384,7 +1384,9 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
 - Event descriptions (`schedule.richText`) keep only line breaks, bold, italics,
   lists, paragraphs and https/mailto links (`noopener`).
 - Calendar page lays out in normal flow beside the rail and explorer, never
-  `position: fixed` over `--side`. Saved task times never change for layout;
+  `position: fixed` over `--side`. While the explorer folds (`side-folding`) `calFit` does
+  not redraw the week; the window `resize` sent when the fold ends redraws it once if the
+  tile room changed (2026-11-30, the user's call: the fold stuttered on the Calendar). Saved task times never change for layout;
   a zero-height resize never writes an end. Polls wait during drags (`cal.stale`).
 - The whole of a calendar item or tray row opens it (`.cal-open::after` covers it; the checkbox sits
   above, and a press on the resize edge without a drag opens it too). Every press on the grid or tray

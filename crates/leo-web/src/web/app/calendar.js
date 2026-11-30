@@ -478,11 +478,12 @@ function calRoom(count) {
 }
 
 function calFit() {
-  if (state.view !== 'calendar' || cal.view === 'month' || cal.drag || (cal.compose && !cal.compose.failed) || !document.querySelector('#cal-scroll .cal-cols')) return;
+  if (state.view !== 'calendar' || document.body.classList.contains('side-folding') || cal.view === 'month' || cal.drag || (cal.compose && !cal.compose.failed) || !document.querySelector('#cal-scroll .cal-cols')) return;
   if (calRoom(calDays().length) !== cal.drawnRoom) drawCalendar();
 }
 
 const calSized = new ResizeObserver(calFit);
+window.addEventListener('resize', calFit);
 
 function calTimeGrid(days, plan, today) {
   const room = calRoom(days.length);
