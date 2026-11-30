@@ -33,6 +33,8 @@ pub mod reply;
 pub mod review;
 mod routes;
 mod routing;
+#[cfg(test)]
+mod script;
 pub mod search;
 pub mod search_index;
 pub mod sessions;

@@ -22,3 +22,4 @@ tempfile.workspace = true
 zip.workspace = true
 chrono-tz.workspace = true
 iana-time-zone = "0.1"
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
