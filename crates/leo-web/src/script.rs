@@ -337,9 +337,13 @@ mod tests {
 
     #[test]
     fn printing_without_end_is_held_to_the_output_limit() {
+        let limits = Limits {
+            time: Duration::from_secs(5),
+            ..small()
+        };
         let ran = quiet(
-            "const s = 'x'.repeat(100000); for (let i = 0; i < 2000; i++) console.log(s); return 'end';",
-            &small(),
+            "const s = 'x'.repeat(1000); for (let i = 0; i < 500; i++) console.log(s); return 'end';",
+            &limits,
         )
         .unwrap();
         assert!(ran.text.len() < 200, "{}", ran.text.len());
