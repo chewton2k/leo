@@ -41,6 +41,7 @@ const actions = {
   'kanban-new-board': () => kanbanNewBoard(),
   'kanban-board-menu': kanbanBoardMenu,
   'kanban-column-menu': kanbanColumnMenu,
+  'kanban-views': kanbanViewsMenu,
   'kanban-add-card': (el) => kanbanComposer(el.dataset.col),
   'kanban-add-column': () => kanbanAddColumn(),
   'kanban-open-card': (el) => kanbanCardPanel(el.dataset.card),
@@ -80,6 +81,7 @@ const actions = {
     return api('/api/calendar/refresh', { method: 'POST' }).catch(() => null).then(() => loadSchedule(seq));
   },
   'cal-tray-more': () => calTrayMore(),
+  'cal-saved-views': calViewsMenu,
   'cal-done': () => {
     cal.showDone = !cal.showDone;
     try {
@@ -114,6 +116,19 @@ const actions = {
   'open-title': (el) => openTitle(el.dataset.title || ''),
   'toggle-search': () => toggleQuickLeo(),
   menu,
+  'memory-add': () => memoryAdd().catch(fail),
+  'memory-edit': (el) => {
+    state.memoryEditing = Number(el.dataset.id);
+    drawSettings(state.settings);
+    $('[data-memory-edit]')?.focus();
+  },
+  'memory-save': (el) => memorySave(Number(el.dataset.id)).catch(fail),
+  'memory-cancel': () => {
+    state.memoryEditing = 0;
+    drawSettings(state.settings);
+  },
+  'memory-delete': (el) => memoryDeleteAsk(el),
+  'memory-delete-now': (el) => memoryDeleteNow(el).catch(fail),
   'calendar-add': () => addCalendar().catch(fail),
   'calendar-remove': (el) => removeCalendar(el).catch(fail),
   'calendar-more': () => {

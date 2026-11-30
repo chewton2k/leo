@@ -353,3 +353,60 @@ fn last_time_is_the_newest_live_note_of_the_series_with_its_open_items() {
         assert_eq!(last_time(&state, query).status(), StatusCode::NO_CONTENT);
     }
 }
+
+fn mentions(state: &AppState, series: &str) -> serde_json::Value {
+    json_of(run(crate::calendar::mentions(
+        State(state.clone()),
+        Query(serde_json::from_value(serde_json::json!({ "series": series })).unwrap()),
+    )))
+}
+
+#[test]
+fn mentions_are_the_notes_linking_any_occurrence_of_the_series_newest_first() {
+    let (state, _dir, _ids) = state_with(&[]);
+    let mut store = leo_core::store::Store::load_from(&state.notes_dir).unwrap();
+    let mut made = |title: &str, body: &str, days: i64| {
+        let id = store.create_note(title, body, "").unwrap().id.clone();
+        store.find_note_mut(&id).unwrap().updated_at =
+            chrono::Utc::now() - chrono::Duration::days(days);
+        id
+    };
+    let older = made(
+        "Older",
+        "[Standup · Mon](#/calendar?day=2026-12-01&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com%401796000000)",
+        5,
+    );
+    let newer = made(
+        "Newer",
+        "x [Standup · Tue](#/calendar?day=2026-12-08&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com%4020261208) y",
+        1,
+    );
+    made(
+        "Longer series",
+        "[X](#/calendar?day=2026-12-01&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com.au%4017)",
+        0,
+    );
+    made(
+        "Not a calendar link",
+        "event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com%4017",
+        0,
+    );
+    made(
+        "Ends with the series",
+        "[X](#/calendar?day=2026-12-01&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Axa%40b.com%4017)",
+        0,
+    );
+    store.save().unwrap();
+
+    let found = mentions(&state, "a@b.com");
+    let ids: Vec<_> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["id"].clone())
+        .collect();
+    assert_eq!(ids, [newer, older]);
+    assert_eq!(found[0]["title"], "Newer");
+    assert_eq!(mentions(&state, "nobody@b.com"), serde_json::json!([]));
+    assert_eq!(mentions(&state, ""), serde_json::json!([]));
+}

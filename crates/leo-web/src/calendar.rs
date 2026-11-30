@@ -882,6 +882,67 @@ pub(crate) async fn last(State(state): State<AppState>, Query(asked): Query<Last
 }
 
 #[derive(Deserialize)]
+pub(crate) struct Mentions {
+    series: String,
+}
+
+fn event_series(link: &str) -> Option<String> {
+    let value = link
+        .split(['?', '&'])
+        .find_map(|part| part.strip_prefix("event="))?
+        .as_bytes();
+    let mut out = Vec::with_capacity(value.len());
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'%' {
+            let hex = std::str::from_utf8(value.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(value[i]);
+            i += 1;
+        }
+    }
+    let id = String::from_utf8(out).ok()?;
+    let (_, id) = id.split_once(':')?;
+    id.rsplit_once('@').map(|(series, _)| series.to_string())
+}
+
+pub(crate) fn mentions_of(notes: &[leo_core::notes::Note], series: &str) -> Vec<serde_json::Value> {
+    let mut found: Vec<_> = notes
+        .iter()
+        .filter(|n| {
+            !series.is_empty()
+                && n.body.match_indices("#/calendar?").any(|(at, _)| {
+                    n.body[at..]
+                        .split(|c: char| c.is_whitespace() || c == ')')
+                        .next()
+                        .and_then(event_series)
+                        .is_some_and(|found| found == series)
+                })
+        })
+        .collect();
+    found.sort_by_key(|n| std::cmp::Reverse(n.updated_at));
+    found
+        .into_iter()
+        .map(|n| serde_json::json!({"id": n.id, "title": n.title, "updated_at": n.updated_at}))
+        .collect()
+}
+
+pub(crate) async fn mentions(
+    State(state): State<AppState>,
+    Query(asked): Query<Mentions>,
+) -> Response {
+    match state
+        .read_store(move |store| Ok(mentions_of(&store.notes, &asked.series)))
+        .await
+    {
+        Ok(found) => Json(found).into_response(),
+        Err(code) => code.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Add {
     link: String,
     #[serde(default)]

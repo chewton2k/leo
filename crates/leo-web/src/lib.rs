@@ -24,6 +24,7 @@ mod jsonline;
 mod keeping;
 mod live_turns;
 pub mod margin;
+mod memory;
 pub mod ollama;
 mod originals;
 mod prefs;

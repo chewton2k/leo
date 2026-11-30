@@ -56,6 +56,7 @@ async function calendarFixture(browser, run, { width = 1360, height = 900, view 
     window.toasts=[];window.went=[];const go=hash=>window.went.push(hash);
     function toast(message,{action,run,bad}={}){window.toasts.push({message,bad:Boolean(bad)});document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.innerHTML='<span>'+esc(message)+'</span>'+(action?'<button>'+esc(action)+'</button>':'');if(action)el.querySelector('button').onclick=()=>{el.remove();run();};document.body.appendChild(el);}
     const fail=error=>window.errors.push(error.message);
+    const appVisible=()=>true;
     ${sheetParts}
     const db=${JSON.stringify(db)};
     const hms=v=>v?String(v).slice(0,5)+':00':null;
@@ -1430,5 +1431,86 @@ test('a declined event is drawn muted and says so in its peek, and a free one is
     await expect(page.locator('#cal-side.peek')).not.toContainText('Record this');
     await page.locator('.cal-item[data-id="e-free"]').click();
     await expect(page.locator('#cal-side.peek')).toContainText('Shown as free');
+  });
+});
+
+test('the task tray filters by words, source, kind and time, says what is hidden, and keeps a saved view across a reload', async ({ browser }) => {
+  await calendarFixture(browser, async page => {
+    const own = (id, title, kind, date) => ({ id, source: 'leo', title, description: '', kind, done: false, date, time: null, end: null, note: null, found: true, promoted: false });
+    const fromNote = (id, title, kind, date, note) => ({ ...own(id, title, kind, date), source: 'note', note });
+    await page.evaluate(async tasks => { window.db.tasks = tasks; await loadSchedule(); }, [
+      own('t-rent', 'Pay rent', 'other', '2026-11-01'),
+      fromNote('t-lecture', 'Review lecture notes', 'assignment', '2026-10-30', { id: 'n2', title: 'Chemistry' }),
+      own('t-essay', 'Draft essay outline', 'assignment', null),
+      fromNote('t-slides', 'Read slides', 'other', null, { id: 'n3', title: 'Physics' }),
+    ]);
+    const side = page.locator('#cal-side');
+    const rows = () => side.locator('.cal-tray-row .cal-title').allTextContents();
+    const field = name => side.locator(`[data-cal-filter="${name}"]`);
+    const hidden = side.locator('.cal-hidden');
+    const chip = side.locator('.views-chip');
+    const open = async () => { await chip.click(); await expect(page.locator('.popup-menu')).toBeVisible(); };
+    const item = name => page.getByRole('menuitem', { name }).or(page.getByRole('menuitemradio', { name }));
+    expect(await rows()).toEqual(['Pay rent', 'Review lecture notes', 'Draft essay outline', 'Read slides']);
+    await expect(hidden).toHaveCount(0);
+
+    await field('from').selectOption('notes');
+    expect(await rows()).toEqual(['Review lecture notes', 'Read slides']);
+    await expect(hidden).toHaveText('2 tasks hidden by this view');
+    await expect(side.locator('.cal-tray-list h2 .cal-count')).toHaveText(['1', '1']);
+    await field('from').selectOption('own');
+    expect(await rows()).toEqual(['Pay rent', 'Draft essay outline']);
+    await field('from').selectOption('notes');
+    await field('kind').selectOption('assignment');
+    expect(await rows()).toEqual(['Review lecture notes']);
+    await expect(hidden).toHaveText('3 tasks hidden by this view');
+    await field('kind').selectOption('');
+    await field('time').selectOption('none');
+    expect(await rows()).toEqual(['Read slides']);
+    await field('time').selectOption('earlier');
+    expect(await rows()).toEqual(['Review lecture notes']);
+    await field('time').selectOption('');
+    await field('words').fill('SLIDES');
+    expect(await rows()).toEqual(['Read slides']);
+    await expect(field('words')).toBeFocused();
+    await field('words').fill('');
+    await field('kind').selectOption('assignment');
+    expect(await rows()).toEqual(['Review lecture notes']);
+
+    await open();
+    await item('Save view…').click();
+    await page.locator('#views-name').fill('Notes work');
+    await page.locator('#views-yes').click();
+    await expect(chip).toHaveText('Notes work');
+    await expect(chip).toHaveClass(/\bon\b/);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leo-views-tasks')))).toEqual([{ name: 'Notes work', words: '', from: 'notes', kind: 'assignment', time: '' }]);
+    expect(await page.evaluate(() => localStorage.getItem('leo-view-tasks'))).toBe('Notes work');
+
+    await page.evaluate(() => localStorage.setItem('leo-views-tasks', JSON.stringify([{ name: 'Notes work', words: '', from: 'notes', kind: 'assignment', time: '' }, { name: 'Old', words: '', from: 'notes', kind: 'retired', time: 'someday' }])));
+    await open();
+    await item('Old').click();
+    await expect(field('kind')).toHaveValue('');
+    await expect(field('time')).toHaveValue('');
+    expect(await rows()).toEqual(['Review lecture notes', 'Read slides']);
+    await expect(chip).toHaveText('Old');
+
+    await page.reload();
+    await expect(page.locator('.cal-item').first()).toBeVisible();
+    await expect(chip).toHaveText('Old');
+    await expect(field('from')).toHaveValue('notes');
+    await expect(hidden).toHaveText('2 tasks hidden by this view');
+    expect(await rows()).toEqual([]);
+    await open();
+    await item('Notes work').click();
+    await expect(field('kind')).toHaveValue('assignment');
+    await expect(chip).toHaveText('Notes work');
+    await open();
+    await item('All tasks').click();
+    await expect(chip).toHaveText('Views');
+    await expect(hidden).toHaveCount(0);
+    expect(await rows()).toEqual(['Pay rent', 'Draft essay outline']);
+    await field('words').fill('rent');
+    expect(await rows()).toEqual(['Pay rent']);
+    await expect(hidden).toHaveText('1 task hidden by this view');
   });
 });

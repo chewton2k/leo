@@ -182,6 +182,12 @@ New note buttons stay. Focus rings and the indigo tone are Felix blue (2026-11-1
   was typed, so a fast Enter still opens the note), arrow keys move. Empty, it lists what is overdue or due
   today with boxes to tick. Lookups are scoped to the open sheet
   (`inQuick`), since a closing one can still be in the page.
+  Bare hours (2026-11-30, the user's call): `quickParse` reads "3pm", "3 o'clock", "3:00" and
+  "at/by/@ 3" (the last only before the end, punctuation or a day word, so "due by 3 May" and
+  "meet at 7 Main St" stay words) as times. An hour with no am/pm is guessed, 1-6 PM, 7-11 AM,
+  12 PM, and today's past time moves to tomorrow when no date was given (`guessed`: `pm`, `am`,
+  `tomorrow`); the task row ends " · PM assumed" and the row below offers the other reading
+  ("at 3:00 AM instead"). Explicit am/pm and 24-hour times are never guessed.
 
 - Escape from Settings, Keeping or Trash returns to the page before them
   (`places.before`, kept on `hashchange`; Keeping opened from Settings goes
@@ -679,6 +685,12 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   (under 760 px beside the explorer's rail) closes the right note with a toast. Printing prints the
   active note. The second note is not reopened after a restart.
 
+- Mentions (2026-11-30, the user's call): typing `@` in a note lists events first (today −7 to
+  +7 days, nearest first, filtered by what you type; a calendar icon, the title, a short date and
+  time) then notes. A note inserts `[[Title]]`; an event inserts a plain Markdown link to
+  `#/calendar?day=…&event=…`, drawn in leo as a chip with a calendar icon and readable text
+  anywhere else. Arrows, Enter and Escape work as on a board card.
+
 ## Felix
 
 - Felix's chat list: the × turns into Delete on the first press; pressing
@@ -704,6 +716,17 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   Study marking can reuse a session when its Read only access key matches.
   Failed sessions fall back with a fresh
   read cache; provider context accounting still bounds each retained session.
+
+- What Felix remembers (2026-11-30, the user's call; preview card 7, "a new settings
+  tab that is under memory for this"): Settings → Memory holds lines the person
+  wants Felix to know (rows of text with Edit and Delete, a field to add one, the
+  hint "Used in every chat. Felix reads the first 2,000 characters. Your edits
+  always win."). They sit in leo.db `felix_memory`, on this computer only, never in
+  an export, any number of any length. Felix's chat reads them in its system
+  prompt in the order they were added, cut on a line boundary at 2,000 characters
+  with the number left out named; margin reads and Quick Leo never get them. A
+  blank line or a repeat (ignoring case and spacing) is refused with a sentence;
+  Delete asks first. Any edit starts the chat on a fresh warm session.
 
 - Idle compaction (2026-11-02, the user's request; usage drained fast): 30 s
   before the provider's prompt cache expires (`warm::compact_after`, sent as
@@ -907,6 +930,9 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   lets Felix do many reads in one step from a sandboxed script; see leo-web CLAUDE.md
   "Code mode". The text manual stays under
   15,000 bytes. `MOST_PROPOSALS` counts every change tool.
+  remember (2026-11-30, the user's call; `line`) proposes one line for Settings → Memory as a card
+  in Ask and Auto alike, never applied at once; a line already in memory is refused. Apply
+  goes through `/api/felix/act` and its `undo` (`forget`) deletes that line; Felix can only add.
   A proposal still waiting for Apply in Felix's latest reply carries a small
   "Waiting for you" label with a dot in Felix's blue (no coloured edge; Apply stays an
   ink button); Apply or Dismiss removes it at once,
@@ -1625,6 +1651,20 @@ and keeps its position across redraws instead of clipping larger task cards.
 Quick Leo accepts a year directly after a comma and validates local minute-based
 ISO datetimes as one date/time before removing them from the title.
 
+- Task filters and saved views (2026-11-30, the user's call): the tray holds a words field
+  (title), From (Any, From notes, Not from notes), Kind, Time (Any, Earlier,
+  No date: the tray holds only those) and a Views chip, above `.cal-tray-body` (`display: contents`, redrawn alone while typing).
+  `schedule.taskMatches(task, filter, now)` is the pure rule; Earlier and No date show only
+  matching rows and "N tasks hidden by this view" says what is held back; Hide completed is
+  unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
+  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any.
+- Plain-English task filter (2026-11-30, the user's call): the same for the tray, setting From, Kind
+  and Time; only the sentence and the filter names are sent, never task text.
+
+- Event links (2026-11-30, the user's call): a `#/calendar?day=&event=` link opens the Calendar on
+  that day with the event's details; if the event is no longer on the calendar a toast says
+  "That event is no longer on your calendar." The event's details end with "In your notes", the
+  notes that link any occurrence of that event's series, newest first.
 
 ## Boards
 Board tabs show only their names (2026-11-16); columns keep their card counts.
@@ -1726,6 +1766,21 @@ Board tabs show only their names (2026-11-16); columns keep their card counts.
   drop is swallowed; leaving the page mid-drag cancels. Columns drag by their name
   bar. Keyboard: Enter opens a card, Alt+arrows move it. After a move the board is
   fetched again so renumbered ranks are known. The Tasks panel hides on Boards.
+- Filters and saved views (2026-11-30, the user's call): a row under the header holds a words
+  field (title, subheading and the description face, case-insensitive), Priority and Column
+  `.select-control`s and a Views chip. Filtering is page-side over the loaded faces
+  (`kanbanMatches`, `kanbanFilterOf`; `kanbanCardsIn` returns shown cards, so counts, drags
+  and keyboard moves see only them; hidden cards are not drawn and never change). Views
+  (`viewsStore`, `viewsMenu` in popup-menu.js, shared with the Calendar tray) are
+  `{name, words, priority, column}` in `leo-views-<board id>` (at most 20) with the current name in
+  `leo-view-<board id>`; editing a field clears the current name, a saved column or priority
+  that no longer exists reads as Any, and Save view, Rename view and Delete view refuse an empty
+  or clashing name and a 21st view with a sentence. The filter is restored from the current view
+  when a board opens.
+- Plain-English filter (2026-11-30, the user's call): Enter in the words field with 3 or more words
+  turns the sentence into the Priority and Column filters through the quick model; the field then
+  keeps only the words it found. Only the sentence and the filter names are sent, never card text.
+  A sentence it cannot use shows a message and leaves the filters as they were.
 
 - Tests: `src/tests/boards.rs`, unit tests in `boards.rs`, `tests/browser/boards.spec.js`
   (fixture: real CSS and boards.js over an in-memory API; desktop and webkit) and
@@ -1736,6 +1791,9 @@ Board tabs show only their names (2026-11-16); columns keep their card counts.
 
 - Settings (`SettingsApi`, `leo_host::WebSettings`): one model picker
   per AI with prices and effort chips.
+
+- Memory section (2026-11-30, the user's call): `#/settings/memory` follows Felix in the
+  leo group (book icon) with one card, What Felix remembers; see Felix.
 
 - Theme (2026-10-14, the user's request): Settings → Appearance picks Match
   this device, Light or Dark, kept per browser in `leo-theme`. Theme and Felix

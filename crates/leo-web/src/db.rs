@@ -176,6 +176,11 @@ CREATE TABLE IF NOT EXISTS margin_instructions (
     note TEXT PRIMARY KEY,
     text TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS felix_memory (
+    id INTEGER PRIMARY KEY,
+    line TEXT NOT NULL,
+    made INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS writeup_pending (
     note TEXT PRIMARY KEY
 );

@@ -668,6 +668,14 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   the 8 px handle, a 10 px shade on the active pane (`--split-shade`, its own light and dark value), the other pane's chips in `--faint`; print
   shows only the focused pane.
 
+Mentions in notes (2026-11-30, the user's call): typing `@` in a note's line editor opens
+`kanbanMention(host, true)`, the board picker, with Events first (`/api/schedule`, today −7 to
++7 days, nearest first, up to 5, filtered by the typed words) then notes. A note inserts
+`[[Title]]`; an event inserts the plain Markdown link `[Title · Tue, Dec 2, 10:00 AM](#/calendar?day=YYYY-MM-DD&event=<id>)`
+(`]` and `\` in the title escaped, the id percent-encoded including `!'()*`). `markdown.js`
+`safeUrl` allows only `#/calendar?` beyond web and mail links and draws it as `a.event-link`
+(calendar icon, no `target`); the paste sanitizer keeps it; other editors show readable text.
+
 Decided: Obsidian-style live preview, nothing jumps when a line opens
 (2026-11-02); `/` quick menu writes plain Markdown (2026-11-09); tags are not
 read (root CLAUDE.md, 2026-11-17).
@@ -704,6 +712,7 @@ read (root CLAUDE.md, 2026-11-17).
   outside the slot mutex and off async workers. Only unchanged history plus the
   last reply/new message can continue. Automatic note retrieval is separate from
   warm capacity: reducing excerpts must not evict a long conversation early.
+- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order (newlines in a line flattened to spaces) within the first `MEMORY_READ_CHARS` (2,000); the last line that does not fit is cut with "…" and the rest are counted ("(N more not shown here.)"); `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember_{fence}>` (`chat::fence()`, so a line cannot close the tag), never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session.
 - Idle compaction: 30 s before that lifetime ends (`warm::compact_after`, sent
   as `compact_after` on each answer's `done` line; ten minutes, `COMPACT_IDLE_MS`,
   for providers without a known cache, 2026-11-21, the user's call) the page POSTs
@@ -774,8 +783,8 @@ read (root CLAUDE.md, 2026-11-17).
 - Change tools become `Proposal` cards, validate against the store, run through
   POST `/api/felix/act` (reusing normal routes) and return the inverse as `undo`.
   edit_note/create_note Apply POSTs `/api/notes/{id}/suggestion` (409 unless
-  `find` is there exactly once). delete_folder and delete_board are always a
-  card, even in Auto. add_margin_note's quote must be in the note and it never
+  `find` is there exactly once). delete_folder, delete_board and remember (2026-11-30, the user's call) are
+  always a card, even in Auto; remember adds one line to Settings → Memory, Undo deletes it only while the line is unchanged. add_margin_note's quote must be in the note and it never
   changes the note. `open_note` reads bounded `part`s that preserve every
   Unicode character.
 - Successful replies may contain only proposal, ask or quiz cards. Stopped means
@@ -1326,6 +1335,13 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   the newest live note with that `event` (`{id, title, updated_at, open, open_total}`, `open` the
   first 8 unchecked `- [ ]` / `* [ ]` lines) or 204. The Record page's chip and the event peek
   show it as "Last time" (`lastTime`, `lastTimeHtml` in `app/core.js`); late answers are ignored.
+- Event mentions (2026-11-30, the user's call): `GET /api/calendar/mentions?series=` answers
+  `[{id, title, updated_at}]`, newest first, for the notes whose text has a `#/calendar?` link
+  whose decoded `event=` id, less its calendar prefix, belongs to the series; `calendar::mentions_of` scans bodies
+  under `read_store`, as `last` does (the store has no cheap body snapshot). The event peek shows
+  them as "In your notes" (`eventNotes`; late answers are ignored). `#/calendar?day=&event=`
+  opens that day and the event's peek (`showCalendar` reads `location.hash`), or toasts "That
+  event is no longer on your calendar."
 - Offer to record: `calendar::offer_to_record`, a 60 s task (only with
   `Powers.app_settings`) over cached expansions after `catch_up` (same `Busy`
   guard): a timed event once when start−lead ≤ now < start+10 min and nothing
@@ -1406,7 +1422,9 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
 - Event descriptions (`schedule.richText`) keep only line breaks, bold, italics,
   lists, paragraphs and https/mailto links (`noopener`).
 - Calendar page lays out in normal flow beside the rail and explorer, never
-  `position: fixed` over `--side`. Saved task times never change for layout;
+  `position: fixed` over `--side`. While the explorer folds (`side-folding`) `calFit` does
+  not redraw the week; the window `resize` sent when the fold ends redraws it once if the
+  tile room changed (2026-11-30, the user's call: the fold stuttered on the Calendar). Saved task times never change for layout;
   a zero-height resize never writes an end. Polls wait during drags (`cal.stale`).
 - The whole of a calendar item or tray row opens it (`.cal-open::after` covers it; the checkbox sits
   above, and a press on the resize edge without a drag opens it too). Every press on the grid or tray
@@ -1469,6 +1487,15 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   `board`) take `request` the same way, so a resent first save or board create makes one.
 - Export adds `tasks.json`; POST `/api/tasks/import` (ids dedupe; a newer local
   copy is kept).
+- Task filters and saved views (2026-11-30, the user's call): the tray holds a words field
+  (title), From (Any, From notes, Not from notes), Kind, Time (Any, Earlier,
+  No date: the tray holds only those) and a Views chip, above `.cal-tray-body` (`display: contents`, redrawn alone while typing).
+  `schedule.taskMatches(task, filter, now)` is the pure rule; Earlier and No date show only
+  matching rows and "N tasks hidden by this view" says what is held back; Hide completed is
+  unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
+  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any.
+- Plain-English task filter (2026-11-30, the user's call): the tray's words field does the same with
+  `kind: tasks` and the From, Kind and Time labels (see Boards, Plain-English filter).
 
 ## Boards (`boards.rs`, `routes/boards.rs`, `board_tools.rs`, `app/boards.js`)
 
@@ -1533,6 +1560,24 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   medium `--hue-amber`, high `--hue-red`), the title indented by
   `text-indent`; the word stays as hidden text (`.kanban-priority-word`) plus a
   `title`, and the `.kanban-priority.<level>` classes remain.
+- Filters and saved views (2026-11-30, the user's call): a row under the header holds a words
+  field (title, subheading and the description face, case-insensitive), Priority and Column
+  `.select-control`s and a Views chip. Filtering is page-side over the loaded faces
+  (`kanbanMatches`, `kanbanFilterOf`; `kanbanCardsIn` returns shown cards, so counts, drags
+  and keyboard moves see only them; hidden cards are not drawn and never change). Views
+  (`viewsStore`, `viewsMenu` in popup-menu.js, shared with the Calendar tray) are
+  `{name, words, priority, column}` in `leo-views-<board id>` (at most 20) with the current name in
+  `leo-view-<board id>`; editing a field clears the current name, a saved column or priority
+  that no longer exists reads as Any, and Save view, Rename view and Delete view refuse an empty
+  or clashing name and a 21st view with a sentence. The filter is restored from the current view
+  when a board opens.
+- Plain-English filter (2026-11-30, the user's call): Enter in the words field with 3 or more words
+  (`viewsUnderstand`, popup-menu.js) POSTs `/api/filters/understand` `{sentence <= 300, kind: cards, choices}`
+  (the Priority and Column labels); the quick model (`Powers.quick`, stopped when the request drops or
+  after `READ_LIMIT`) answers JSON, and the engine keeps only values it was offered (words <= 100
+  characters), 422 "Couldn't turn that into filters." when none. Only the sentence and the filter names
+  go out, fenced as data (the field's title says so), never card text. The selects and chips update and
+  the field keeps only the extracted words; a refusal toasts and changes nothing.
 
 Decided: Jira-style boards on their own page (2026-11-02); the card panel is not
 a modal.
@@ -1577,6 +1622,7 @@ a modal.
   `settings-navigation.test.js` fails on an unknown section, a duplicate id or
   an id no source draws. Routes stay `#/settings/<section>`; `#/trash` still
   works and a bare `#/settings` never reopens Trash.
+- Memory is a Settings section (`#/settings/memory`, after Felix; 2026-11-30, the user's call): one card, What Felix remembers (`data-find="felix-memory"`), its lines each with Edit (in place, Save or Enter) and Delete (`confirmSheet`), and a field to add one.
 - Usage is a Settings page (`#/settings/usage`, under This app; 2026-11-21, the user's
   call, replacing the sheet): Plan limits on top, then Felix activity (moved from Writing
   AI), not the icon rail or the phone More sheet. Ordinary Settings reads never refresh
@@ -1740,7 +1786,7 @@ Config and data file paths use the same `leo_core::paths::own` names as uninstal
   the place or description (`context`) holds a link; the event id is the feed's uid; ended and all-day events are left out) and Recently
   written previews are plain text (`md.plain`). Quick Leo opens, before any typing, on the three
   notes edited last (`recentNotes`, home's own list), then New note, Start recording, New task and Ask Felix (`quickStart`), then
-  Due today. Note headings fold (`doc.js` `applyFolds`: a `.fold-btn` inside the heading, the
+  Due today. Quick Leo guesses am/pm for a bare hour, says so and offers the other (2026-11-30, the user's call; docs/behaviour.md). Note headings fold (`doc.js` `applyFolds`: a `.fold-btn` inside the heading, the
   heading's `data-fold-said` drawn by `::after` so no text node reaches the caret or margin
   maths; folds per note in `leo-folds`, at most 40 notes; same-text headings fold apart; the note
   file never changes; opening a line inside a fold unfolds it, and folding closes an open line first; the folding

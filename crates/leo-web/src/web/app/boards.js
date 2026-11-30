@@ -22,7 +22,7 @@ const KANBAN_TONES = [
   [/\b(to do|todo|tasks?|backlog|ideas?|next|planned|new)\b/i, 'todo'],
 ];
 const KANBAN_NEAR = ['todo hue0', 'done hue1', 'blocked hue2', 'hue1 hue3'];
-const kanban = { boards: [], board: null, cards: [], loaded: false, drag: null, suppressClick: false, redrawing: false, panel: null, drawnHtml: null };
+const kanban = { boards: [], board: null, cards: [], loaded: false, drag: null, suppressClick: false, redrawing: false, panel: null, drawnHtml: null, filter: { words: '', priority: '', column: '' } };
 
 const kanbanClash = (a, b) => a === b || KANBAN_NEAR.includes(`${a} ${b}`) || KANBAN_NEAR.includes(`${b} ${a}`);
 
@@ -79,6 +79,7 @@ async function showBoards(arg) {
   if (opening) overlapOut(app.querySelector('.kanban-cols'));
   kanban.board = data.board;
   kanban.cards = data.cards || [];
+  if (opening) kanban.filter = kanbanFilterOf(kanbanViews().current(), data.board.columns);
   drawKanban();
   if (opening) {
     cascade(app.querySelector('.kanban-cols'), 'settling');
@@ -109,7 +110,23 @@ async function kanbanRefresh() {
   drawKanban();
 }
 
-const kanbanCardsIn = (column) => kanban.cards.filter((c) => c.column === column);
+const KANBAN_FILTER_PRIORITIES = [['', 'Any priority'], ['high', 'High priority'], ['medium', 'Medium priority'], ['low', 'Low priority'], ['none', 'No priority']];
+const kanbanViews = () => viewsStore(kanban.board.id);
+
+function kanbanFilterOf(view, columns) {
+  const priority = String(view?.priority ?? '');
+  const column = String(view?.column ?? '');
+  return { words: String(view?.words ?? ''), priority: KANBAN_FILTER_PRIORITIES.some(([id]) => id === priority) ? priority : '', column: columns.some((c) => c.id === column) ? column : '' };
+}
+
+function kanbanMatches(card, filter, columns) {
+  const words = filter.words.trim().toLowerCase();
+  if (words && ![card.title, card.subheading, card.description].some((text) => String(text || '').toLowerCase().includes(words))) return false;
+  if (filter.priority && (card.priority || 'none') !== filter.priority) return false;
+  return !filter.column || !columns.some((c) => c.id === filter.column) || card.column === filter.column;
+}
+
+const kanbanCardsIn = (column) => kanban.cards.filter((c) => c.column === column && kanbanMatches(c, kanban.filter, kanban.board.columns));
 const kanbanCard = (id) => kanban.cards.find((c) => c.id === id);
 const kanbanColumn = (id) => kanban.board?.columns.find((c) => c.id === id);
 
@@ -209,9 +226,54 @@ document.addEventListener('scroll', (e) => {
   if (e.target.matches?.('.kanban-cols, .kanban-tabs')) kanbanFade(e.target);
 }, true);
 
+const kanbanFilterFields = () => [['priority', 'Priority', KANBAN_FILTER_PRIORITIES], ['column', 'Column', [['', 'Any column'], ...kanban.board.columns.map((c) => [c.id, c.name])]]];
+
+function kanbanFilterHtml() {
+  return `<div class="kanban-filter" role="group" aria-label="Filter cards">${viewsControls('kanban-filter', kanban.filter, 'cards', kanbanFilterFields())}${viewsChip(kanbanViews().current()?.name || '', 'kanban-views')}</div>`;
+}
+
+function kanbanFiltered() {
+  kanban.drawnHtml = null;
+  for (const el of app.querySelectorAll('[data-kanban-filter]')) el.value = kanban.filter[el.dataset.kanbanFilter];
+  for (const list of app.querySelectorAll('.kanban-cards')) list.innerHTML = kanbanCardsIn(list.dataset.col).map(kanbanCardHtml).join('');
+  kanbanCounts();
+  viewsChipSync(app.querySelector('.kanban-filter .views-chip'), kanbanViews().current()?.name || '');
+  kanbanFit();
+}
+
+function kanbanFilterSet(el) {
+  const field = el.dataset?.kanbanFilter;
+  if (!field || state.view !== 'boards' || kanban.filter[field] === el.value) return;
+  kanban.filter[field] = el.value;
+  kanbanViews().pick('');
+  kanbanFiltered();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.target.dataset?.kanbanFilter !== 'words' || !kanban.board) return;
+  viewsUnderstand(e.target, 'cards', kanbanFilterFields(), (filter) => {
+    if (!kanban.board) return;
+    kanban.filter = filter;
+    kanbanViews().pick('');
+    kanbanFiltered();
+  }, () => `${seq}:${kanban.board?.id}`);
+});
+
+function kanbanViewsMenu(owner) {
+  if (!kanban.board) return;
+  viewsMenu(owner, kanbanViews(), {
+    label: 'Views',
+    all: 'All cards',
+    on: Object.values(kanban.filter).some(Boolean),
+    take: () => ({ ...kanban.filter }),
+    apply: (view) => { kanban.filter = kanbanFilterOf(view, kanban.board.columns); kanbanFiltered(); },
+    done: kanbanFiltered,
+  });
+}
+
 function kanbanBoardHtml() {
   const board = kanban.board;
-  return `<div class="kanban-page">${kanbanHeadHtml()}<div class="kanban-cols" data-board="${esc(board.id)}">${board.columns.map(kanbanColumnHtml).join('')}</div></div>`;
+  return `<div class="kanban-page">${kanbanHeadHtml()}${kanbanFilterHtml()}<div class="kanban-cols" data-board="${esc(board.id)}">${board.columns.map(kanbanColumnHtml).join('')}</div></div>`;
 }
 
 function drawKanban() {
@@ -227,9 +289,9 @@ function drawKanban() {
   const scrolled = row?.dataset.board === board.id ? row.scrollLeft : 0;
   const lists = new Map([...app.querySelectorAll('.kanban-cards')].map((list) => [list.dataset.col, list.scrollTop]));
   const active = app.contains(document.activeElement) ? document.activeElement : null;
-  const focus = active?.dataset.card ? `[data-card="${CSS.escape(active.dataset.card)}"]` : active?.dataset.kanbanName ? `[data-kanban-name="${CSS.escape(active.dataset.kanbanName)}"]` : null;
+  const focus = active?.dataset.card ? `[data-card="${CSS.escape(active.dataset.card)}"]` : active?.dataset.kanbanName ? `[data-kanban-name="${CSS.escape(active.dataset.kanbanName)}"]` : active?.dataset.kanbanFilter === 'words' ? '[data-kanban-filter="words"]' : null;
   // A redraw keeps what is being typed: a board or column name, and an open Add card box.
-  const typing = active?.dataset.kanbanName ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
+  const typing = active?.dataset.kanbanName || active?.dataset.kanbanFilter === 'words' ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
   const composers = [...app.querySelectorAll('.kanban-composer')].map((form) => {
     const text = form.querySelector('textarea');
     return { column: form.dataset.composer, text: text.value, start: text.selectionStart, end: text.selectionEnd, focus: text === active, priority: form.querySelector('.segment.on').dataset.priority };
@@ -382,9 +444,11 @@ async function kanbanRename(input) {
 
 document.addEventListener('input', (e) => {
   if (e.target.matches?.('.kanban-title, .kanban-col-name')) e.target.size = e.target.value.length + 1;
+  kanbanFilterSet(e.target);
 });
 
 document.addEventListener('change', (e) => {
+  kanbanFilterSet(e.target);
   if (e.target.id === 'kanban-switch' && e.target.value) go(`#/boards/${enc(e.target.value)}`);
   const input = e.target.closest?.('[data-kanban-name]');
   // A redraw removing a field being typed in fires its change first; the typing lives on
@@ -433,7 +497,7 @@ function kanbanColumnMenu(owner) {
   const column = kanbanColumn(id);
   if (!column) return;
   const at = board.columns.indexOf(column);
-  const count = kanbanCardsIn(id).length;
+  const count = kanban.cards.filter((c) => c.column === id).length;
   const others = board.columns.filter((c) => c.id !== id);
   const shift = (by) => {
     const columns = [...kanban.board.columns];
@@ -536,7 +600,7 @@ function kanbanComposer(columnId, { text: typed = '', start = null, end = null, 
       kanban.cards.push(card);
       // Look the list up now: a redraw since the card was typed replaces it.
       const list = app.querySelector(`.kanban-cards[data-col="${CSS.escape(columnId)}"]`);
-      list?.insertAdjacentHTML('beforeend', kanbanCardHtml(card));
+      if (kanbanMatches(card, kanban.filter, kanban.board.columns)) list?.insertAdjacentHTML('beforeend', kanbanCardHtml(card));
       if (list) list.scrollTop = list.scrollHeight;
       inkLand(card.id);
       inkSettle(kanbanInked);
@@ -653,24 +717,45 @@ async function kanbanLoadWhole(card, alive) {
   return true;
 }
 
-function kanbanMention(host) {
-  let area = null, rows = [], at = 0, from = 0, ask = 0, timer = 0;
-  const menu = leoDoc.caretMenu({ id: 'kanban-mention', label: 'Link a note', pick: (i) => pick(i) });
+function mentionEvent(e) {
+  const day = e.all_day ? e.date : S.dayKey(new Date(e.start));
+  const when = `${S.fromKey(day).toLocaleDateString(calLocale(), { weekday: 'short', month: 'short', day: 'numeric' })}${e.all_day ? '' : `, ${new Date(e.start).toLocaleTimeString(calLocale(), { hour: 'numeric', minute: '2-digit' })}`}`;
+  const label = `${e.title.replace(/\s+/g, ' ').trim()} · ${when}`.replace(/[\]\\]/g, '\\$&');
+  const id = enc(e.id).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return { event: true, title: e.title, when, text: `[${label}](#/calendar?day=${day}&event=${id})` };
+}
+
+function kanbanMention(host, events = false) {
+  let area = null, rows = [], at = 0, from = 0, ask = 0, timer = 0, near = null;
+  const menu = leoDoc.caretMenu({ id: 'kanban-mention', label: events ? 'Link an event or note' : 'Link a note', pick: (i) => pick(i) });
   const current = () => area?.isConnected ? window.leoChat.mentionAt(area.value, area.selectionStart) : null;
   const close = () => {
     clearTimeout(timer);
     ask++;
+    near = null;
     menu.close();
   };
-  const draw = () => menu.show(area, from, rows.length ? rows.map((n, i) => `<button type="button" tabindex="-1" role="option" id="kanban-mention-${i}" data-row="${i}">${ICON.note}<span class="grow">${esc(n.title)}</span></button>`).join('') : popupRow({ note: 'Nothing matches' }), at);
+  const row = (n, i) => `<button type="button" tabindex="-1" role="option" id="kanban-mention-${i}" data-row="${i}">${n.event ? ICON.calendar : ICON.note}<span class="grow">${esc(n.title)}</span>${n.event ? `<span class="when">${esc(n.when)}</span>` : ''}</button>`;
+  const draw = () => menu.show(area, from, rows.length ? rows.map(row).join('') : popupRow({ note: 'Nothing matches' }), at);
+  const nearby = () => near ||= (() => {
+    const today = S.fromKey(S.dayKey(new Date()));
+    return api(`/api/schedule?from=${enc(S.addDays(today, -7).toISOString())}&to=${enc(S.addDays(today, 8).toISOString())}&limit=0`).then((d) => d.events || []).catch(() => []);
+  })();
+  const eventRows = async (query) => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const now = Date.now();
+    return (await nearby()).filter((e) => e.title && words.every((w) => e.title.toLowerCase().includes(w)))
+      .sort((a, b) => Math.abs(new Date(a.start) - now) - Math.abs(new Date(b.start) - now)).slice(0, 5).map(mentionEvent);
+  };
   const find = (query) => {
     clearTimeout(timer);
     const mine = ++ask;
     timer = setTimeout(async () => {
       let found = [];
       try { found = await api(query ? `/api/search?q=${enc(query)}&brief=true&limit=8` : '/api/notes?limit=8&rows=true'); } catch (e) { found = []; }
+      const dated = events ? await eventRows(query) : [];
       if (mine !== ask) return;
-      rows = found.filter((n) => n.title && !/[[\]|#]/.test(n.title));
+      rows = [...dated, ...found.filter((n) => n.title && !/[[\]|#]/.test(n.title))];
       at = 0;
       draw();
     }, 120);
@@ -680,7 +765,7 @@ function kanbanMention(host) {
     const note = rows[i];
     close();
     if (!m || !note) return;
-    area.setRangeText(`[[${note.title}]]`, m.start, area.selectionStart, 'end');
+    area.setRangeText(note.event ? note.text : `[[${note.title}]]`, m.start, area.selectionStart, 'end');
     area.dispatchEvent(new Event('input', { bubbles: true }));
   };
   host.addEventListener('input', (e) => {
@@ -888,7 +973,7 @@ async function kanbanCardPanel(id) {
 
 // The card just before this one in its column, or null at the top.
 function kanbanAbove(card) {
-  const list = kanbanCardsIn(card.column);
+  const list = kanban.cards.filter((c) => c.column === card.column);
   const at = list.findIndex((c) => c.id === card.id);
   return at > 0 ? list[at - 1].id : null;
 }
@@ -1193,7 +1278,9 @@ async function kanbanDrop() {
   if (!column) return kanbanRefresh();
   const after = d.item.previousElementSibling?.dataset.card || null;
   const back = { column: card.column, after: kanbanAbove(card) };
-  if (column === card.column && after === back.after) return;
+  const shown = kanbanCardsIn(card.column);
+  const at = shown.findIndex((c) => c.id === card.id);
+  if (column === card.column && after === (at > 0 ? shown[at - 1].id : null)) return;
   card.column = column;
   kanbanCounts();
   d.item.focus({ preventScroll: true });

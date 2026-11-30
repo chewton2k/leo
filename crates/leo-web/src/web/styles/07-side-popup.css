@@ -248,6 +248,8 @@ body.side-mini .home-foot svg.drawn-arrow { display: none; }
 .slash-menu button[aria-selected="true"] { background: var(--menu-hover); }
 .slash-menu svg:not(.note-icon) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .slash-menu kbd { margin-left: auto; color: var(--muted); font: var(--fs-xs) ui-monospace, Consolas, monospace; }
+.slash-menu .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash-menu .when { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .note-icon { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.18em; fill: none; stroke: var(--tone); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .note-icon > :first-child { fill: color-mix(in srgb, var(--tone) 24%, transparent); }
 .note-icon[data-tone="amber"] { --tone: var(--hue-amber); }

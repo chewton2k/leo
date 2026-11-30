@@ -109,6 +109,22 @@ test('only web and mail links become links', () => {
   assert.ok(!html.includes('<a '), html);
 });
 
+test('a calendar link becomes an event chip, and no other page address is allowed', () => {
+  const html = render('[Standup \\] 1 · Tue Dec 2, 10:00](#/calendar?day=2026-12-02&event=f%3Aa%40b.com%4017)');
+  assert.ok(html.includes('<a class="event-link" href="#/calendar?day=2026-12-02&amp;event=f%3Aa%40b.com%4017"><svg'), html);
+  assert.ok(html.includes('</svg>Standup ] 1 · Tue Dec 2, 10:00</a>'), html);
+  assert.ok(!html.includes('target='), html);
+  for (const url of ['#/settings', '#/calendar', '#/n/abc', ' #/Calendar?day=1', 'javascript:alert(1)']) {
+    assert.ok(!render(`[x](${url.trim()})`).includes('<a '), url);
+  }
+  assert.ok(!render('[x](#/search?q=1)').includes('<a '));
+});
+
+test('pasted html keeps a calendar link and refuses other page addresses', () => {
+  const html = '<p><a href="#/calendar?day=2026-12-02&amp;event=f%3Aa">chip</a> <a href="#/settings">s</a> <a href="javascript:evil()">js</a></p>';
+  assert.equal(md.copyHtml(html), '<p><a href="#/calendar?day=2026-12-02&amp;event=f%3Aa">chip</a> s js</p>');
+});
+
 test('bare addresses become links', () => {
   const html = render('see https://github.com/chewton2k/leo-cli.');
   assert.ok(html.includes('href="https://github.com/chewton2k/leo-cli"'), html);

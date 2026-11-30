@@ -264,6 +264,7 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
 - Tags (2026-11-17, the owner's call, replacing the 2026-10-08 line): leo does
   not read, filter or search tags. A `tags:` entry in a file is kept like every
   front-matter property leo does not own; `#word` searches the word.
+- What Felix remembers (2026-11-30, the user's call): Settings → Memory keeps the person's own lines in leo.db `felix_memory`, local and never exported, and Felix's chat (not margin reads or Quick Leo) reads the first 2,000 characters of them in its system prompt. See crates/leo-web/CLAUDE.md.
 - Felix in the margin: threads in `leo.db`, never note files or git; reads use
   `Powers.toolless` (no tools at all). See crates/leo-web/CLAUDE.md.
 - Study order, idle compaction and in-app drag and drop

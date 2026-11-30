@@ -159,7 +159,7 @@ pub const FRESH: Param = Param {
 pub const RULES_ALREADY: &str =
     "You already have the study rules in this conversation. Keep following them.";
 
-pub const SPECS: [Spec; 33] = [
+pub const SPECS: [Spec; 34] = [
     Spec {
         name: "search_notes",
         kind: Kind::Reads,
@@ -599,6 +599,19 @@ pub const SPECS: [Spec; 33] = [
         }],
         returns: "Suggested; the user decides.",
         example: r#"<tool>{"name": "delete_folder", "folder": "older classes/s26"}</tool>"#,
+    },
+    Spec {
+        name: "remember",
+        kind: Kind::Organizes,
+        step: "Tried to remember something",
+        purpose: "Keep one short line about the user for every chat, only when they ask you to remember something. Always asks the user.",
+        params: &[Param {
+            name: "line",
+            required: true,
+            about: "One short line about the user to keep, in their words",
+        }],
+        returns: "Suggested; the user decides.",
+        example: r#"<tool>{"name": "remember", "line": "I study biology at night"}</tool>"#,
     },
     Spec {
         name: "search_chats",
@@ -2114,6 +2127,15 @@ pub enum Proposal {
         summary: String,
         path: String,
     },
+    Remember {
+        summary: String,
+        line: String,
+    },
+    Forget {
+        summary: String,
+        id: i64,
+        line: String,
+    },
     RestoreFolder {
         summary: String,
         #[serde(default)]
@@ -2208,7 +2230,9 @@ impl Proposal {
     pub fn always_asks(&self) -> bool {
         matches!(
             self,
-            Proposal::DeleteFolder { .. } | Proposal::DeleteBoard { .. }
+            Proposal::DeleteFolder { .. }
+                | Proposal::DeleteBoard { .. }
+                | Proposal::Remember { .. }
         )
     }
 }
@@ -3188,7 +3212,7 @@ mod tests {
 
     #[test]
     fn every_tool_says_what_it_does_and_the_engine_can_do_it() {
-        let before: [(&str, bool, bool, bool, bool); 43] = [
+        let before: [(&str, bool, bool, bool, bool); 44] = [
             ("add_task", true, true, false, true),
             ("update_task", true, true, false, true),
             ("delete_task", true, true, false, true),
@@ -3202,6 +3226,7 @@ mod tests {
             ("restore_folder", true, true, false, true),
             ("pin_note", true, true, false, true),
             ("delete_folder", true, true, false, true),
+            ("remember", true, true, false, true),
             ("add_margin_note", true, true, false, true),
             ("add_card", true, true, true, true),
             ("update_card", true, true, true, true),
@@ -3268,6 +3293,7 @@ mod tests {
             ("add_margin_note", "Tried to add a margin note"),
             ("restore_note", "Tried to bring a note back"),
             ("delete_folder", "Tried to delete a folder"),
+            ("remember", "Tried to remember something"),
             ("restore_folder", "Tried to bring a folder back"),
             ("add_card", "Tried to add a card"),
             ("update_card", "Tried to change a card"),
@@ -4043,7 +4069,7 @@ mod tests {
         assert!(number.contains("must be text in double quotes"));
         let unknown = wrong(serde_json::json!({"name": "erase_everything", "note": "n1"}));
         assert!(unknown.contains(
-            "the tools are search_notes, open_note, connected_notes, calculate, ask_user, quiz, list_schedule, add_task, update_task, delete_task, move_note, make_folder, move_folder, delete_note, rename_note, rename_folder, pin_note, add_margin_note, list_trash, restore_note, restore_folder, delete_folder, search_chats, study_rules, study_plan, end_session, look_at_picture, read_original, read_transcript, read_document, run_script, edit_note, create_note, list_boards, open_board, add_card"
+            "the tools are search_notes, open_note, connected_notes, calculate, ask_user, quiz, list_schedule, add_task, update_task, delete_task, move_note, make_folder, move_folder, delete_note, rename_note, rename_folder, pin_note, add_margin_note, list_trash, restore_note, restore_folder, delete_folder, remember, search_chats, study_rules, study_plan, end_session, look_at_picture, read_original, read_transcript, read_document, run_script, edit_note, create_note, list_boards, open_board, add_card"
         ));
         assert_eq!(
             check(&Call {
