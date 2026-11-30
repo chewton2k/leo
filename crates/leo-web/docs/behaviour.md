@@ -1652,8 +1652,7 @@ ISO datetimes as one date/time before removing them from the title.
   `schedule.taskMatches(task, filter, now)` is the pure rule; Earlier and No date show only
   matching rows and "N tasks hidden by this view" says what is held back; Hide completed is
   unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
-  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any. The tray lists
-  only Earlier and No date, so Today matches nothing there and This week only earlier days of it.
+  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any.
 - Plain-English task filter (2026-11-30, the user's call): the same for the tray, setting From, Kind
   and Time; only the sentence and the filter names are sent, never task text.
 

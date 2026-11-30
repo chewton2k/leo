@@ -56,6 +56,7 @@ async function calendarFixture(browser, run, { width = 1360, height = 900, view 
     window.toasts=[];window.went=[];const go=hash=>window.went.push(hash);
     function toast(message,{action,run,bad}={}){window.toasts.push({message,bad:Boolean(bad)});document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.innerHTML='<span>'+esc(message)+'</span>'+(action?'<button>'+esc(action)+'</button>':'');if(action)el.querySelector('button').onclick=()=>{el.remove();run();};document.body.appendChild(el);}
     const fail=error=>window.errors.push(error.message);
+    const appVisible=()=>true;
     ${sheetParts}
     const db=${JSON.stringify(db)};
     const hms=v=>v?String(v).slice(0,5)+':00':null;

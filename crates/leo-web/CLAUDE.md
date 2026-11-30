@@ -1315,7 +1315,7 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   show it as "Last time" (`lastTime`, `lastTimeHtml` in `app/core.js`); late answers are ignored.
 - Event mentions (2026-11-30, the user's call): `GET /api/calendar/mentions?series=` answers
   `[{id, title, updated_at}]`, newest first, for the notes whose text has a `#/calendar?` link
-  holding the series (percent-encoded, followed by `%40`); `calendar::mentions_of` scans bodies
+  whose decoded `event=` id, less its calendar prefix, belongs to the series; `calendar::mentions_of` scans bodies
   under `read_store`, as `last` does (the store has no cheap body snapshot). The event peek shows
   them as "In your notes" (`eventNotes`; late answers are ignored). `#/calendar?day=&event=`
   opens that day and the event's peek (`showCalendar` reads `location.hash`), or toasts "That
@@ -1471,8 +1471,7 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   `schedule.taskMatches(task, filter, now)` is the pure rule; Earlier and No date show only
   matching rows and "N tasks hidden by this view" says what is held back; Hide completed is
   unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
-  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any. The tray lists
-  only Earlier and No date, so Today matches nothing there and This week only earlier days of it.
+  current name in `leo-view-tasks`; an unknown kind, source or time reads as Any.
 - Plain-English task filter (2026-11-30, the user's call): the tray's words field does the same with
   `kind: tasks` and the From, Kind and Time labels (see Boards, Plain-English filter).
 
