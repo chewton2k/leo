@@ -73,6 +73,7 @@ pub struct Tools {
     calls: u64,
     failures: u64,
     reused: u64,
+    condensed: u64,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -369,10 +370,12 @@ impl Usage {
                 .collect()
             })
             .unwrap_or_default();
-        let tools: Vec<(i64, bool, bool)> = db
+        let tools: Vec<(i64, bool, bool, i64)> = db
             .with(|c| {
-                c.prepare("SELECT at, failed, reused FROM usage_tools WHERE at >= ?1")?
-                    .query_map([oldest], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                c.prepare("SELECT at, failed, reused, saved FROM usage_tools WHERE at >= ?1")?
+                    .query_map([oldest], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                    })?
                     .collect()
             })
             .unwrap_or_default();
@@ -386,10 +389,11 @@ impl Usage {
         ] {
             let Some(from) = from else { continue };
             let mut used = Tools::default();
-            for &(_, failed, reused) in tools.iter().filter(|t| t.0 >= from) {
+            for &(_, failed, reused, saved) in tools.iter().filter(|t| t.0 >= from) {
                 used.calls += 1;
                 used.failures += u64::from(failed);
                 used.reused += u64::from(reused);
+                used.condensed += saved.max(0) as u64;
             }
             let mut kinds = BTreeMap::<Purpose, Counts>::new();
             for call in calls.iter().filter(|c| c.at >= from) {
@@ -415,15 +419,15 @@ impl Usage {
         }
     }
 
-    pub(crate) fn tool(&self, failed: bool, reused: bool) {
+    pub(crate) fn tool(&self, failed: bool, reused: bool, saved: usize) {
         let Some(chats) = self.saved_in.get() else {
             return;
         };
         let now = chrono::Local::now().timestamp();
         let saved = crate::db::for_chats(chats).with(|c| {
             c.execute(
-                "INSERT INTO usage_tools (at, failed, reused) VALUES (?1, ?2, ?3)",
-                rusqlite::params![now, failed, reused],
+                "INSERT INTO usage_tools (at, failed, reused, saved) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![now, failed, reused, saved as i64],
             )?;
             c.execute(
                 "DELETE FROM usage_tools WHERE at < ?1",
@@ -637,7 +641,7 @@ mod tests {
             );
         }
         usage.record(Purpose::MarginRead, None, Duration::from_millis(50), true);
-        usage.tool(false, true);
+        usage.tool(false, true, 120);
         let db = crate::db::for_chats(&chats);
         let ten_days_ago = chrono::Local::now().timestamp() - 10 * 86_400;
         db.with(|c| {
@@ -645,7 +649,10 @@ mod tests {
                 "INSERT INTO usage_calls VALUES (?1, 'answer', 'big', 1, 0, 0, 900, 1, 0, 1)",
                 [ten_days_ago],
             )?;
-            c.execute("INSERT INTO usage_tools VALUES (?1, 1, 0)", [ten_days_ago])
+            c.execute(
+                "INSERT INTO usage_tools (at, failed, reused) VALUES (?1, 1, 0)",
+                [ten_days_ago],
+            )
         })
         .unwrap();
 
@@ -667,10 +674,10 @@ mod tests {
         assert_eq!((read.calls, read.failures, read.unreported), (1, 1, 1));
         let tools = |span: u32| {
             let t = &recent.spans[&span].tools;
-            (t.calls, t.failures, t.reused)
+            (t.calls, t.failures, t.reused, t.condensed)
         };
-        assert_eq!(tools(7), (1, 0, 1));
-        assert_eq!(tools(90), (2, 1, 1));
+        assert_eq!(tools(7), (1, 0, 1, 120));
+        assert_eq!(tools(90), (2, 1, 1, 120));
 
         let calls: u64 = recent.hours.models.iter().map(|d| d.calls).sum();
         assert_eq!(calls, 4);

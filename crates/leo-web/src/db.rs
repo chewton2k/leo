@@ -756,6 +756,7 @@ fn set_up(conn: &mut Connection, stored: i64) -> rusqlite::Result<()> {
     add_column(&tx, "chat_docs", "chars", "INTEGER")?;
     add_column(&tx, "chat_docs", "bytes", "INTEGER")?;
     add_column(&tx, "chat_docs", "excerpt", "TEXT")?;
+    add_column(&tx, "usage_tools", "saved", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&tx, "chat_docs", "cuts", "TEXT")?;
     add_column(
         &tx,

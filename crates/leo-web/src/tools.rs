@@ -2255,6 +2255,7 @@ pub struct Desk {
     index: Option<std::sync::Arc<crate::search_index::SearchIndex>>,
     indexed: Option<crate::search_index::Candidates>,
     pub(crate) titles: Option<crate::titles::Table>,
+    pub(crate) condensed: usize,
     scripts: bool,
 }
 
@@ -2283,6 +2284,7 @@ impl Desk {
             index: None,
             indexed: None,
             titles: None,
+            condensed: 0,
             scripts: true,
         }
     }

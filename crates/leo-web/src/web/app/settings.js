@@ -921,7 +921,7 @@ function felixUsageInner(page) {
     <div class="fa-block fa-run">${faRunning()}</div>
     <details class="source-more fa-more"><summary>${ICON.chevron}More detail</summary><div class="fa-block"><div class="fa-h">In the ${name}</div>
       ${kinds.length ? `<div class="fa-kinds">${faKindRows(kinds)}</div>` : ''}
-      <div class="fa-tools"><span class="fa-lab">Tools</span><span>${faCompact(Number(tools.calls) || 0)} calls · ${faCompact(Number(tools.reused) || 0)} unchanged reads reused · ${faCompact(Number(tools.failures) || 0)} failed</span></div>
+      <div class="fa-tools"><span class="fa-lab">Tools</span><span>${faCompact(Number(tools.calls) || 0)} calls · ${faCompact(Number(tools.reused) || 0)} unchanged reads reused · ≈ ${faCompact(Math.round((Number(tools.condensed) || 0) / 4))} tokens condensed · ${faCompact(Number(tools.failures) || 0)} failed</span></div>
       <p class="fa-foot">Cache is part of input, not your subscription balance. Provider retries may be unreported. Costs are estimates at the API prices of ${esc(page.prices?.as_of || 'today')}: Codex and Claude Code use your plan, and models on this computer are free.</p></div></details>`;
 }
 

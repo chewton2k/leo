@@ -754,6 +754,14 @@ read (root CLAUDE.md, 2026-11-17).
   dropped when the call ends, so nothing carries between scripts. `Powers.no_scripts`
   (false in the app) leaves it out of the manual, the native specs and the Desk, for the
   benchmark only.
+- Condensing (leo's own output trimmer, 2026-11-30, the user's call: one pass for every
+  provider): `execute_tool` runs `condense::condense` on the listings leo writes itself
+  (`condense::CONDENSED`: search_notes, connected_notes, list_boards, list_trash) before
+  the read cache sees them: spaces inside a line and at its end shrink (indentation
+  stays), blank runs become one, repeated lines become "line (×N)". Note, card, task,
+  transcript, document and script text is never touched, since edits, quotes and margin
+  anchors must match it exactly. Characters removed go to `usage_tools.saved` and show
+  as "≈ N tokens condensed" in Felix activity; if that stays near zero it is reverted.
 - Panel layout: docked beside the note (1200 px and up) the note's page ends at
   the panel with an 8 px `--ground` strip between them. Attached notes, passages
   and files stay above the composer (`#chat-refs`; files are 52 px tiles, notes

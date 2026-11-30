@@ -12,6 +12,7 @@ pub mod chat;
 pub mod chat_files;
 pub mod chats;
 mod combine;
+mod condense;
 pub mod db;
 mod dependents;
 pub mod dictation;

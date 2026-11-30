@@ -773,6 +773,7 @@ fn run_tool(
     send: &dyn Fn(serde_json::Value),
 ) -> Result<tools::Done> {
     let call = &call.normalized();
+    let before = desk.condensed;
     let result = execute_tool(state, desk, call, send);
     state.usage.tool(
         result.as_ref().map_or(true, |done| {
@@ -781,6 +782,7 @@ fn run_tool(
         result
             .as_ref()
             .is_ok_and(|done| done.result.starts_with("Unchanged:")),
+        desk.condensed - before,
     );
     result
 }
@@ -1028,6 +1030,13 @@ pub(crate) fn execute_tool(
             "incorrect" => Some("incorrect"),
             _ => desk.verdict,
         };
+    }
+    if crate::condense::CONDENSED.contains(&call.name.as_str())
+        && !done.result.starts_with("That did not work:")
+    {
+        let short = crate::condense::condense(&done.result);
+        desk.condensed += done.result.chars().count() - short.chars().count();
+        done.result = short;
     }
     let mut read_args = call.args.clone();
     if let Some(args) = read_args.as_object_mut() {
