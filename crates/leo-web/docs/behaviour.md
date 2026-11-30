@@ -1654,6 +1654,8 @@ ISO datetimes as one date/time before removing them from the title.
   unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
   current name in `leo-view-tasks`; an unknown kind, source or time reads as Any. The tray lists
   only Earlier and No date, so Today matches nothing there and This week only earlier days of it.
+- Plain-English task filter (2026-11-30, the user's call): the same for the tray, setting From, Kind
+  and Time; only the sentence and the filter names are sent, never task text.
 
 - Event links (2026-11-30, the user's call): a `#/calendar?day=&event=` link opens the Calendar on
   that day with the event's details; if the event is no longer on the calendar a toast says
@@ -1771,6 +1773,10 @@ Board tabs show only their names (2026-11-16); columns keep their card counts.
   that no longer exists reads as Any, and Save view, Rename view and Delete view refuse an empty
   or clashing name and a 21st view with a sentence. The filter is restored from the current view
   when a board opens.
+- Plain-English filter (2026-11-30, the user's call): Enter in the words field with 3 or more words
+  turns the sentence into the Priority and Column filters through the quick model; the field then
+  keeps only the words it found. Only the sentence and the filter names are sent, never card text.
+  A sentence it cannot use shows a message and leaves the filters as they were.
 
 - Tests: `src/tests/boards.rs`, unit tests in `boards.rs`, `tests/browser/boards.spec.js`
   (fixture: real CSS and boards.js over an in-memory API; desktop and webkit) and

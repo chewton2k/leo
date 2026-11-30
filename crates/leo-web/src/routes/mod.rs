@@ -5,6 +5,7 @@ pub(crate) mod boards;
 pub(crate) mod combine;
 pub(crate) mod downloads;
 pub(crate) mod felix;
+pub(crate) mod filters;
 pub(crate) mod housekeeping;
 pub(crate) mod insert;
 pub(crate) mod margin;
@@ -260,6 +261,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/pane-resize.js", script(assets::PANE_RESIZE_JS))
         .route("/api/chat", post(chat_reply).layer(text_limit()))
         .route("/api/quiz/mark", post(felix::mark_quiz))
+        .route("/api/filters/understand", post(filters::understand))
         .route(
             "/api/chat/compact",
             post(felix::compact_chat).layer(axum::extract::DefaultBodyLimit::max(

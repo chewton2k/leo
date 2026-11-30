@@ -1473,6 +1473,8 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   unchanged. Views are `{name, words, from, kind, time}` in `leo-views-tasks` (at most 20) with the
   current name in `leo-view-tasks`; an unknown kind, source or time reads as Any. The tray lists
   only Earlier and No date, so Today matches nothing there and This week only earlier days of it.
+- Plain-English task filter (2026-11-30, the user's call): the tray's words field does the same with
+  `kind: tasks` and the From, Kind and Time labels (see Boards, Plain-English filter).
 
 ## Boards (`boards.rs`, `routes/boards.rs`, `board_tools.rs`, `app/boards.js`)
 
@@ -1548,6 +1550,13 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   that no longer exists reads as Any, and Save view, Rename view and Delete view refuse an empty
   or clashing name and a 21st view with a sentence. The filter is restored from the current view
   when a board opens.
+- Plain-English filter (2026-11-30, the user's call): Enter in the words field with 3 or more words
+  (`viewsUnderstand`, popup-menu.js) POSTs `/api/filters/understand` `{sentence <= 300, kind: cards, choices}`
+  (the Priority and Column labels); the quick model (`Powers.quick`, stopped when the request drops or
+  after `READ_LIMIT`) answers JSON, and the engine keeps only values it was offered (words <= 100
+  characters), 422 "Couldn't turn that into filters." when none. Only the sentence and the filter names
+  go out, fenced as data (the field's title says so), never card text. The selects and chips update and
+  the field keeps only the extracted words; a refusal toasts and changes nothing.
 
 Decided: Jira-style boards on their own page (2026-11-02); the card panel is not
 a modal.

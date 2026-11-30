@@ -226,9 +226,10 @@ document.addEventListener('scroll', (e) => {
   if (e.target.matches?.('.kanban-cols, .kanban-tabs')) kanbanFade(e.target);
 }, true);
 
+const kanbanFilterFields = () => [['priority', 'Priority', KANBAN_FILTER_PRIORITIES], ['column', 'Column', [['', 'Any column'], ...kanban.board.columns.map((c) => [c.id, c.name])]]];
+
 function kanbanFilterHtml() {
-  const columns = [['', 'Any column'], ...kanban.board.columns.map((c) => [c.id, c.name])];
-  return `<div class="kanban-filter" role="group" aria-label="Filter cards">${viewsControls('kanban-filter', kanban.filter, 'cards', [['priority', 'Priority', KANBAN_FILTER_PRIORITIES], ['column', 'Column', columns]])}${viewsChip(kanbanViews().current()?.name || '', 'kanban-views')}</div>`;
+  return `<div class="kanban-filter" role="group" aria-label="Filter cards">${viewsControls('kanban-filter', kanban.filter, 'cards', kanbanFilterFields())}${viewsChip(kanbanViews().current()?.name || '', 'kanban-views')}</div>`;
 }
 
 function kanbanFiltered() {
@@ -247,6 +248,16 @@ function kanbanFilterSet(el) {
   kanbanViews().pick('');
   kanbanFiltered();
 }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.target.dataset?.kanbanFilter !== 'words' || !kanban.board) return;
+  viewsUnderstand(e.target, 'cards', kanbanFilterFields(), (filter) => {
+    if (!kanban.board) return;
+    kanban.filter = filter;
+    kanbanViews().pick('');
+    kanbanFiltered();
+  });
+});
 
 function kanbanViewsMenu(owner) {
   if (!kanban.board) return;

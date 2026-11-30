@@ -510,7 +510,7 @@ pub(crate) struct MarkBody {
 const SURE: [&str; 4] = ["", "sure", "think", "guess"];
 const THINKING_READ_CHARS: usize = 2_000;
 
-fn sealed(said: &str) -> String {
+pub(crate) fn sealed(said: &str) -> String {
     said.trim().replace("</", "&lt;/")
 }
 

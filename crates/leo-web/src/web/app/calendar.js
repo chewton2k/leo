@@ -563,11 +563,12 @@ function calTrayBody(plan) {
   return `${list('Earlier', overdue, true)}${list('No date', undated, false)}${hidden ? `<p class="hint cal-hidden" role="status">${hidden} ${hidden === 1 ? 'task' : 'tasks'} hidden by this view</p>` : ''}${!plan.overdue.length && !plan.undated.length ? `${DRAWN.tasks}<p class="hint cal-empty">Nothing from earlier. Tasks without a date land here, ready to drag onto the calendar.</p>` : ''}${undated.length && !calQuiet(plan) ? '<p class="hint cal-hint">Drag a task onto the calendar to give it a time</p>' : ''}${more}${toggle}`;
 }
 
+const calFilterFields = () => [['from', 'From', CAL_FROM], ['kind', 'Kind', [['', 'Any kind'], ...KIND_ORDER.map((k) => [k, KIND_LABEL[k]])]], ['time', 'Time', CAL_TIME]];
+
 function calTray(plan, today) {
   const d = cal.data;
   const connect = d && !d.connected ? `<div class="cal-connect"><span class="cal-connect-text">Google Calendar<span>Your classes here</span></span><a class="btn plain sm" href="#/settings/calendar">Connect</a></div>` : '';
-  const kinds = [['', 'Any kind'], ...KIND_ORDER.map((k) => [k, KIND_LABEL[k]])];
-  const filter = `<div class="cal-filter" role="group" aria-label="Filter tasks">${viewsControls('cal-filter', cal.filter, 'tasks', [['from', 'From', CAL_FROM], ['kind', 'Kind', kinds], ['time', 'Time', CAL_TIME]])}${viewsChip(calViews.current()?.name || '', 'cal-saved-views')}</div>`;
+  const filter = `<div class="cal-filter" role="group" aria-label="Filter tasks">${viewsControls('cal-filter', cal.filter, 'tasks', calFilterFields())}${viewsChip(calViews.current()?.name || '', 'cal-saved-views')}</div>`;
   return `${calMini(today)}<div class="cal-tasks-head"><h2>Tasks</h2><button type="button" class="icon-btn" data-action="task-new" aria-label="New task" title="New task">${ICON.plus}</button></div>${filter}<div class="cal-tray-body">${calTrayBody(plan)}</div>${connect}`;
 }
 
@@ -598,6 +599,14 @@ function calViewsMenu(owner) {
   });
 }
 
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.target.dataset?.calFilter !== 'words') return;
+  viewsUnderstand(e.target, 'tasks', calFilterFields(), (filter) => {
+    cal.filter = filter;
+    calViews.pick('');
+    calFiltered();
+  });
+});
 document.addEventListener('input', (e) => calFilterSet(e.target));
 document.addEventListener('change', (e) => calFilterSet(e.target));
 

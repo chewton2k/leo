@@ -9,6 +9,7 @@ mod dependents;
 mod dictation;
 mod errors;
 mod felix;
+mod filters;
 mod housekeeping;
 mod margin;
 mod memory;
