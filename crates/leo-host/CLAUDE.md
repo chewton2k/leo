@@ -14,6 +14,12 @@ raw output never reaches the page. The host exposes no backup setup or push
 capability; existing user repositories are never changed by app lifecycle events.
 The browser-test engine has a real startup/session-gate integration test, so
 Cargo tests also produce the executable used by browser checks.
+`tests/felix_bench.rs` (ignored, run by hand with `-- --ignored --nocapture`) compares
+code mode with direct tools (2026-11-30, the user's call: the numbers decide whether
+the direct read tools go): it copies this computer's `config.toml` into a disposable
+`LEO_HOME`, writes twelve fixture notes, runs `leo-test-server` with and without
+`LEO_TEST_NO_SCRIPTS` (read only there; sets `Powers.no_scripts`) and prints steps,
+tokens, seconds and expected titles found for three read tasks.
 
 The Usage sheet receives both coding accounts and their saved usage windows;
 detecting a signed-in CLI never changes the user's selected writer. Codex limit

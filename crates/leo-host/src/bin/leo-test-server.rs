@@ -24,6 +24,7 @@ fn main() -> Result<()> {
         },
     );
     let mut powers = leo_host::powers();
+    powers.no_scripts = std::env::var_os("LEO_TEST_NO_SCRIPTS").is_some();
     if let Ok(reply) = std::env::var("LEO_TEST_FAKE_AI") {
         let pause = std::env::var("LEO_TEST_FAKE_AI_MS")
             .ok()

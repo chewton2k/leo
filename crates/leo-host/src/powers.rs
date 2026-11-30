@@ -92,6 +92,7 @@ pub fn powers() -> leo_web::Powers {
         toolless_chat: Some(toolless_chat),
         dictation: None,
         app_settings: None,
+        no_scripts: false,
         settings: Some(std::sync::Arc::new(crate::settings::WebSettings)),
         importer: Some(std::sync::Arc::new(
             move |files: Vec<leo_web::UploadFile>,
