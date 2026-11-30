@@ -342,7 +342,7 @@ impl ApiTalk {
             .map(|m| m.to_string().chars().count())
             .sum();
         format!(
-            "Set aside {moved} result{} (r{from}..r{to}); recall brings one back. Context is now {}%.",
+            "Set aside {moved} result{} (r{from}..r{to}); recall brings one back, also when a later read says Unchanged. Context is now {}%.",
             if moved == 1 { "" } else { "s" },
             self.used(0)
         )
@@ -356,7 +356,7 @@ impl ApiTalk {
             Some(id) => match room.archive.iter().find(|(kept, _)| *kept == id) {
                 Some((_, text)) => text.clone(),
                 None if id < room.next => format!(
-                    "That did not work: r{id} is not set aside or is no longer kept; read it again with its tool."
+                    "That did not work: r{id} is not set aside or is no longer kept; read it again with its tool and fresh: \"yes\"."
                 ),
                 None => format!("That did not work: there is no result r{id}."),
             },

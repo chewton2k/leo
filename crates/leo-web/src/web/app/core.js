@@ -1036,11 +1036,17 @@ async function ready(s = state.session) {
   return s.note.id ? s : null;
 }
 
+let searchFocus = '';
 async function showSearch(query) {
   const mine = ++seq;
   state = { view: 'search', dir: '', query };
   chrome();
   openSearch(query);
+  if (searchFocus && searchFocus === location.hash) {
+    searchFocus = '';
+    $('#search-input').value = query;
+    $('#search-input').focus();
+  }
   if (!query.trim()) {
     app.innerHTML = empty(ICON.search, 'Search every note', 'Titles, text and the ideas. Abbreviations like BFS work too.');
     return;

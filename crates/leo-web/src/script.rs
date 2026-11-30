@@ -47,6 +47,11 @@ pub(crate) fn run(
             if open {
                 match asked.recv_timeout(POLL) {
                     Ok((name, args, answer)) => {
+                        if stopped() {
+                            stop.store(true, Ordering::Relaxed);
+                            let _ = answer.send("That did not work: the reply was stopped.".into());
+                            continue;
+                        }
                         calls += 1;
                         let _ = answer.send(call(&name, args));
                         continue;
@@ -129,12 +134,19 @@ fn evaluate(
         )
         .map_err(|e| e.to_string())?;
         let out = std::rc::Rc::clone(&printed);
+        let room = std::rc::Rc::new(std::cell::Cell::new(limits.output + 1));
         let print = Function::new(ctx.clone(), move |line: String| {
+            let left = room.get();
+            if left == 0 {
+                return;
+            }
             let mut out = out.borrow_mut();
             if !out.is_empty() {
                 out.push('\n');
             }
-            out.push_str(&line);
+            let kept: String = line.chars().take(left).collect();
+            room.set(left - kept.chars().count().min(left));
+            out.push_str(&kept);
         })
         .map_err(|e| e.to_string())?;
         let globals = ctx.globals();
@@ -320,6 +332,17 @@ mod tests {
     fn long_output_is_cut_and_says_so() {
         let ran = quiet("return 'é'.repeat(100);", &small()).unwrap();
         assert!(ran.text.starts_with(&"é".repeat(40)));
+        assert!(ran.text.contains("cut at 40 characters"));
+    }
+
+    #[test]
+    fn printing_without_end_is_held_to_the_output_limit() {
+        let ran = quiet(
+            "const s = 'x'.repeat(100000); for (let i = 0; i < 2000; i++) console.log(s); return 'end';",
+            &small(),
+        )
+        .unwrap();
+        assert!(ran.text.len() < 200, "{}", ran.text.len());
         assert!(ran.text.contains("cut at 40 characters"));
     }
 

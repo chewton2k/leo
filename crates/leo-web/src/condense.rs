@@ -7,21 +7,28 @@ pub(crate) const CONDENSED: [&str; 4] = [
 
 pub(crate) fn condense(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut held: Option<(String, usize)> = None;
+    let mut held: Option<(&str, usize)> = None;
     let mut blank = false;
-    let flush = |out: &mut String, held: &mut Option<(String, usize)>| {
-        if let Some((line, times)) = held.take() {
+    let flush = |out: &mut String, held: &mut Option<(&str, usize)>| {
+        let Some((line, times)) = held.take() else {
+            return;
+        };
+        let folded = format!("{line} (×{times})");
+        let fold = times > 1 && folded.chars().count() < (line.chars().count() + 1) * times - 1;
+        let lines = if fold {
+            vec![folded.as_str()]
+        } else {
+            vec![line; times]
+        };
+        for line in lines {
             if !out.is_empty() {
                 out.push('\n');
             }
-            out.push_str(&line);
-            if times > 1 {
-                out.push_str(&format!(" (×{times})"));
-            }
+            out.push_str(line);
         }
     };
     for raw in text.lines() {
-        let line = squeezed(raw);
+        let line = raw.trim_end();
         if line.is_empty() {
             blank = true;
             continue;
@@ -45,35 +52,17 @@ pub(crate) fn condense(text: &str) -> String {
     out
 }
 
-fn squeezed(line: &str) -> String {
-    let body = line.trim_start();
-    let mut out = line[..line.len() - body.len()].to_string();
-    let mut space = false;
-    for c in body.trim_end().chars() {
-        if c == ' ' || c == '\t' {
-            space = true;
-            continue;
-        }
-        if space {
-            out.push(' ');
-            space = false;
-        }
-        out.push(c);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn spaces_inside_a_line_and_at_its_end_shrink_but_indentation_stays() {
+    fn only_trailing_spaces_go_and_text_inside_a_line_stays_exact() {
         assert_eq!(
-            condense("  [n1] \"A\"  in  cs:   text   "),
-            "  [n1] \"A\" in cs: text"
+            condense("  [n1] \"A  B\" in cs:   text   "),
+            "  [n1] \"A  B\" in cs:   text"
         );
-        assert_eq!(condense("\tx\t\ty"), "\tx y");
+        assert_eq!(condense("\tx\t\ty\t"), "\tx\t\ty");
     }
 
     #[test]
@@ -83,8 +72,19 @@ mod tests {
     }
 
     #[test]
-    fn repeated_lines_are_counted() {
-        assert_eq!(condense("x\nx\nx\ny\nx"), "x (×3)\ny\nx");
+    fn repeated_lines_are_counted_only_when_that_is_shorter() {
+        let long = "a line long enough to fold";
+        assert_eq!(
+            condense(&format!("{long}\n{long}\n{long}\ny")),
+            format!("{long} (×3)\ny")
+        );
+        assert_eq!(condense("ab\nab"), "ab\nab");
+        for text in ["ab\nab", "x\nx\nx", "q\n\n\nq"] {
+            assert!(
+                condense(text).chars().count() <= text.chars().count(),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

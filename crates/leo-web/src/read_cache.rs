@@ -36,7 +36,7 @@ impl Reads {
         {
             self.kept.pop_front();
         }
-        unchanged.then(|| format!("Unchanged: the saved content was rechecked and exactly matches the earlier {name} result for these arguments. Reuse that complete result already in this conversation, or recall it if you set it aside; no data was changed."))
+        unchanged.then(|| format!("Unchanged: the saved content was rechecked and exactly matches the earlier {name} result for these arguments. Reuse that complete result already in this conversation; no data was changed."))
     }
 
     pub fn restart(&mut self, study_rules: bool) {

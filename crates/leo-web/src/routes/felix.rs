@@ -838,13 +838,10 @@ fn run_script(
         &stopped,
         &mut |name, args| {
             let args = match args {
-                serde_json::Value::Object(map) => map
-                    .into_iter()
-                    .map(|(key, value)| match value {
-                        serde_json::Value::String(_) => (key, value),
-                        other => (key, serde_json::Value::String(other.to_string())),
-                    })
-                    .collect(),
+                serde_json::Value::Object(mut map) => {
+                    map.retain(|_, value| !value.is_null());
+                    map
+                }
                 _ => serde_json::Map::new(),
             };
             let inner = tools::Call {
@@ -1035,7 +1032,11 @@ pub(crate) fn execute_tool(
         && !done.result.starts_with("That did not work:")
     {
         let short = crate::condense::condense(&done.result);
-        desk.condensed += done.result.chars().count() - short.chars().count();
+        desk.condensed += done
+            .result
+            .chars()
+            .count()
+            .saturating_sub(short.chars().count());
         done.result = short;
     }
     let mut read_args = call.args.clone();
