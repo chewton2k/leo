@@ -336,7 +336,7 @@ async function render() {
     else if (kind === 'new') await newNote(arg);
     else if (kind === 'search') await showSearch(arg);
     else if (kind === 'trash') await showTrash();
-    else if (kind === 'calendar') await showCalendar(arg);
+    else if (kind === 'calendar') await showCalendar();
     else if (kind === 'boards') await showBoards(arg);
     else if (kind === 'settings') await showSettings(arg);
     else if (kind === 'record') await showRecord(arg);

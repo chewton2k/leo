@@ -706,24 +706,45 @@ async function kanbanLoadWhole(card, alive) {
   return true;
 }
 
-function kanbanMention(host) {
-  let area = null, rows = [], at = 0, from = 0, ask = 0, timer = 0;
-  const menu = leoDoc.caretMenu({ id: 'kanban-mention', label: 'Link a note', pick: (i) => pick(i) });
+function mentionEvent(e) {
+  const day = e.all_day ? e.date : S.dayKey(new Date(e.start));
+  const when = `${S.fromKey(day).toLocaleDateString(calLocale(), { weekday: 'short', month: 'short', day: 'numeric' })}${e.all_day ? '' : `, ${new Date(e.start).toLocaleTimeString(calLocale(), { hour: 'numeric', minute: '2-digit' })}`}`;
+  const label = `${e.title.replace(/\s+/g, ' ').trim()} · ${when}`.replace(/[\]\\]/g, '\\$&');
+  const id = enc(e.id).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return { event: true, title: e.title, when, text: `[${label}](#/calendar?day=${day}&event=${id})` };
+}
+
+function kanbanMention(host, events = false) {
+  let area = null, rows = [], at = 0, from = 0, ask = 0, timer = 0, near = null;
+  const menu = leoDoc.caretMenu({ id: 'kanban-mention', label: events ? 'Link an event or note' : 'Link a note', pick: (i) => pick(i) });
   const current = () => area?.isConnected ? window.leoChat.mentionAt(area.value, area.selectionStart) : null;
   const close = () => {
     clearTimeout(timer);
     ask++;
+    near = null;
     menu.close();
   };
-  const draw = () => menu.show(area, from, rows.length ? rows.map((n, i) => `<button type="button" tabindex="-1" role="option" id="kanban-mention-${i}" data-row="${i}">${ICON.note}<span class="grow">${esc(n.title)}</span></button>`).join('') : popupRow({ note: 'Nothing matches' }), at);
+  const row = (n, i) => `<button type="button" tabindex="-1" role="option" id="kanban-mention-${i}" data-row="${i}">${n.event ? ICON.calendar : ICON.note}<span class="grow">${esc(n.title)}</span>${n.event ? `<span class="when">${esc(n.when)}</span>` : ''}</button>`;
+  const draw = () => menu.show(area, from, rows.length ? rows.map(row).join('') : popupRow({ note: 'Nothing matches' }), at);
+  const nearby = () => near ||= (() => {
+    const today = S.fromKey(S.dayKey(new Date()));
+    return api(`/api/schedule?from=${enc(S.addDays(today, -7).toISOString())}&to=${enc(S.addDays(today, 8).toISOString())}&limit=0`).then((d) => d.events || []).catch(() => []);
+  })();
+  const eventRows = async (query) => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const now = Date.now();
+    return (await nearby()).filter((e) => e.title && words.every((w) => e.title.toLowerCase().includes(w)))
+      .sort((a, b) => Math.abs(new Date(a.start) - now) - Math.abs(new Date(b.start) - now)).slice(0, 5).map(mentionEvent);
+  };
   const find = (query) => {
     clearTimeout(timer);
     const mine = ++ask;
     timer = setTimeout(async () => {
       let found = [];
       try { found = await api(query ? `/api/search?q=${enc(query)}&brief=true&limit=8` : '/api/notes?limit=8&rows=true'); } catch (e) { found = []; }
+      const dated = events ? await eventRows(query) : [];
       if (mine !== ask) return;
-      rows = found.filter((n) => n.title && !/[[\]|#]/.test(n.title));
+      rows = [...dated, ...found.filter((n) => n.title && !/[[\]|#]/.test(n.title))];
       at = 0;
       draw();
     }, 120);
@@ -733,7 +754,7 @@ function kanbanMention(host) {
     const note = rows[i];
     close();
     if (!m || !note) return;
-    area.setRangeText(`[[${note.title}]]`, m.start, area.selectionStart, 'end');
+    area.setRangeText(note.event ? note.text : `[[${note.title}]]`, m.start, area.selectionStart, 'end');
     area.dispatchEvent(new Event('input', { bubbles: true }));
   };
   host.addEventListener('input', (e) => {

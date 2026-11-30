@@ -85,6 +85,7 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .route("/api/calendar/refresh", post(crate::calendar::refresh_now))
         .route("/api/calendar/last", get(crate::calendar::last))
+        .route("/api/calendar/mentions", get(crate::calendar::mentions))
         .route(
             "/api/briefing",
             get(crate::briefing::get).post(crate::briefing::make),

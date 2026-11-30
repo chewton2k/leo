@@ -666,6 +666,14 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   the 8 px handle, a 10 px shade on the active pane (`--split-shade`, its own light and dark value), the other pane's chips in `--faint`; print
   shows only the focused pane.
 
+Mentions in notes (2026-11-30, the user's call): typing `@` in a note's line editor opens
+`kanbanMention(host, true)`, the board picker, with Events first (`/api/schedule`, today −7 to
++7 days, nearest first, up to 5, filtered by the typed words) then notes. A note inserts
+`[[Title]]`; an event inserts the plain Markdown link `[Title · Tue, Dec 2, 10:00 AM](#/calendar?day=YYYY-MM-DD&event=<id>)`
+(`]` and `\` in the title escaped, the id percent-encoded including `!'()*`). `markdown.js`
+`safeUrl` allows only `#/calendar?` beyond web and mail links and draws it as `a.event-link`
+(calendar icon, no `target`); the paste sanitizer keeps it; other editors show readable text.
+
 Decided: Obsidian-style live preview, nothing jumps when a line opens
 (2026-11-02); `/` quick menu writes plain Markdown (2026-11-09); tags are not
 read (root CLAUDE.md, 2026-11-17).
@@ -1305,6 +1313,13 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   the newest live note with that `event` (`{id, title, updated_at, open, open_total}`, `open` the
   first 8 unchecked `- [ ]` / `* [ ]` lines) or 204. The Record page's chip and the event peek
   show it as "Last time" (`lastTime`, `lastTimeHtml` in `app/core.js`); late answers are ignored.
+- Event mentions (2026-11-30, the user's call): `GET /api/calendar/mentions?series=` answers
+  `[{id, title, updated_at}]`, newest first, for the notes whose text has a `#/calendar?` link
+  holding the series (percent-encoded, followed by `%40`); `calendar::mentions_of` scans bodies
+  under `read_store`, as `last` does (the store has no cheap body snapshot). The event peek shows
+  them as "In your notes" (`eventNotes`; late answers are ignored). `#/calendar?day=&event=`
+  opens that day and the event's peek (`showCalendar` reads `location.hash`), or toasts "That
+  event is no longer on your calendar."
 - Offer to record: `calendar::offer_to_record`, a 60 s task (only with
   `Powers.app_settings`) over cached expansions after `catch_up` (same `Busy`
   guard): a timed event once when start−lead ≤ now < start+10 min and nothing

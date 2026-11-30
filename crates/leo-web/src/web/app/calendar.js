@@ -98,13 +98,13 @@ function calWindow() {
   return { days, from: S.fromKey(days[0]).toISOString(), to: S.addDays(S.fromKey(days[days.length - 1]), 1).toISOString() };
 }
 
-async function showCalendar(arg = '') {
+async function showCalendar() {
   const mine = ++seq;
   state = { view: 'calendar', dir: '' };
   chrome();
   document.title = 'Calendar · leo';
-  const asked = /^\?day=(\d{4}-\d{2}-\d{2})$/.exec(arg)?.[1];
-  if (asked) cal.selected = asked;
+  const asked = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(asked.get('day'))) cal.selected = asked.get('day');
   if (!cal.selected) cal.selected = S.dayKey(new Date());
   calDragEnd();
   if (!cal.compose?.failed) cal.compose = null;
@@ -117,6 +117,10 @@ async function showCalendar(arg = '') {
   calSized.observe($('#cal-main'));
   drawCalendar();
   await loadSchedule(mine);
+  const wanted = asked.get('event');
+  if (!wanted || mine !== seq || state.view !== 'calendar' || cal.failed || !cal.data) return;
+  if (cal.data.events.some((e) => e.id === wanted)) calOpenPeek('event', wanted);
+  else toast('That event is no longer on your calendar.');
 }
 
 async function loadSchedule(mine = seq) {
@@ -1345,11 +1349,20 @@ function calPeekEvent(side, id) {
   const record = calEventSoon(event) && !declined;
   side.innerHTML = `${calPeekBar(event.calendar || 'Google Calendar')}<h2 class="cal-peek-title">${esc(event.title)}</h2>${eventDetailsHtml(event)}
     <p class="hint">Events from your calendar link are read-only here.</p>
-    ${join || record ? `<div class="buttons">${join ? `<a class="btn plain" href="${esc(join)}" target="_blank" rel="noopener noreferrer">${ICON.screen}Join</a>` : ''}${record ? '<button type="button" class="btn primary" data-action="record">Record this meeting</button>' : ''}</div>` : ''}<div id="cal-peek-last"></div>`;
+    ${join || record ? `<div class="buttons">${join ? `<a class="btn plain" href="${esc(join)}" target="_blank" rel="noopener noreferrer">${ICON.screen}Join</a>` : ''}${record ? '<button type="button" class="btn primary" data-action="record">Record this meeting</button>' : ''}</div>` : ''}<div id="cal-peek-last"></div><div id="cal-peek-notes"></div>`;
   lastTime(event.series).then((last) => {
     const slot = cal.peek && cal.peek.id === id && $('#cal-peek-last', side);
     if (slot && last) slot.innerHTML = lastTimeHtml(last, true);
   });
+  eventNotes(event.series).then((notes) => {
+    const slot = cal.peek && cal.peek.id === id && $('#cal-peek-notes', side);
+    if (slot && notes.length) slot.innerHTML = `<div class="last-time"><div class="source-label">In your notes</div>${notes.slice(0, 8).map((n) => `<p><a href="${noteHash(n.id)}">${esc(n.title || 'Untitled')}</a></p>`).join('')}${notes.length > 8 ? `<p class="hint">${notes.length - 8} more</p>` : ''}</div>`;
+  });
+}
+
+async function eventNotes(series) {
+  if (!series) return [];
+  try { return await api(`/api/calendar/mentions?series=${enc(series)}`); } catch (e) { return []; }
 }
 
 function calTaskSlot(task, on) {

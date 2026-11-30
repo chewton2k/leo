@@ -682,6 +682,12 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   (under 760 px beside the explorer's rail) closes the right note with a toast. Printing prints the
   active note. The second note is not reopened after a restart.
 
+- Mentions (2026-11-30, the user's call): typing `@` in a note lists events first (today −7 to
+  +7 days, nearest first, filtered by what you type; a calendar icon, the title, a short date and
+  time) then notes. A note inserts `[[Title]]`; an event inserts a plain Markdown link to
+  `#/calendar?day=…&event=…`, drawn in leo as a chip with a calendar icon and readable text
+  anywhere else. Arrows, Enter and Escape work as on a board card.
+
 ## Felix
 
 - Felix's chat list: the × turns into Delete on the first press; pressing
@@ -1649,6 +1655,10 @@ ISO datetimes as one date/time before removing them from the title.
   current name in `leo-view-tasks`; an unknown kind, source or time reads as Any. The tray lists
   only Earlier and No date, so Today matches nothing there and This week only earlier days of it.
 
+- Event links (2026-11-30, the user's call): a `#/calendar?day=&event=` link opens the Calendar on
+  that day with the event's details; if the event is no longer on the calendar a toast says
+  "That event is no longer on your calendar." The event's details end with "In your notes", the
+  notes that link any occurrence of that event's series, newest first.
 
 ## Boards
 Board tabs show only their names (2026-11-16); columns keep their card counts.

@@ -6610,6 +6610,59 @@ test('a calendar event shows its organiser, guests and formatted description, wi
   expect(await page.evaluate(() => window.__ran)).toBeUndefined();
 });
 
+test('typing @ in a note offers events then notes: a note becomes a wiki link, an event a calendar link', async ({ page }) => {
+  const tag = Date.now().toString(36);
+  const start = new Date(Date.now() + 3600000);
+  const event = { id: 'work:uid-1@100', series: 'uid-1', title: `Mention standup ${tag}`, start: start.toISOString(), end: new Date(start.getTime() + 1800000).toISOString(), all_day: false, location: '', calendar: 'Work', context: '' };
+  await page.route('**/api/schedule?*', (route) => route.fulfill({ json: { connected: true, events: [event], tasks: [], warnings: [] } }));
+  const target = await (await page.request.post('/api/notes', { data: { title: `Mention target ${tag}`, body: 'there' } })).json();
+  const host = await (await page.request.post('/api/notes', { data: { title: `Mention host ${tag}`, body: 'See' } })).json();
+  await page.goto(`/#/n/${host.id}`);
+  await page.locator('#doc .blk').first().click();
+  const area = page.locator('#doc textarea.line-edit');
+  await area.press('End');
+  const menu = page.locator('#kanban-mention-menu');
+  await area.pressSequentially(` @Mention target ${tag}`);
+  await expect(menu.getByRole('option', { name: `Mention target ${tag}` })).toBeVisible();
+  await area.press('Enter');
+  await expect(area).toHaveValue(`See [[Mention target ${tag}]]`);
+  await area.pressSequentially(` @Mention ${tag}`);
+  const rows = menu.getByRole('option');
+  await expect(rows.first()).toContainText(`Mention standup ${tag}`);
+  await expect(rows.first().locator('svg')).toBeVisible();
+  await expect(rows.first().locator('.when')).not.toBeEmpty();
+  await area.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await area.pressSequentially(` @standup ${tag}`);
+  await expect(rows.first()).toContainText(`Mention standup ${tag}`);
+  await area.press('Enter');
+  await expect(area).toHaveValue(new RegExp(`\\[Mention standup ${tag} · [^\\]]+\\]\\(#/calendar\\?day=\\d{4}-\\d{2}-\\d{2}&event=work%3Auid-1%40100\\)$`));
+  await page.request.delete(`/api/notes/${target.id}`);
+  await page.request.delete(`/api/notes/${host.id}`);
+});
+
+test('an event chip in a note opens the calendar on its day with the event, lists the note there, and says when the event is gone', async ({ page }) => {
+  const tag = Date.now().toString(36);
+  const start = new Date(2026, 10, 3, 12, 0);
+  const event = { id: 'work:uid-1@100', series: 'uid-1', title: 'Design sync', start: start.toISOString(), end: new Date(start.getTime() + 3600000).toISOString(), all_day: false, location: '', calendar: 'Work', context: '' };
+  await page.route('**/api/schedule?*', (route) => route.fulfill({ json: { connected: true, events: [event], tasks: [], warnings: [] } }));
+  const body = '[Design sync · Tue Nov 3, 12:00](#/calendar?day=2026-11-03&event=work%3Auid-1%40100)\n\n[Old one · Mon Nov 2, 9:00](#/calendar?day=2026-11-02&event=work%3Agone%40100)';
+  const note = await (await page.request.post('/api/notes', { data: { title: `Chip host ${tag}`, body } })).json();
+  await page.clock.install({ time: FIXED_NOW });
+  await page.goto(`/#/n/${note.id}`);
+  await expect(page.locator('#doc a.event-link svg')).toHaveCount(2);
+  await page.locator('#doc a.event-link').first().click();
+  await expect(page).toHaveURL(/#\/calendar\?day=2026-11-03&event=work%3Auid-1%40100$/);
+  const sheet = page.locator('#cal-side.peek');
+  await expect(sheet).toContainText('Design sync');
+  await expect(sheet.locator('.last-time', { hasText: 'In your notes' }).getByRole('link', { name: `Chip host ${tag}` })).toBeVisible();
+  await page.goBack();
+  await page.locator('#doc a.event-link').nth(1).click();
+  await expect(page.locator('.toast')).toContainText('That event is no longer on your calendar.');
+  await expect(page.locator('#cal-side.peek')).toHaveCount(0);
+  await page.request.delete(`/api/notes/${note.id}`);
+});
+
 test('a late missing note response keeps a new draft open', async ({ page }) => {
   let release;
   const held = new Promise(resolve => { release = resolve; });

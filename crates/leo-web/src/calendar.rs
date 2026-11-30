@@ -882,6 +882,57 @@ pub(crate) async fn last(State(state): State<AppState>, Query(asked): Query<Last
 }
 
 #[derive(Deserialize)]
+pub(crate) struct Mentions {
+    series: String,
+}
+
+fn percent_encoded(text: &str) -> String {
+    text.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn mentions_of(notes: &[leo_core::notes::Note], series: &str) -> Vec<serde_json::Value> {
+    let needle = format!("event={}%40", percent_encoded(series));
+    let mut found: Vec<_> = notes
+        .iter()
+        .filter(|n| {
+            !series.is_empty()
+                && n.body.match_indices("#/calendar?").any(|(at, _)| {
+                    n.body[at..]
+                        .split(|c: char| c.is_whitespace() || c == ')')
+                        .next()
+                        .is_some_and(|link| link.contains(&needle))
+                })
+        })
+        .collect();
+    found.sort_by_key(|n| std::cmp::Reverse(n.updated_at));
+    found
+        .into_iter()
+        .map(|n| serde_json::json!({"id": n.id, "title": n.title, "updated_at": n.updated_at}))
+        .collect()
+}
+
+pub(crate) async fn mentions(
+    State(state): State<AppState>,
+    Query(asked): Query<Mentions>,
+) -> Response {
+    match state
+        .read_store(move |store| Ok(mentions_of(&store.notes, &asked.series)))
+        .await
+    {
+        Ok(found) => Json(found).into_response(),
+        Err(code) => code.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Add {
     link: String,
     #[serde(default)]

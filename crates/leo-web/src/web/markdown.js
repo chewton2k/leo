@@ -4,10 +4,15 @@
   const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const escape = (s) => s.replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
-  const safeUrl = (url) => (/^(https?:|mailto:)/i.test(url.trim()) ? url.trim() : null);
+  const EVENT_LINK = /^#\/calendar\?/;
+  const EVENT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>';
+
+  const safeUrl = (url) => (/^(https?:|mailto:)/i.test(url.trim()) || EVENT_LINK.test(url.trim()) ? url.trim() : null);
 
   const link = (url, label) =>
-    `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    EVENT_LINK.test(url)
+      ? `<a class="event-link" href="${escape(url)}">${EVENT_ICON}${label}</a>`
+      : `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 
   const SPAN_TAGS = { '*1': 'em', '*2': 'strong', '_1': 'em', '_2': 'strong', '~2': 'del' };
   const wordy = (c) => /[\p{L}\p{N}]/u.test(c);
@@ -237,9 +242,9 @@
       const img = picture(raw(target), raw(alt));
       return img ? keep(img, whole) : whole;
     }, { targetAt: linkTarget(s, true) });
-    s = bracketed(s, '[', /!?\[([^\]]*)\]/y, (whole, label, url) => {
+    s = bracketed(s, '[', /!?\[((?:\\.|[^\]\\])*)\]/y, (whole, label, url) => {
       const safe = url === undefined ? null : safeUrl(raw(url));
-      return safe ? keep(link(safe, emphasis(escape(label || safe))), whole) : whole;
+      return safe ? keep(link(safe, emphasis(escape(label.replace(/\\([\]\\])/g, '$1') || safe))), whole) : whole;
     }, { bang: true, targetAt: linkTarget(s) });
     s = s.replace(/\bhttps?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/g, (whole) => keep(link(raw(whole), escape(raw(whole))), whole));
     s = s.replace(/:([a-z]+):/g, (whole, name, at, all) => (Object.hasOwn(NOTE_ICONS, name) && !/[\w:]/.test(all[at - 1] || '') && !/[\w:]/.test(all[at + whole.length] || '') ? keep(noteIcon(name), whole) : whole));
@@ -686,7 +691,7 @@
       let extra = '';
       if (name === 'a') {
         const href = String(attrs.href || '').trim();
-        emitted = /^(?:https?:\/\/|mailto:)/i.test(href) && !/^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:[/?#]|$)/i.test(href);
+        emitted = (/^(?:https?:\/\/|mailto:)/i.test(href) && !/^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:[/?#]|$)/i.test(href)) || EVENT_LINK.test(href);
         extra = emitted ? ` href="${escape(href)}"` : '';
       } else if (name === 'ol' && /^\d{1,6}$/.test(attrs.start || '')) extra = ` start="${attrs.start}"`;
       if (emitted) out += `<${name}${extra}>`;
