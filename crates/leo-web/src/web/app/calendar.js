@@ -605,7 +605,7 @@ document.addEventListener('keydown', (e) => {
     cal.filter = filter;
     calViews.pick('');
     calFiltered();
-  });
+  }, () => seq);
 });
 document.addEventListener('input', (e) => calFilterSet(e.target));
 document.addEventListener('change', (e) => calFilterSet(e.target));

@@ -164,10 +164,12 @@ function viewsControls(attr, filter, noun, selects) {
   return `<label class="field">${ICON.search}<input type="text" data-${attr}="words" value="${esc(filter.words)}" placeholder="Filter ${noun}" aria-label="Filter ${noun} by words" title="Press Enter to describe a filter in a sentence. Only your sentence and filter names go to the quick model, which may be cloud, never your ${noun}." autocomplete="off" spellcheck="false"></label>${selects.map(box).join('')}`;
 }
 
-async function viewsUnderstand(input, kind, selects, apply) {
+let viewsThinking = false;
+
+async function viewsUnderstand(input, kind, selects, apply, here) {
   const sentence = input.value.trim();
   const field = input.closest('.field');
-  if (!field || field.dataset.thinking || sentence.split(/\s+/).length < 3) return;
+  if (!field || viewsThinking || sentence.split(/\s+/).length < 3) return;
   if (sentence.length > 300) return toast('Describe the filter in up to 300 characters.', { bad: true });
   const choices = {};
   const ids = {};
@@ -176,18 +178,20 @@ async function viewsUnderstand(input, kind, selects, apply) {
     choices[name] = rows.map(([, text]) => text);
     ids[name] = new Map(rows.map(([id, text]) => [text, id]));
   }
+  const where = here();
   const idle = field.firstElementChild.outerHTML;
   field.firstElementChild.outerHTML = '<svg class="margin-drop" aria-hidden="true"><use href="#leo-mark"/></svg>';
-  field.dataset.thinking = '1';
+  viewsThinking = true;
   input.readOnly = true;
   try {
     const { filter } = await api('/api/filters/understand', { method: 'POST', body: { sentence, kind, choices } });
+    if (here() !== where) return;
     apply({ words: filter.words || '', ...Object.fromEntries(selects.map(([name]) => [name, ids[name].get(filter[name]) || ''])) });
   } catch (e) {
     fail(e);
   } finally {
     field.firstElementChild.outerHTML = idle;
-    delete field.dataset.thinking;
+    viewsThinking = false;
     input.readOnly = false;
   }
 }
@@ -228,6 +232,7 @@ function viewsMenu(owner, store, { label, all, on, take, apply, done }) {
   const save = (name) => {
     if (!name) return 'Give the view a name.';
     const same = taken(name);
+    if (same && same.name !== current) return 'Another view already has that name.';
     if (!same && list.length >= VIEWS_MOST) return `You can keep up to ${VIEWS_MOST} views. Delete one to save another.`;
     const view = { name, ...take() };
     store.save(same ? list.map((v) => (v === same ? view : v)) : [...list, view]);

@@ -2695,6 +2695,31 @@ fn remember_is_always_a_card_applies_through_act_and_is_undone_and_refuses_repea
 }
 
 #[test]
+fn forgetting_by_undo_leaves_a_line_edited_since_it_was_added() {
+    let (state, _dir, _) = state_with(&[]);
+    let made = match crate::memory::add(&state.chats, "I study biology").unwrap() {
+        crate::memory::Put::Done(made) => made,
+        other => panic!("{other:?}"),
+    };
+    let undo = serde_json::json!({
+        "kind": "forget",
+        "summary": "Forget",
+        "id": made.id,
+        "line": made.line,
+    });
+    crate::memory::edit(&state.chats, made.id, "I study chemistry").unwrap();
+    let refused = json_of(run(crate::routes::organize::act_route(
+        State(state.clone()),
+        Json(serde_json::from_value(undo).unwrap()),
+    )));
+    assert_eq!(refused["error"], "That line changed since Felix added it.");
+    assert_eq!(
+        crate::memory::list(&state.chats).unwrap()[0].line,
+        "I study chemistry"
+    );
+}
+
+#[test]
 fn a_follow_up_in_the_same_chat_reuses_one_warm_session_and_sends_only_whats_new() {
     struct Echo {
         heard: Arc<Mutex<Vec<String>>>,

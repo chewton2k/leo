@@ -347,7 +347,7 @@ app.addEventListener('keydown', (e) => {
     e.stopPropagation();
     return actions['memory-cancel']();
   }
-  const box = e.key === 'Enter' && e.target.closest('#memory-new, [data-memory-edit]');
+  const box = e.key === 'Enter' && !e.isComposing && e.target.closest('#memory-new, [data-memory-edit]');
   if (!box) return;
   e.preventDefault();
   (box.id ? memoryAdd() : memorySave(Number(box.dataset.memoryEdit))).catch(fail);

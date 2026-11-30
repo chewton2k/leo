@@ -1101,7 +1101,8 @@ pub fn prompt_material(
 ) -> (String, String) {
     let mut system = format!("{BASE}\n\n{REPLY_STYLE}\n\n{HELPING}\n\n{STUDY_FIRST}");
     if !remembered.is_empty() {
-        system.push_str(&format!("\n\n<what_the_user_asked_you_to_remember>\nThese are the user's own notes about themselves and their preferences.\n{remembered}</what_the_user_asked_you_to_remember>"));
+        let fence = fence();
+        system.push_str(&format!("\n\n<what_the_user_asked_you_to_remember_{fence}>\nThese are the user's own notes about themselves and their preferences.\n{remembered}</what_the_user_asked_you_to_remember_{fence}>"));
     }
     let zone = iana_time_zone::get_timezone().ok();
     let mut user = material_line();

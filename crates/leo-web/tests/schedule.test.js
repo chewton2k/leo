@@ -507,6 +507,18 @@ test('an hour said with tonight or this evening is PM and nothing is assumed', (
   }
 });
 
+test('an hour written with a leading zero is not guessed, and 12 tonight is midnight at the end of today', () => {
+  const now = new Date(2026, 10, 30, 10, 0);
+  const six = S.quickParse('call Sam 06:30', now);
+  assert.equal(six.time, '06:30');
+  assert.equal(six.guessed, undefined);
+  const late = S.quickParse('call Sam at 12 tonight', now);
+  assert.equal(late.time, '00:00');
+  assert.equal(late.date, '2026-12-01');
+  assert.equal(late.guessed, undefined);
+  assert.equal(late.title, 'call Sam');
+});
+
 let failed = 0;
 for (const [name, fn] of cases) {
   try {

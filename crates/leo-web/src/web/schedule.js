@@ -501,6 +501,7 @@
     let date = null;
     let time = null;
     const guessed = [];
+    let past = false;
     const clock = /(?:\b(?:at|by|@)\s*)?\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?=\s|$|[.,!?])|(?:\b(?:at|by|@)\s*)(\d{1,2}):(\d{2})\b|\b(\d{1,2}):(\d{2})\b|\b(?:at\s+)?(noon|midnight)\b|(?:\b(?:at|by|@)\s*)?\b(1[0-2]|[1-9])\s*o['’]?clock\b|(?:\b(?:at|by)\s+|(?:^|\s)@)(1[0-2]|[1-9])(?=\s+(?:today|tonight|this (?:evening|afternoon)|tomorrow|tmrw|tmr|next week|(?:on\s+)?(?:sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|day|sday|nesday|rsday|urday)?)\b|\s*(?:[.,;:!?](?!\d)|$))/i;
     const t = clock.exec(text);
     if (t) {
@@ -512,7 +513,8 @@
       else { h = /noon/i.test(t[8]) ? 12 : 0; }
       if (h < 24 && m < 60) {
         if (!t[1] && !t[8] && h >= 1 && h <= 11 && /\b(?:tonight|this (?:evening|afternoon))\b/i.test(text)) h += 12;
-        else if (!t[1] && !t[8] && h >= 1 && h <= 12) {
+        else if (!t[1] && !t[8] && h === 12 && /\btonight\b/i.test(text)) { h = 0; past = true; }
+        else if (!t[1] && !t[8] && h >= 1 && h <= 12 && !/^0/.test(t[4] || t[6] || '')) {
           const pm = (h <= 6 || h === 12) !== flip;
           h = (h % 12) + (pm ? 12 : 0);
           guessed.push(pm ? 'pm' : 'am');
@@ -540,7 +542,7 @@
     }
     const inDays = /\bin\s+(\d{1,3})\s+days?\b/i.exec(text);
     if (!explicit) {
-      if (/\btonight\b/i.test(text)) { date = today; if (!time) time = '20:00'; strip(/\btonight\b/i); }
+      if (/\btonight\b/i.test(text)) { date = past ? addDays(today, 1) : today; if (!time) time = '20:00'; strip(/\btonight\b/i); }
       else if (/\btoday\b/i.test(text)) { date = today; strip(/\btoday\b/i); }
       else if (/\b(tomorrow|tmrw|tmr)\b/i.test(text)) { date = addDays(today, 1); strip(/\b(tomorrow|tmrw|tmr)\b/i); }
       else if (/\bnext week\b/i.test(text)) { date = nextWeekday(today, 1); strip(/\bnext week\b/i); }

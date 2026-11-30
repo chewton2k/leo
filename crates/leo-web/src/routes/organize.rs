@@ -1657,7 +1657,7 @@ pub(crate) async fn act(
             Ok(crate::memory::Put::Empty) => Err("there is nothing to remember".into()),
             _ => Err("leo could not use what Felix remembers".into()),
         },
-        Proposal::Forget { id, line, .. } => match crate::memory::remove(&state.chats, *id) {
+        Proposal::Forget { id, line, .. } => match crate::memory::forget(&state.chats, *id, line) {
             Ok(true) => Ok((
                 serde_json::Value::Null,
                 Proposal::Remember {
@@ -1665,7 +1665,7 @@ pub(crate) async fn act(
                     line: line.clone(),
                 },
             )),
-            Ok(false) => Err("that line is gone".into()),
+            Ok(false) => Err("That line changed since Felix added it.".into()),
             Err(_) => Err("leo could not use what Felix remembers".into()),
         },
         Proposal::RestoreFolder { ids, dirs, .. } => {

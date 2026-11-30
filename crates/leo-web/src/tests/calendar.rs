@@ -373,23 +373,27 @@ fn mentions_are_the_notes_linking_any_occurrence_of_the_series_newest_first() {
     };
     let older = made(
         "Older",
-        "[Standup · Mon](#/calendar?day=2026-12-01&event=feed%3Aa%40b.com%401796000000)",
+        "[Standup · Mon](#/calendar?day=2026-12-01&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com%401796000000)",
         5,
     );
     let newer = made(
         "Newer",
-        "x [Standup · Tue](#/calendar?day=2026-12-08&event=feed%3Aa%40b.com%4020261208) y",
+        "x [Standup · Tue](#/calendar?day=2026-12-08&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com%4020261208) y",
         1,
     );
     made(
         "Longer series",
-        "[X](#/calendar?day=2026-12-01&event=feed%3Aa%40b.com.au%4017)",
+        "[X](#/calendar?day=2026-12-01&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com.au%4017)",
         0,
     );
-    made("Not a calendar link", "event=feed%3Aa%40b.com%4017", 0);
+    made(
+        "Not a calendar link",
+        "event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Aa%40b.com%4017",
+        0,
+    );
     made(
         "Ends with the series",
-        "[X](#/calendar?day=2026-12-01&event=feed%3Axa%40b.com%4017)",
+        "[X](#/calendar?day=2026-12-01&event=4f1c0e2a-9d3b-4c7e-8a51-0b6f2d7e9c13%3Axa%40b.com%4017)",
         0,
     );
     store.save().unwrap();

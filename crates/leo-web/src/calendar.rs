@@ -886,24 +886,29 @@ pub(crate) struct Mentions {
     series: String,
 }
 
-fn percent_encoded(text: &str) -> String {
-    text.bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-                char::from(b).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect()
+fn event_series(link: &str) -> Option<String> {
+    let value = link
+        .split(['?', '&'])
+        .find_map(|part| part.strip_prefix("event="))?
+        .as_bytes();
+    let mut out = Vec::with_capacity(value.len());
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'%' {
+            let hex = std::str::from_utf8(value.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(value[i]);
+            i += 1;
+        }
+    }
+    let id = String::from_utf8(out).ok()?;
+    let (_, id) = id.split_once(':')?;
+    id.rsplit_once('@').map(|(series, _)| series.to_string())
 }
 
 pub(crate) fn mentions_of(notes: &[leo_core::notes::Note], series: &str) -> Vec<serde_json::Value> {
-    let series = percent_encoded(series);
-    let needles = [
-        format!("event={series}%40"),
-        format!("event=feed%3A{series}%40"),
-    ];
     let mut found: Vec<_> = notes
         .iter()
         .filter(|n| {
@@ -912,7 +917,8 @@ pub(crate) fn mentions_of(notes: &[leo_core::notes::Note], series: &str) -> Vec<
                     n.body[at..]
                         .split(|c: char| c.is_whitespace() || c == ')')
                         .next()
-                        .is_some_and(|link| needles.iter().any(|n| link.contains(n.as_str())))
+                        .and_then(event_series)
+                        .is_some_and(|found| found == series)
                 })
         })
         .collect();

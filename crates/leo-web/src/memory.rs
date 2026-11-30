@@ -113,6 +113,15 @@ pub(crate) fn remove(chats_dir: &Path, id: i64) -> Result<bool> {
         > 0)
 }
 
+pub(crate) fn forget(chats_dir: &Path, id: i64, line: &str) -> Result<bool> {
+    Ok(crate::db::try_for_chats(chats_dir)?.with(|db| {
+        db.execute(
+            "DELETE FROM felix_memory WHERE id = ?1 AND line = ?2",
+            params![id, line],
+        )
+    })? > 0)
+}
+
 pub(crate) fn hash(lines: &[Line]) -> u64 {
     crate::warm::hash_of(&lines.iter().map(|l| &l.line).collect::<Vec<_>>())
 }
@@ -121,7 +130,7 @@ pub(crate) fn prompt_block(lines: &[Line]) -> String {
     let mut block = String::new();
     let mut used = 0;
     for (taken, line) in lines.iter().enumerate() {
-        let row = format!("- {}\n", line.line);
+        let row = format!("- {}\n", line.line.replace(['\n', '\r'], " "));
         let room = MEMORY_READ_CHARS.saturating_sub(used);
         used += row.chars().count();
         if used > MEMORY_READ_CHARS {

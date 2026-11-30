@@ -256,7 +256,7 @@ document.addEventListener('keydown', (e) => {
     kanban.filter = filter;
     kanbanViews().pick('');
     kanbanFiltered();
-  });
+  }, () => `${seq}:${kanban.board?.id}`);
 });
 
 function kanbanViewsMenu(owner) {
@@ -973,7 +973,7 @@ async function kanbanCardPanel(id) {
 
 // The card just before this one in its column, or null at the top.
 function kanbanAbove(card) {
-  const list = kanbanCardsIn(card.column);
+  const list = kanban.cards.filter((c) => c.column === card.column);
   const at = list.findIndex((c) => c.id === card.id);
   return at > 0 ? list[at - 1].id : null;
 }

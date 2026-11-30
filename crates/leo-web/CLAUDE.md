@@ -710,7 +710,7 @@ read (root CLAUDE.md, 2026-11-17).
   outside the slot mutex and off async workers. Only unchanged history plus the
   last reply/new message can continue. Automatic note retrieval is separate from
   warm capacity: reducing excerpts must not evict a long conversation early.
-- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order within the first `MEMORY_READ_CHARS` (2,000), cut on a line boundary and saying how many were left out; `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember>`, never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session.
+- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order (newlines in a line flattened to spaces) within the first `MEMORY_READ_CHARS` (2,000); the last line that does not fit is cut with "…" and the rest are counted ("(N more not shown here.)"); `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember_{fence}>` (`chat::fence()`, so a line cannot close the tag), never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session.
 - Idle compaction: 30 s before that lifetime ends (`warm::compact_after`, sent
   as `compact_after` on each answer's `done` line; ten minutes, `COMPACT_IDLE_MS`,
   for providers without a known cache, 2026-11-21, the user's call) the page POSTs
@@ -762,7 +762,7 @@ read (root CLAUDE.md, 2026-11-17).
   POST `/api/felix/act` (reusing normal routes) and return the inverse as `undo`.
   edit_note/create_note Apply POSTs `/api/notes/{id}/suggestion` (409 unless
   `find` is there exactly once). delete_folder, delete_board and remember (2026-11-30, the user's call) are
-  always a card, even in Auto; remember adds one line to Settings → Memory, Undo deletes it. add_margin_note's quote must be in the note and it never
+  always a card, even in Auto; remember adds one line to Settings → Memory, Undo deletes it only while the line is unchanged. add_margin_note's quote must be in the note and it never
   changes the note. `open_note` reads bounded `part`s that preserve every
   Unicode character.
 - Successful replies may contain only proposal, ask or quiz cards. Stopped means
