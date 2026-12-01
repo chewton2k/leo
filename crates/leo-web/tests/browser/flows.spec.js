@@ -4137,6 +4137,104 @@ test('Settings changes Quick Leo and New note keys, refuses reserved and taken o
   await expect(page.locator('.scrim:not(.scrim-gone)')).toHaveCount(0);
 });
 
+test('Cmd/Ctrl+Shift+F opens Search every note, takes a note selection as the query and can be changed', async ({ page }) => {
+  await page.goto('/#/');
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/search/');
+  await expect(page.locator('#search-input')).toBeFocused();
+
+  const response = await page.request.post('/api/notes', { data: { title: 'Shortcut search', body: 'Photosynthesis makes sugar' } });
+  expect(response.status()).toBe(201);
+  const note = await response.json();
+  await page.goto(`/#/n/${note.id}`);
+  await expect(page.locator('#doc .blk')).toHaveCount(1);
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector('#doc .blk'), NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode();
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 'Photosynthesis'.length);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    document.activeElement.blur();
+  });
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/search/Photosynthesis');
+  await expect(page.locator('#search-input')).toHaveValue('Photosynthesis');
+  await expect(page.locator('#search-input')).toBeFocused();
+  await expect(page.locator('#app .card').first()).toContainText('Shortcut search');
+
+  await page.locator('#search-input').blur();
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await expect(page.locator('#search-input')).toBeFocused();
+  await expect(page.locator('#search-input'), 'the search page keeps its query').toHaveValue('Photosynthesis');
+
+  await page.goto('/#/settings/shortcuts');
+  const row = page.locator('[data-find="shortcut-search"]');
+  await row.locator('[data-action="shortcut-record"]').click();
+  await page.keyboard.press('ControlOrMeta+Shift+g');
+  await expect(row.locator('.hint')).toHaveText('Saved');
+  await page.keyboard.press('ControlOrMeta+Shift+f');
+  await page.waitForTimeout(300);
+  await expect(page, 'the old keys no longer search').toHaveURL(/#\/settings\/shortcuts$/);
+  await page.keyboard.press('ControlOrMeta+Shift+g');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/search/');
+  await page.goto('/#/settings/shortcuts');
+  await row.getByRole('button', { name: 'Reset' }).click();
+  await expect(row.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+});
+
+test("the shortcut hides and shows Felix's annotations in both panes and can be changed", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/margin', (route) => route.fulfill({ json: { layout: 'marks', pace: 'regular' } }));
+  const notes = [];
+  for (const title of ['Left margin shortcut', 'Right margin shortcut']) {
+    const response = await page.request.post('/api/notes', { data: { title, directory: 'Margin shortcut', body: 'Here is a marked passage.\n\nThis passage was resolved.' } });
+    expect(response.status()).toBe(201);
+    const note = await response.json();
+    notes.push(note);
+    await page.route(`**/api/notes/${note.id}/margin`, (route) => route.fulfill({ json: {
+      mode: 'ask', threads: [{ id: 'open', quote: 'marked passage', prefix: 'Here is a ', suffix: '.', status: 'open', pinned: true, messages: [{ from: 'felix', text: 'A note from Felix.' }] }],
+      resolved: [{ id: 'resolved', quote: 'passage was resolved', prefix: 'This ', suffix: '.' }],
+    } }));
+  }
+  const [left, right] = notes;
+  const leftUrl = `/#/n/${left.id}`;
+  await page.goto(leftUrl);
+  await page.locator(`#side .side-note[data-id="${right.id}"]`).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open beside' }).click();
+  const annotations = ['.margin-note', '.margin-mark', '.margin-revisit'].flatMap((selector) => ['#app', '#beside'].map((pane) => page.locator(`${pane} ${selector}`).first()));
+  for (const item of annotations) await expect(item).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  const writing = () => page.locator('article.note #doc .blk').evaluateAll((blocks) => blocks.map((block) => block.getBoundingClientRect().toJSON()));
+  const before = await writing();
+
+  await page.keyboard.press('ControlOrMeta+Shift+h');
+  await expect(page.locator('.toast')).toHaveText("Felix's notes hidden");
+  for (const item of annotations) await expect(item).toBeHidden();
+  expect(await writing()).toEqual(before);
+  await page.keyboard.press('ControlOrMeta+Shift+h');
+  await expect(page.locator('.toast')).toHaveText("Felix's notes shown");
+  for (const item of annotations) await expect(item).toBeVisible();
+
+  await page.goto('/#/settings/shortcuts');
+  const row = page.locator('[data-find="shortcut-margin"]');
+  await expect(row.locator('.set-label')).toHaveText("Hide or show Felix's notes");
+  await row.getByRole('button', { name: /^Change/ }).click();
+  await page.keyboard.press('ControlOrMeta+Shift+g');
+  await expect(row.locator('.hint')).toHaveText('Saved');
+  await page.goto(leftUrl);
+  const card = page.locator('#app .margin-note').first();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+h');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+g');
+  await expect(card).toBeHidden();
+  await page.reload();
+  await expect(card).toBeVisible();
+});
+
 test('a calendar is connected in Settings by pasting one link, and can be removed', async ({ page }) => {
   let linked = [];
   let posted = null;
@@ -7116,20 +7214,26 @@ test.describe('round 2 redesign', () => {
     expect(await page.locator('.home-event-rec').first().evaluate((a) => getComputedStyle(a, '::after').content), 'it is underlined in pencil like a marked word').not.toBe('none');
   });
 
-  test('Quick Leo opens on recent notes, actions and Felix, and each row works from the keyboard', async ({ page }) => {
-    const pinned = [];
-    for (let i = 0; i < 3; i++) pinned.push(await makeNote(page, `Quick pinned ${i} ${tagOf()}`, 'x'));
-    for (const old of pinned) expect((await page.request.patch(`/api/notes/${old.id}`, { data: { pinned: true } })).ok()).toBe(true);
-    const note = await makeNote(page, `Quick recent ${tagOf()}`, 'x');
-    const box = page.locator('.scrim:not(.scrim-gone) .quick-leo');
-    try {
-      await page.goto('/#/');
-      await page.keyboard.press('ControlOrMeta+k');
-      await expect(box.locator('.quick-due-head').first()).toHaveText('Recent');
-      await expect(box.locator('.quick-row').first(), 'the last note written leads, ahead of older pinned ones').toContainText(note.title);
-    } finally {
-      for (const old of pinned) await page.request.patch(`/api/notes/${old.id}`, { data: { pinned: false } });
+  test('Quick Leo opens on recently opened notes and actions, and opens either from the keyboard', async ({ page }) => {
+    const notes = [];
+    for (let i = 0; i < 8; i++) notes.push(await makeNote(page, `Quick recent ${i} ${tagOf()}`, 'x'));
+    for (const i of [1, 2, 3, 4, 5, 0, 6]) {
+      await page.goto(`/#/n/${notes[i].id}`);
+      await expect(page.locator('#title')).toHaveText(notes[i].title);
     }
+    const box = page.locator('.scrim:not(.scrim-gone) .quick-leo');
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(box.locator('.quick-due-head').first()).toHaveText('Recent');
+    await expect(box.locator('.quick-row .quick-label')).toHaveText([
+      ...[0, 5, 4, 3, 2].map((i) => notes[i].title), 'New note', 'Start recording', 'New task', 'Ask Felix',
+    ]);
+    await expect(box.locator('#quick-input')).toHaveAttribute('aria-activedescendant', 'quick-row-0');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#title')).toHaveText(notes[0].title);
+    await page.keyboard.press('ControlOrMeta+k');
+    await box.getByRole('option', { name: new RegExp(notes[6].title) }).click();
+    await expect(page.locator('#title')).toHaveText(notes[6].title);
+    await page.keyboard.press('ControlOrMeta+k');
     await expect(box.locator('.quick-row', { hasText: 'New note' }).locator('kbd')).toBeVisible();
     const labels = await box.locator('.quick-row .quick-label').allTextContents();
     expect(labels.slice(-4)).toEqual(['New note', 'Start recording', 'New task', 'Ask Felix']);

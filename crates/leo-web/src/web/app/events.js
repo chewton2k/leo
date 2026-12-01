@@ -32,6 +32,22 @@ document.addEventListener('keydown', (e) => {
     go(dir ? `#/new/${enc(dir)}` : '#/new');
     return;
   }
+  if (pressed(e, 'search')) {
+    if (e.isComposing || $('.scrim') || $('.inline-edit') || state.view === 'locked') return;
+    e.preventDefault();
+    const picked = getSelection();
+    const text = picked && !picked.isCollapsed && $('#doc')?.contains(picked.anchorNode) ? picked.toString().trim() : '';
+    searchPage(text && !text.includes('\n') ? text : state.view === 'search' ? state.query : '').catch(fail);
+    return;
+  }
+  if (state.view === 'note' && !e.defaultPrevented && !e.isComposing && pressed(e, 'margin') && !$('.scrim') && !$('.inline-edit')) {
+    e.preventDefault();
+    if (e.repeat) return;
+    const hidden = document.body.classList.toggle('margin-hidden');
+    if (hidden && popup?.owner.closest('.margin-layer')) closePopup(false);
+    toast(hidden ? "Felix's notes hidden" : "Felix's notes shown");
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && state.view === 'note') {
     e.preventDefault();
     flush().catch(fail);

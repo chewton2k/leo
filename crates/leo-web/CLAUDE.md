@@ -422,8 +422,9 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   without it, byte-identical): a column whose body cells are all numbers (%, a
   currency sign, a sign and thousands commas allowed) takes `align-right` unless the
   Markdown aligned it; a fenced block becomes `<div class="code" data-lang>` around
-  the `<pre>` with an icon-only `.code-copy` button (no text nodes; the label is
-  `::before { content: attr(data-lang) }` in the block's top-right corner, in the pre's own top padding, so the code starts at the top with no band for it, 2026-11-21, the user's call). Copy shows on
+  the `<pre>` with an icon-only `.code-copy` button (no text nodes; the language label is the
+  `.code-lang` button's `::before { content: attr(data-name) }`, left of where Copy appears, so it never moves on hover
+  (2026-11-30, the user's call), in the pre's own top padding, so the code starts at the top with no band for it, 2026-11-21, the user's call). Copy shows on
   hover and `:focus-visible`, takes its own keys, copies `pre code` text only, never
   opens the block, says the result in the hidden `#code-said` status region and shows
   `.pencil-tick.writing` with aria-label "Copied" for 1.2 s. `#doc` styles: links take
@@ -553,8 +554,11 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   no cap or timer and paints the current match as `leo-found`; F is in `SHORTCUT_RESERVED`.
 - Quick Leo opens with Cmd/Ctrl+K only; Cmd/Ctrl+N
   makes a note in the current folder, never inside a sheet, an inline edit, while
-  composing or when locked. These two and Ask Felix (Cmd/Ctrl+Shift+E) are the
-  defaults of three customizable page shortcuts (Settings → Shortcuts): `SHORTCUTS`
+  composing or when locked. Cmd/Ctrl+Shift+F opens the Search every note page
+  (`searchPage`, sheets.js; a single-line selection in the note is the query, on the
+  search page the current query is kept, and the box is focused; 2026-11-30, the user's
+  call). These three, Ask Felix (Cmd/Ctrl+Shift+E) and Hide or show Felix's notes
+  (Cmd/Ctrl+Shift+H) are the defaults of five customizable page shortcuts (Settings → Shortcuts): `SHORTCUTS`
   in `core.js`, saved per window as `leo-shortcuts` in localStorage (like the
   appearance keys), read with `shortcutKeys`/`pressed`, and shown through
   `shortcutText`. Every label is built at draw time (the New note button titles and
@@ -562,6 +566,10 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   window capture-phase keydown listener swallows every key; reserved keys
   (Cmd/Ctrl + q w r c v x z y a s b i u `,` and Shift+Z), another page shortcut and
   the dictation shortcut are refused with the reason.
+  With an empty box Quick Leo lists up to five recently opened notes first, skipping
+  the open panes (2026-11-30, the user's call). `leo-recent-notes` holds up to 20 ids
+  and titles per window, newest first. Reopening moves a note to the top and renaming
+  it updates its title in place.
   `leo-last-place` restores only on a new window session.
 - Explorer reads (`/api/notes?rows=true`: no note text, hash or summary): 100 per page, four concurrent reads with ten-second aborts, 64
   cached folders, 32 automatic visible reads; late reads check generation and
@@ -674,6 +682,31 @@ Mentions in notes (2026-11-30, the user's call): typing `@` in a note's line edi
 `safeUrl` allows only `#/calendar?` beyond web and mail links and draws it as `a.event-link`
 (calendar icon, no `target`); the paste sanitizer keeps it; other editors show readable text.
 
+Tables and code blocks (2026-11-30, the user's call: tables keep their look, the dividers
+show only near the pointer). A click on a cell of a top-level table opens just that cell's text in
+the line editor inside the `td`/`th` (`editing.kind` `cell`, `editCell`; prefix and suffix are the
+rest of the table, so input, undo and saving are the line editor's own); Tab and Shift-Tab step
+cells and select the next one's text (Tab in the last cell adds a row), Enter and the arrows go down or up, a typed `|` is written
+`\|` and newlines become spaces; Shift-click, a padded cell of a short row and Edit as Markdown open
+the raw table. Note page only (`menu`, core.js's `popupMenu`, passed to `leoDoc.mount`): one
+`.table-tools` layer in `#doc` (no text nodes) shows on the hovered table (`.table-near`, which also
+draws faint cell dividers, as does an open cell) six-dot grips for the row and column (click: Insert,
+Align, Edit as Markdown, Delete, which is off for the header row and the last column; drag: the row or
+column itself lifts, `.table-lifted` under a `.table-lift` shadow, and follows the pointer 1:1
+inside the table, keeping its size, while the others slide aside over `--t-follow` to open the gap
+where it lands; on release it glides into that gap before the Markdown is rewritten; Escape glides
+it back), a hairline divider within 6 px of a
+column edge that drags to resize, and + bars at the last row and column. A right click on a cell,
+Shift+F10 or the menu key in a cell opens the same menu for both, which also has Delete table. Backspace at the start of the line
+under a table selects the table; the next Backspace deletes it. `editing.tableEdit` splices only the cells
+an edit touches (spacing, escaped pipes and short rows kept; a column move pads short rows). Widths
+are the rule row's dash counts; `markdown.js` gives a note-page table `<colgroup>` percentages only
+when the counts differ, with normal table layout. `/table` opens Columns and Rows boxes (3 and 2,
+1 to 64; `form.table-size`); `/table 4x2` and `/table4x2` insert directly, plus a
+header row, never inside a list or quote, with blank lines around. A note-page code block has a
+Language button beside Copy (`.code-lang`, no text node) that rewrites the fence's language from a
+searchable list (`markdown.CODE_LANGUAGES`); the label shows the language's name (`cpp` reads C++).
+
 Decided: Obsidian-style live preview, nothing jumps when a line opens
 (2026-11-02); `/` quick menu writes plain Markdown (2026-11-09); tags are not
 read (root CLAUDE.md, 2026-11-17).
@@ -730,7 +763,7 @@ read (root CLAUDE.md, 2026-11-17).
   sessions (Claude Code MCP bridge, isolation-capable Codex, compatible Ollama),
   all generated from `tools::SPECS` and `check`ed. At most `MOST_STEPS` (12)
   steps and `MOST_PROPOSALS` (8) changes (every change tool counts). The text
-  manual stays under 15,000 bytes; manuals keep every parameter/return contract,
+  manual stays under 15,000 bytes (raised from 14,500 for run_script, 2026-11-30); manuals keep every parameter/return contract,
   and all permitted tools stay discoverable (no keyword filtering). Broken JSON
   is repaired when it can be (`tools::repaired`) before refusal, then
   `Call::normalized` repairs what keeps its meaning (tool-name case, `options`
@@ -749,6 +782,26 @@ read (root CLAUDE.md, 2026-11-17).
   replies timed on this page (`timed`) (2026-11-15). A broken agent
   session sends `{"reset"}` and is redone through the text protocol
   (`FALLBACK_TRIES`). Felix has no web tool of leo's own.
+- Code mode (2026-11-30, the user's call: on by default, no switch; a benchmark decides
+  whether the direct read tools go later): `run_script {code}` runs a JavaScript function
+  body in `script.rs`, a fresh QuickJS runtime per call (rquickjs; no files, network or
+  process) on a scoped thread, with `leo.TOOL({…})` for the `tools::SCRIPT_TOOLS` read
+  tools only. Each read comes back to the reply's thread over a channel and goes through
+  `read_only` (felix.rs) with the same `not_offered` and `check` as a direct call; values
+  that are not text are turned into text. Limits (`script::LIMITS`): 5 s of JS time (time
+  in reads not counted), 32 MB, 40 reads, 12,000 characters out; a closed reply interrupts
+  it. One script is one step and one step row ("Ran a script (N reads)"). The runtime is
+  dropped when the call ends, so nothing carries between scripts. `Powers.no_scripts`
+  (false in the app) leaves it out of the manual, the native specs and the Desk, for the
+  benchmark only.
+- Condensing (leo's own output trimmer, 2026-11-30, the user's call: one pass for every
+  provider): `execute_tool` runs `condense::condense` on the listings leo writes itself
+  (`condense::CONDENSED`: search_notes, connected_notes, list_boards, list_trash) before
+  the read cache sees them: trailing spaces go, blank runs become one, and repeated lines
+  become "line (×N)" when that is shorter. Text inside a line (titles, excerpts) stays
+  exact, and note, card, task, transcript, document and script results are never
+  touched, since titles, edits, quotes and margin anchors must match them exactly. Characters removed go to `usage_tools.saved` and show
+  as "≈ N tokens condensed" in Felix activity; if that stays near zero it is reverted.
 - Panel layout: docked beside the note (1200 px and up) the note's page ends at
   the panel with an 8 px `--ground` strip between them. Attached notes, passages
   and files stay above the composer (`#chat-refs`; files are 52 px tiles, notes
@@ -851,6 +904,10 @@ Felix (2026-10-19).
 
 ## Margin (`margin.rs`, `routes/margin.rs`, `web/margin.js`, `app/margin-notes.js`)
 
+- On a note page Cmd/Ctrl+Shift+H hides or shows Felix's notes in both panes
+  (2026-11-30, the user's call). `margin-hidden` hides the margin layers, including
+  blots, tethers, revisit underlines and the "Nothing to add" hints, while keeping
+  their layout. The choice lasts until the next toggle or reload.
 - Storage: `margin_threads`, `margin_modes`, `margin_state`, `margin_personas`,
   `margin_instructions` in leo.db, never note files or git. At most `MOST_OPEN`
   (24) open threads per note (held inside the INSERT and on reopening; a read-along saves up to 48) and
@@ -1762,8 +1819,8 @@ Config and data file paths use the same `leo_core::paths::own` names as uninstal
 - Round 2 redesign (2026-11-25, the owner's approvals): home's Today rows add today's timed
   events with a Record link (`homeEvents`, `recordHref`: `#/record?event=<id>&kind=microphone|call`, call when
   the place or description (`context`) holds a link; the event id is the feed's uid; ended and all-day events are left out) and Recently
-  written previews are plain text (`md.plain`). Quick Leo opens, before any typing, on the three
-  notes edited last (`recentNotes`, home's own list), then New note, Start recording, New task and Ask Felix (`quickStart`), then
+  written previews are plain text (`md.plain`). Quick Leo opens, before any typing, on up to five
+  recently opened notes, then New note, Start recording, New task and Ask Felix (`quickStart`), then
   Due today. Quick Leo guesses am/pm for a bare hour, says so and offers the other (2026-11-30, the user's call; docs/behaviour.md). Note headings fold (`doc.js` `applyFolds`: a `.fold-btn` inside the heading, the
   heading's `data-fold-said` drawn by `::after` so no text node reaches the caret or margin
   maths; folds per note in `leo-folds`, at most 40 notes; same-text headings fold apart; the note

@@ -2209,11 +2209,11 @@ fn the_tool_follows_each_access_mode_and_offers_undo() {
         name: "add_margin_note".into(),
         args: serde_json::json!({ "note": "Passage note", "quote": quote, "text": text }),
     };
-    assert!(tools::manual_for(Access::Ask).contains("add_margin_note"));
-    assert!(tools::manual_for(Access::Auto).contains("add_margin_note"));
-    assert!(!tools::manual_for(Access::Read).contains("add_margin_note"));
+    assert!(tools::manual_for(Access::Ask, true).contains("add_margin_note"));
+    assert!(tools::manual_for(Access::Auto, true).contains("add_margin_note"));
+    assert!(!tools::manual_for(Access::Read, true).contains("add_margin_note"));
     let native = |access| {
-        tools::native_specs(access)
+        tools::native_specs(access, true)
             .iter()
             .any(|spec| spec.name == "add_margin_note")
     };

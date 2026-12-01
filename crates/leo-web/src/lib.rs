@@ -12,6 +12,7 @@ pub mod chat;
 pub mod chat_files;
 pub mod chats;
 mod combine;
+mod condense;
 pub mod db;
 mod dependents;
 pub mod dictation;
@@ -34,6 +35,7 @@ pub mod reply;
 pub mod review;
 mod routes;
 mod routing;
+mod script;
 pub mod search;
 pub mod search_index;
 pub mod sessions;
@@ -216,6 +218,7 @@ pub struct Powers {
     pub ollama: Option<Arc<dyn ollama::OllamaApi>>,
     pub dictation: Option<Arc<dyn dictation::DictationApi>>,
     pub app_settings: Option<Arc<dyn app_settings::AppApi>>,
+    pub no_scripts: bool,
     pub importer: Option<Importer>,
     pub listener: Option<record::Listener>,
     pub regenerator: Option<record::Regenerator>,

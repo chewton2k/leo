@@ -413,7 +413,17 @@ Claude Code gets leo's tools through a `Bridge`: an MCP server over HTTP on
 batches and requests; sockets closed on drop; shutdown checked during pending
 calls. Native sessions isolate with `--setting-sources "" --disable-slash-commands
 --strict-mcp-config` and allow only `WebSearch mcp__leo`. Ollama uses
-OpenAI-compatible tool calls when the model supports them. Codex native sessions
+OpenAI-compatible tool calls when the model supports them. There (`ApiTalk`, the
+one native path whose history leo holds) Felix manages his own context
+(2026-11-30, the user's call, after NVIDIA's "Letting Models Manage Their Own
+Context"): every result ends with `[rN · context P%]` (P from the running `sent`
+plus the tool schemas, over the window from `budget::window_of` × 4 characters),
+and two tools handled inside `ApiTalk` never reach leo-web: `collapse {from, to,
+summary}` replaces results rN..rM with his summary (refused below 85%, never the
+newest result, twice per answer at most, summary ≤ 2,000 characters) and `recall
+{id}` returns the original. Originals are kept in memory with the session, at
+most one window's worth (oldest dropped first, then "no longer kept"), and go
+with it. Claude Code and Codex keep their own histories and are not offered them. Codex native sessions
 are scoped by `codex_scope(program, sub, room)`: `--ignore-user-config
 --ignore-rules` when `sub --help` lists both, else every enabled MCP server from
 `codex mcp list --json` (never cached; a non-bare-key name is a named failure) is

@@ -5,6 +5,20 @@ const md = require('../src/web/markdown.js');
 const cases = [];
 const test = (name, fn) => cases.push([name, fn]);
 
+test('moving a column moves it, also across several columns and over short rows', () => {
+  const text = '| a | b | c |\n| --- | :-- | --: |\n| 1 | 2 | 3 |\n| 4 | 5 |';
+  assert.equal(ed.tableEdit(text, { type: 'moveCol', index: 0, to: 2 }), '| b | c | a |\n| :-- | --: | --- |\n| 2 | 3 | 1 |\n| 5 |  | 4 |');
+  assert.equal(ed.tableEdit('a | b | c\n--- | --- | ---\n1 | 2', { type: 'moveCol', index: 2, to: 0 }), ' c|a | b \n ---|--- | --- \n|  |1 | 2 |');
+});
+
+test('/table makes an empty table, under any text the line held', () => {
+  assert.deepEqual(ed.slash('/table', [], 0, 6, 'table:4x2'), { lines: ['|  |  |  |  |', '| --- | --- | --- | --- |', '|  |  |  |  |', '|  |  |  |  |'], line: 0, caret: 2 });
+  assert.deepEqual(ed.slash('/table', ['Intro'], 0, 6, 'table'), { lines: ['', '|  |  |  |', '| --- | --- | --- |', '|  |  |  |', '|  |  |  |'], line: 1, caret: 2 });
+  assert.deepEqual(ed.slash('Plan /table', [], 5, 11, 'table:1x1'), { lines: ['Plan ', '', '|  |', '| --- |', '|  |'], line: 2, caret: 2 });
+  assert.equal(ed.slash('/t', [], 0, 2, 'table:99x0').lines.length, 3);
+  assert.equal(md.render(ed.slash('/t', [], 0, 2, 'table:2x1').lines.join('\n')).match(/<td>/g).length, 2);
+});
+
 test('a slash command becomes Markdown in place of what was typed', () => {
   const mark = (text) => ed.SLASH.find((c) => c.text === text).mark;
   assert.deepEqual(ed.slash('/check', [], 0, 6, mark('Checkbox')), { lines: ['- [ ] '], line: 0, caret: 6 });
@@ -514,6 +528,115 @@ test('Tab walks table cells and a new row stays a table', () => {
   assert.equal(row.at, text.length + 3);
   assert.equal(ed.splitBlocks(row.text.split('\n')).length, 1);
   assert.equal(ed.nextCell('a | b \\| c | d\n--|--|--', 0).from, 4);
+});
+
+function tableRows(text) {
+  const html = md.render(text);
+  assert.match(html, /^<div class="table"><table>.*<\/table><\/div>$/);
+  return [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(([, row]) =>
+    [...row.matchAll(/<(th|td)(?: class="align-(\w+)")?>(.*?)<\/\1>/g)]
+      .map(([, , align, content]) => align ? `${content}:${align}` : content));
+}
+
+test('table row edits splice only body lines', () => {
+  assert.equal(typeof ed.tableEdit, 'function');
+  const head = 'A| B\n--- | ----';
+  const rows = ['| one | 1 | ', 'two  | 2', '| three|3 |'];
+  const text = [head, ...rows].join('\n');
+  for (const [op, lines, cells] of [
+    [{ type: 'insertRow', index: 1 }, [rows[0], '|  |  |', ...rows.slice(1)], [['one', '1'], ['', ''], ['two', '2'], ['three', '3']]],
+    [{ type: 'insertRow', index: 3 }, [...rows, '|  |  |'], [['one', '1'], ['two', '2'], ['three', '3'], ['', '']]],
+    [{ type: 'deleteRow', index: 1 }, [rows[0], rows[2]], [['one', '1'], ['three', '3']]],
+    [{ type: 'moveRow', index: 0, to: 2 }, [rows[1], rows[2], rows[0]], [['two', '2'], ['three', '3'], ['one', '1']]],
+    [{ type: 'moveRow', index: 2, to: 0 }, [rows[2], rows[0], rows[1]], [['three', '3'], ['one', '1'], ['two', '2']]],
+  ]) {
+    const changed = ed.tableEdit(text, op);
+    assert.equal(changed, [head, ...lines].join('\n'));
+    assert.deepEqual(tableRows(changed), [['A', 'B'], ...cells]);
+  }
+  const first = ed.tableEdit(`${head}\n`, { type: 'insertRow', index: 0 });
+  assert.equal(first, `${head}\n|  |  |\n`);
+  assert.deepEqual(tableRows(first), [['A', 'B'], ['', '']]);
+});
+
+test('table column edits keep other cells, escaped pipes and short rows intact', () => {
+  const text = '| A  |B \\| β| C | \n| :--- |:-----:| ---: |\n| one | two | three |\n| short |';
+  for (const [op, expected, cells] of [
+    [{ type: 'insertCol', index: 2 }, '| A  |B \\| β|  | C | \n| :--- |:-----:| --- | ---: |\n| one | two |  | three |\n| short |',
+      [['A:left', 'B | β:center', '', 'C:right'], ['one:left', 'two:center', '', 'three:right'], ['short:left', ':center', '', ':right']]],
+    [{ type: 'insertCol', index: 3 }, '| A  |B \\| β| C |  | \n| :--- |:-----:| ---: | --- |\n| one | two | three |  |\n| short |',
+      [['A:left', 'B | β:center', 'C:right', ''], ['one:left', 'two:center', 'three:right', ''], ['short:left', ':center', ':right', '']]],
+    [{ type: 'deleteCol', index: 2 }, '| A  |B \\| β| \n| :--- |:-----:|\n| one | two |\n| short |',
+      [['A:left', 'B | β:center'], ['one:left', 'two:center'], ['short:left', ':center']]],
+    [{ type: 'moveCol', index: 2, to: 0 }, '| C | A  |B \\| β| \n| ---: | :--- |:-----:|\n| three | one | two |\n|  | short |  |',
+      [['C:right', 'A:left', 'B | β:center'], ['three:right', 'one:left', 'two:center'], [':right', 'short:left', ':center']]],
+  ]) {
+    const changed = ed.tableEdit(text, op);
+    assert.equal(changed, expected);
+    assert.deepEqual(tableRows(changed), cells);
+  }
+});
+
+test('column edits keep unframed tables and empty edge cells renderable', () => {
+  const text = 'A | B\n:---|----:\nx | y';
+  for (const [op, expected, cells] of [
+    [{ type: 'insertCol', index: 0 }, '|  |A | B\n---|:---|----:\n|  |x | y', [['', 'A:left', 'B:right'], ['', 'x:left', 'y:right']]],
+    [{ type: 'insertCol', index: 2 }, 'A | B|  |\n:---|----:|---\nx | y|  |', [['A:left', 'B:right', ''], ['x:left', 'y:right', '']]],
+    [{ type: 'deleteCol', index: 0 }, '| B\n|----:\n| y', [['B:right'], ['y:right']]],
+    [{ type: 'deleteCol', index: 1 }, 'A |\n:---|\nx |', [['A:left'], ['x:left']]],
+  ]) {
+    const changed = ed.tableEdit(text, op);
+    assert.equal(changed, expected);
+    assert.deepEqual(tableRows(changed), cells);
+  }
+  const moved = ed.tableEdit('A |  | C\n---|---|---\nx |  | z', { type: 'moveCol', index: 0, to: 1 });
+  assert.equal(moved, '|  |A | C\n---|---|---\n|  |x | z');
+  assert.deepEqual(tableRows(moved), [['', 'A', 'C'], ['', 'x', 'z']]);
+  const deleted = ed.tableEdit('| A | B |\n| ---: |\n  | short', { type: 'deleteCol', index: 0 });
+  assert.equal(deleted, '| B |\n| --- |\n  |  |');
+  assert.deepEqual(tableRows(deleted), [['B'], ['']]);
+  const escaped = 'A | B\n---|---\nx | y\\';
+  assert.deepEqual(tableRows(ed.tableEdit(escaped, { type: 'insertCol', index: 2 })), [['A', 'B', ''], ['x', 'y\\', '']]);
+  assert.deepEqual(tableRows(ed.tableEdit(escaped, { type: 'moveCol', index: 0, to: 1 })), [['B', 'A'], ['y\\', 'x']]);
+});
+
+test('table alignment and width edit only the rule cell', () => {
+  const text = '| A | B |\n| -- | \t:-----:  |\n| x | y |';
+  for (const [value, rule] of [['', '-----'], ['left', ':-----'], ['center', ':-----:'], ['right', '-----:']]) {
+    const changed = ed.tableEdit(text, { type: 'align', index: 1, value });
+    assert.equal(changed, `| A | B |\n| -- | \t${rule}  |\n| x | y |`);
+    const align = value ? `:${value}` : '';
+    assert.deepEqual(tableRows(changed), [['A', `B${align}`], ['x', `y${align}`]]);
+  }
+  const changed = ed.tableEdit(text, { type: 'width', index: 1, value: 3 });
+  assert.equal(changed, '| A | B |\n| -- | \t:---:  |\n| x | y |');
+  assert.deepEqual(tableRows(changed), [['A', 'B:center'], ['x', 'y:center']]);
+});
+
+test('table edits refuse invalid operations and protect the header and sole column', () => {
+  const text = '| A |\n| --- |\n| a |';
+  for (const op of [
+    { type: 'deleteRow', index: -1 }, { type: 'deleteRow', index: 1 },
+    { type: 'moveRow', index: -1, to: 0 }, { type: 'moveRow', index: 0, to: -1 },
+    { type: 'insertRow', index: 2 }, { type: 'insertCol', index: 2 },
+    { type: 'deleteCol', index: 0 }, { type: 'moveCol', index: 0, to: 1 },
+    { type: 'width', index: 1, value: 3 }, { type: 'align', index: 0, value: 'justify' },
+    { type: 'insertCol', index: '0' }, { type: 'insertRow', index: 0.5 }, { type: 'unknown', index: 0 },
+    ...[2, 3.5, '3', Infinity, Number.MAX_SAFE_INTEGER].map(value => ({ type: 'width', index: 0, value })),
+  ]) assert.equal(ed.tableEdit(text, op), null, JSON.stringify(op));
+});
+
+test('new tables render as empty cells with dimensions clamped to 1 through 64', () => {
+  assert.equal(typeof ed.newTable, 'function');
+  const made = ed.newTable(2, 3);
+  assert.deepEqual(made, ['|  |  |', '| --- | --- |', '|  |  |', '|  |  |', '|  |  |']);
+  assert.deepEqual(tableRows(made.join('\n')), [['', ''], ['', ''], ['', ''], ['', '']]);
+  const small = ed.newTable(0, -1);
+  assert.deepEqual(small, ['|  |', '| --- |', '|  |']);
+  assert.deepEqual(tableRows(small.join('\n')), [[''], ['']]);
+  const large = tableRows(ed.newTable(100, 100).join('\n'));
+  assert.equal(large.length, 65);
+  assert.ok(large.every(row => row.length === 64 && row.every(cell => cell === '')));
 });
 
 test('a formula is one place in the shown text, drawn or not', () => {

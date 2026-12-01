@@ -188,9 +188,11 @@ const QUICK_SEARCH_MS = 120;
 const QUICK_WAIT_MS = 800;
 const quick = { due: [], rows: [], at: 0, picked: null, notes: [], chats: [], folders: [], recent: [], asked: '', timer: 0, seq: 0, busy: false, root: null };
 const inQuick = (sel) => (quick.root && !quick.root.classList.contains('scrim-gone') ? quick.root.querySelector(sel) : null);
+const QUICK_RECENT_ROWS = 5;
 
 function quickLeo() {
-  Object.assign(quick, { due: [], rows: [], at: 0, picked: null, notes: [], chats: [], folders: [], recent: [], asked: '' });
+  const recent = recentlyOpenedNotes().filter((note) => !paneWith(note.id)).slice(0, QUICK_RECENT_ROWS);
+  Object.assign(quick, { due: [], rows: [], at: 0, picked: null, notes: [], chats: [], folders: [], recent, asked: '' });
   quick.root = sheet(`<div class="quick-leo"><span class="quick-perch" aria-hidden="true">${chat.button(50)}</span>
     <label class="quick-bar">${ICON.search}<input id="quick-input" placeholder="Search notes, or ask Felix" autocomplete="off" spellcheck="false" enterkeyhint="go" maxlength="2000" aria-label="Quick Leo" role="combobox" aria-controls="quick-results" aria-expanded="true"><kbd>${shortcutText(shortcutKeys('quick'))}</kbd></label>
     <div class="quick-results" id="quick-results" role="listbox" aria-label="Results"></div>
@@ -221,7 +223,6 @@ function quickLeo() {
   cascade(inQuick('#quick-results'));
   input.focus();
   loadQuickDue().catch(() => {});
-  recentNotes().then((notes) => { quick.recent = notes; drawQuick(); }).catch(() => {});
   api('/api/folders').then((all) => { quick.folders = (all || []).map((f) => f.name); drawQuick(); }).catch(() => {});
 }
 
@@ -345,7 +346,7 @@ async function loadQuickDue() {
 
 function quickStart() {
   return [
-    ...quick.recent.map((n) => ({ kind: 'open', id: n.id, title: n.title || 'Untitled', dir: n.directory || '', group: 'Recent' })),
+    ...quick.recent.map((n) => ({ kind: 'open', id: n.id, title: n.title || 'Untitled', dir: '', group: 'Recent' })),
     { kind: 'start', what: 'new', icon: 'filePlus', label: 'New note', keys: shortcutText(shortcutKeys('new')), group: 'Do' },
     { kind: 'start', what: 'record', icon: 'mic', label: 'Start recording', group: 'Do' },
     { kind: 'start', what: 'task', icon: 'check', label: 'New task', group: 'Do' },
@@ -824,6 +825,11 @@ function openSearch(value) {
   box.hidden = false;
   const input = $('#search-input');
   if (value !== undefined && document.activeElement !== input) input.value = value;
+}
+
+function searchPage(text) {
+  searchFocus = `#/search/${enc(text)}`;
+  return go(searchFocus);
 }
 
 function closeSearch() {

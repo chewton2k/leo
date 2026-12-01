@@ -1056,6 +1056,80 @@ fn a_model_with_native_tools_calls_leos_tools_directly_and_answers() {
 }
 
 #[test]
+fn a_script_reads_several_notes_in_one_step_and_cannot_change_anything() {
+    let (mut state, _d, _) = state_with(&[("Graph traversals", "cs130"), ("Heaps", "cs130")]);
+    let results = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&results);
+    state.converse = Some(Arc::new(
+        move |_: &chat::Instructions, specs: &[chat::ToolSpec]| {
+            assert!(specs.iter().any(|s| s.name == "run_script"));
+            Some(Box::new(Native {
+                script: vec![
+                    (
+                        "run_script",
+                        serde_json::json!({ "code": "const a = leo.search_notes({query: 'graph'}); const b = leo.search_notes({query: 'heaps'}); return [a, b].join('\\n');" }),
+                    ),
+                    (
+                        "run_script",
+                        serde_json::json!({ "code": "return leo.delete_note({note: 'Heaps'});" }),
+                    ),
+                ],
+                answer: "Both are in cs130.",
+                results: Arc::clone(&seen),
+                fail: false,
+            }) as Box<dyn chat::Conversation>)
+        },
+    ));
+    state.chat = Some(scripted(vec!["never used"]).0);
+    let lines = chat_lines(&state, "where are my graph and heap notes?");
+    let steps: Vec<&str> = lines.iter().filter_map(|l| l["step"].as_str()).collect();
+    assert_eq!(steps[0], "Ran a script (2 reads)");
+    let results = results.lock().unwrap();
+    assert!(results[0].contains("Graph traversals") && results[0].contains("Heaps"));
+    assert!(
+        results[1].starts_with("That did not work:") && results[1].contains("not available"),
+        "{}",
+        results[1]
+    );
+    assert!(state
+        .store
+        .lock()
+        .unwrap()
+        .store
+        .notes
+        .iter()
+        .any(|n| n.title == "Heaps"));
+}
+
+#[test]
+fn without_scripts_felix_is_not_offered_run_script() {
+    let (mut state, _d, _) = state_with(&[("Graph traversals", "cs130")]);
+    state.powers.no_scripts = true;
+    let results = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&results);
+    state.converse = Some(Arc::new(
+        move |given: &chat::Instructions, specs: &[chat::ToolSpec]| {
+            assert!(!specs.iter().any(|s| s.name == "run_script"));
+            assert!(!given.text.contains("### run_script"));
+            Some(Box::new(Native {
+                script: vec![("run_script", serde_json::json!({ "code": "return 1;" }))],
+                answer: "Done.",
+                results: Arc::clone(&seen),
+                fail: false,
+            }) as Box<dyn chat::Conversation>)
+        },
+    ));
+    state.chat = Some(scripted(vec!["never used"]).0);
+    chat_lines(&state, "run a script");
+    let results = results.lock().unwrap();
+    assert!(
+        results[0].starts_with("That did not work:"),
+        "{}",
+        results[0]
+    );
+}
+
+#[test]
 fn a_session_hears_only_what_is_new_and_a_failed_native_start_falls_back() {
     struct Session(Arc<Mutex<Vec<String>>>, Vec<&'static str>);
     impl chat::Conversation for Session {
@@ -2686,10 +2760,10 @@ fn remember_is_always_a_card_applies_through_act_and_is_undone_and_refuses_repea
         assert!(crate::memory::list(&state.chats).unwrap().is_empty());
     }
     for access in [tools::Access::Ask, tools::Access::Auto] {
-        assert!(tools::manual_for(access).contains("### remember"));
+        assert!(tools::manual_for(access, true).contains("### remember"));
     }
-    assert!(!tools::manual_for(tools::Access::Read).contains("### remember"));
-    assert!(!tools::native_specs(tools::Access::Read)
+    assert!(!tools::manual_for(tools::Access::Read, true).contains("### remember"));
+    assert!(!tools::native_specs(tools::Access::Read, true)
         .iter()
         .any(|spec| spec.name == "remember"));
 }

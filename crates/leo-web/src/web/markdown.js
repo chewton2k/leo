@@ -254,6 +254,9 @@
   }
 
   const FENCE = /^\s*(```|~~~)\s*([\w+-]*)/;
+  const CODE_LANGUAGES = [['', 'Plain text'], ['sh', 'Shell'], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['css', 'CSS'], ['diff', 'Diff'], ['go', 'Go'], ['html', 'HTML'], ['java', 'Java'], ['javascript', 'JavaScript'], ['json', 'JSON'], ['kotlin', 'Kotlin'], ['latex', 'LaTeX'], ['markdown', 'Markdown'], ['matlab', 'MATLAB'], ['php', 'PHP'], ['python', 'Python'], ['r', 'R'], ['ruby', 'Ruby'], ['rust', 'Rust'], ['sql', 'SQL'], ['swift', 'Swift'], ['toml', 'TOML'], ['typescript', 'TypeScript'], ['yaml', 'YAML']];
+  const LANGUAGE_NAMES = Object.assign(Object.fromEntries(CODE_LANGUAGES), { bash: 'Shell', zsh: 'Shell', shell: 'Shell', 'c++': 'C++', cs: 'C#', js: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', tsx: 'TSX', py: 'Python', rb: 'Ruby', rs: 'Rust', yml: 'YAML', md: 'Markdown', tex: 'LaTeX', objc: 'Objective-C', text: 'txt', plaintext: 'txt' });
+  const languageName = (lang) => LANGUAGE_NAMES[lang.toLowerCase()] || lang;
   const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
   const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
   const MARKER = String.raw`[-*+]|\d+[.)]|(?<low>[a-z])\k<low>?[.)]|(?<up>[A-Z])\k<up>?(?:\)|\.(?=[^\S\n]{2}|\t))`;
@@ -438,7 +441,7 @@
         }
         const lang = fence[2] ? ` class="language-${escape(fence[2])}"` : '';
         const pre = `<pre><code${lang}>${escape(code.join('\n'))}</code></pre>`;
-        html += state.tools ? `<div class="code"${fence[2] ? ` data-lang="${escape(fence[2])}"` : ''}>${pre}<button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button></div>` : pre;
+        html += state.tools ? `<div class="code"${fence[2] ? ` data-lang="${escape(fence[2])}" data-name="${escape(languageName(fence[2]))}"` : ''}>${pre}<button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button><button type="button" class="code-lang"${fence[2] ? ` data-name="${escape(languageName(fence[2]))}"` : ''} aria-label="${fence[2] ? `Language: ${escape(languageName(fence[2]))}` : 'Language: plain text'}" title="Language"></button></div>` : pre;
         continue;
       }
 
@@ -480,6 +483,8 @@
       if (line.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
         const head = cells(line);
         const aligns = aligned(lines[i + 1]);
+        const dashes = head.map((_, n) => (cells(lines[i + 1])[n] || '').replace(/[^-]/g, '').length || 3);
+        const widths = state.tools && new Set(dashes).size > 1 ? `<colgroup>${dashes.map((d) => `<col style="width:${((100 * d) / dashes.reduce((a, b) => a + b)).toFixed(2)}%">`).join('')}</colgroup>` : '';
         i += 2;
         const body = [];
         while (i < lines.length && lines[i].includes('|') && lines[i].trim()) {
@@ -488,7 +493,7 @@
         }
         if (state.tools) head.forEach((_, n) => { if (!aligns[n] && numeric(body, n)) aligns[n] = 'right'; });
         const rows = body.map((row) => `<tr>${head.map((_, n) => cell('td', row[n] || '', aligns[n])).join('')}</tr>`).join('');
-        html += `<div class="table"><table><thead><tr>${head
+        html += `<div class="table"><table>${widths}<thead><tr>${head
           .map((c, n) => cell('th', c, aligns[n]))
           .join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
         continue;
@@ -734,7 +739,7 @@
     return `<div style="color:inherit">${copyHtml(box.innerHTML)}</div>`;
   }
 
-  const api = { render, mathSpans, caption, copyHtml, selectionCopy, unescapeHtml, plain, readTime, wordCount, escape, MARKER, MATH_ENV, MATH_THEN, listKind, listable, NOTE_ICONS, noteIcon, wordDiff };
+  const api = { render, mathSpans, caption, copyHtml, selectionCopy, unescapeHtml, plain, readTime, wordCount, escape, MARKER, MATH_ENV, MATH_THEN, listKind, listable, NOTE_ICONS, noteIcon, wordDiff, CODE_LANGUAGES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.leoMarkdown = api;
 })(typeof window !== 'undefined' ? window : globalThis);
