@@ -335,7 +335,7 @@ test('dragging after editing wrapped Markdown keeps the target under the pointer
     await page.setViewportSize({ width: 390, height: 900 });
     for (const sample of samples) for (const direction of ['up', 'down']) {
       await page.goto(url + '/?body=' + encodeURIComponent('Before this line\n' + sample + '\nAfter this line\nLast line'));
-      await page.locator('#doc .blk').nth(1).click({ position: { x: 35, y: 10 } });
+      await page.locator('#doc .blk').nth(1).click({ position: { x: 35, y: 10 }, modifiers: sample.startsWith('|') ? ['Shift'] : [] });
       const area = page.locator('#doc textarea');
       const value = await area.inputValue();
       const base = 'Before this line\n'.length + sample.length - value.length;

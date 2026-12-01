@@ -836,7 +836,7 @@ test('Chats divider resizes independently, keeps drafts and restores its width',
 test('chats pin into their own group, keep the pin through a refresh, roll back a failed save and fit the narrowest list', async ({ browser }) => {
   await sidebarFixture(browser,async(context,url)=>{
     const page=await context.newPage();
-    const now=Date.now(), at=minutes=>new Date(now-minutes*60000).toISOString();
+    const now=Math.max(Date.now(), new Date().setHours(1,0,0,0)), at=minutes=>new Date(now-minutes*60000).toISOString();
     const chats=[
       {id:'chat-pin-aaaa1',title:'Alpha',named:true,about:'',count:2,updated_at:at(0),pinned:false},
       {id:'chat-pin-bbbb1',title:'Beta with a title long enough to need cutting off at the narrowest list width',named:true,about:'',count:2,updated_at:at(1/60),pinned:false},
@@ -944,7 +944,7 @@ test('chats pin into their own group, keep the pin through a refresh, roll back 
 test('chats about the open note gather in This note, follow the open note and keep scroll and focus', async ({ browser }) => {
   await sidebarFixture(browser,async(context,url)=>{
     const page=await context.newPage();
-    const now=Date.now(), at=minutes=>new Date(now-minutes*60000).toISOString();
+    const now=Math.max(Date.now(), new Date().setHours(1,0,0,0)), at=minutes=>new Date(now-minutes*60000).toISOString();
     const chat=(id,title,minutes,notes,pinned=false)=>({id,title,named:true,about:'',count:2,updated_at:at(minutes),pinned,notes});
     const chats=[
       chat('chat-here-0001','Alpha',1,['n1']),
