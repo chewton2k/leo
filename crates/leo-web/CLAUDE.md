@@ -556,7 +556,8 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   composing or when locked. Cmd/Ctrl+Shift+F opens the Search every note page
   (`searchPage`, sheets.js; a single-line selection in the note is the query, on the
   search page the current query is kept, and the box is focused; 2026-11-30, the user's
-  call). These three and Ask Felix (Cmd/Ctrl+Shift+E) are the defaults of four customizable page shortcuts (Settings → Shortcuts): `SHORTCUTS`
+  call). These three, Ask Felix (Cmd/Ctrl+Shift+E) and Hide or show Felix's notes
+  (Cmd/Ctrl+Shift+H) are the defaults of five customizable page shortcuts (Settings → Shortcuts): `SHORTCUTS`
   in `core.js`, saved per window as `leo-shortcuts` in localStorage (like the
   appearance keys), read with `shortcutKeys`/`pressed`, and shown through
   `shortcutText`. Every label is built at draw time (the New note button titles and
@@ -564,6 +565,10 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   window capture-phase keydown listener swallows every key; reserved keys
   (Cmd/Ctrl + q w r c v x z y a s b i u `,` and Shift+Z), another page shortcut and
   the dictation shortcut are refused with the reason.
+  With an empty box Quick Leo lists up to five recently opened notes first, skipping
+  the open panes (2026-11-30, the user's call). `leo-recent-notes` holds up to 20 ids
+  and titles per window, newest first. Reopening moves a note to the top and renaming
+  it updates its title in place.
   `leo-last-place` restores only on a new window session.
 - Explorer reads (`/api/notes?rows=true`: no note text, hash or summary): 100 per page, four concurrent reads with ten-second aborts, 64
   cached folders, 32 automatic visible reads; late reads check generation and
@@ -873,6 +878,10 @@ Felix (2026-10-19).
 
 ## Margin (`margin.rs`, `routes/margin.rs`, `web/margin.js`, `app/margin-notes.js`)
 
+- On a note page Cmd/Ctrl+Shift+H hides or shows Felix's notes in both panes
+  (2026-11-30, the user's call). `margin-hidden` hides the margin layers, including
+  blots, tethers, revisit underlines and the "Nothing to add" hints, while keeping
+  their layout. The choice lasts until the next toggle or reload.
 - Storage: `margin_threads`, `margin_modes`, `margin_state`, `margin_personas`,
   `margin_instructions` in leo.db, never note files or git. At most `MOST_OPEN`
   (24) open threads per note (held inside the INSERT and on reopening; a read-along saves up to 48) and
@@ -1784,8 +1793,8 @@ Config and data file paths use the same `leo_core::paths::own` names as uninstal
 - Round 2 redesign (2026-11-25, the owner's approvals): home's Today rows add today's timed
   events with a Record link (`homeEvents`, `recordHref`: `#/record?event=<id>&kind=microphone|call`, call when
   the place or description (`context`) holds a link; the event id is the feed's uid; ended and all-day events are left out) and Recently
-  written previews are plain text (`md.plain`). Quick Leo opens, before any typing, on the three
-  notes edited last (`recentNotes`, home's own list), then New note, Start recording, New task and Ask Felix (`quickStart`), then
+  written previews are plain text (`md.plain`). Quick Leo opens, before any typing, on up to five
+  recently opened notes, then New note, Start recording, New task and Ask Felix (`quickStart`), then
   Due today. Quick Leo guesses am/pm for a bare hour, says so and offers the other (2026-11-30, the user's call; docs/behaviour.md). Note headings fold (`doc.js` `applyFolds`: a `.fold-btn` inside the heading, the
   heading's `data-fold-said` drawn by `::after` so no text node reaches the caret or margin
   maths; folds per note in `leo-folds`, at most 40 notes; same-text headings fold apart; the note

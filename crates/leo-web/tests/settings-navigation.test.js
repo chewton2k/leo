@@ -75,6 +75,7 @@ test('search is local, case-insensitive and ranks label matches first', () => {
   assert.ok(ids('note width').includes('note-width') && !ids('note width').includes('theme'), 'every word must match');
   assert.deepEqual(ids('popup'), ['dictation-popup']);
   assert.deepEqual(ids('position'), ['dictation-popup']);
+  assert.deepEqual(ids('hide or show felix'), ['shortcut-margin']);
   assert.equal(ids('trash')[0], 'trash-notes');
 });
 test('the frame draws results as a listbox, an empty message, and keeps the query', () => {
@@ -156,6 +157,8 @@ test('a chord is read from the key event in a fixed modifier order, and aria nam
     assert.equal(context.pressed({ key: 'j', ctrlKey: true }, 'quick'), true);
     assert.equal(context.pressed({ key: 'k', ctrlKey: true }, 'quick'), false);
     assert.equal(context.shortcutKeys('new'), mac ? 'cmd+n' : 'ctrl+n');
+    assert.equal(context.shortcutText(context.shortcutKeys('margin')), mac ? '⌘⇧H' : 'Ctrl+Shift+H');
+    assert.equal(context.pressed({ key: 'H', shiftKey: true, metaKey: mac, ctrlKey: !mac }, 'margin'), true);
   }
   const blocked = load({ ON_MAC: true, localStorage: { getItem: () => { throw new Error('blocked'); } } });
   assert.equal(blocked.shortcutKeys('quick'), 'cmd+k');

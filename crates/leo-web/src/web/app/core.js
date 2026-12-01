@@ -676,6 +676,32 @@ async function go(hash, { replace = false, search = null, note = null, isCurrent
 const folderHash = (dir) => (dir ? `#/f/${enc(dir)}` : '#/');
 const noteHash = (id) => `#/n/${enc(id)}`;
 
+const RECENT_NOTES_KEY = 'leo-recent-notes';
+const RECENT_NOTES_LIMIT = 20;
+function recentlyOpenedNotes() {
+  try {
+    const notes = JSON.parse(localStorage.getItem(RECENT_NOTES_KEY));
+    if (!Array.isArray(notes)) return [];
+    const seen = new Set();
+    return notes.slice(0, RECENT_NOTES_LIMIT).filter((note) => {
+      if (typeof note?.id !== 'string' || !note.id || /^\.{1,2}$|[/\\\uD800-\uDFFF]/u.test(note.id) || typeof note.title !== 'string' || seen.has(note.id)) return false;
+      seen.add(note.id);
+      return true;
+    });
+  } catch (e) { return []; }
+}
+
+function rememberRecentNote({ id, title }, opened = true) {
+  if (!id) return;
+  const notes = recentlyOpenedNotes();
+  const at = notes.findIndex((note) => note.id === id);
+  if (!opened && (at < 0 || notes[at].title === title)) return;
+  if (opened && at === 0 && notes[0].title === title) return;
+  if (at >= 0) notes.splice(at, 1);
+  notes.splice(opened ? 0 : at, 0, { id, title });
+  try { localStorage.setItem(RECENT_NOTES_KEY, JSON.stringify(notes.slice(0, RECENT_NOTES_LIMIT))); } catch (e) {}
+}
+
 async function lastTime(series) {
   if (!series) return null;
   try { return await api(`/api/calendar/last?event=${enc(series)}`); } catch (e) { return null; }
@@ -767,7 +793,7 @@ function shortcutParts(keys) {
 function shortcutText(keys) {
   return shortcutParts(keys).join(ON_MAC ? '' : '+');
 }
-const SHORTCUTS = { quick: ['Quick Leo', 'k'], new: ['New note', 'n'], ask: ['Ask Felix about a selection', 'shift+e'], search: ['Search every note', 'shift+f'] };
+const SHORTCUTS = { quick: ['Quick Leo', 'k'], new: ['New note', 'n'], ask: ['Ask Felix about a selection', 'shift+e'], search: ['Search every note', 'shift+f'], margin: ["Hide or show Felix's notes", 'shift+h'] };
 function shortcutDefault(name) {
   return `${ON_MAC ? 'cmd' : 'ctrl'}+${SHORTCUTS[name][1]}`;
 }
@@ -842,6 +868,7 @@ function mark(s, text) {
   const ink = SAVE_INK[text];
   el.className = ink ? `save-${ink}` : '';
   el.innerHTML = ink ? `<svg class="save-drop" aria-hidden="true"><use href="#leo-mark"/></svg><span class="said">${esc(text)}</span>` : esc(text);
+  if (text === 'Saved') rememberRecentNote(s.note, false);
   const edited = inPane('#note-edited', p);
   if (!edited) return;
   edited.hidden = /^Not saved/.test(text);
@@ -863,11 +890,15 @@ const saving = window.leoSaving.create({
   },
   created: (s, note) => {
     if (panes[0].s === s) history.replaceState(history.state, '', noteHash(note.id));
+    if (paneOf(s)) rememberRecentNote(note);
     marginCreated(s, note).catch(fail);
   },
   conflict: (s, note) => {
     if (panes[0].s === s) history.replaceState(history.state, '', noteHash(note.id));
-    if (paneOf(s)) s.title.textContent = s.edit.title;
+    if (paneOf(s)) {
+      s.title.textContent = s.edit.title;
+      rememberRecentNote(note);
+    }
     toast('This note changed elsewhere. Your edits were kept in a separate copy.', { action: 'Open copy', run: () => go(noteHash(note.id)) });
   },
   retryable: (error) => error instanceof Offline || error.status >= 500,
@@ -942,7 +973,8 @@ async function showNote(id, { fresh = null, draft = null, pane = panes[0] } = {}
     delete note.unopened;
     noteOpened(note.id);
   }
-  const held = note.id && pane.s && pane.s.note.id === note.id ? holdAside(note.id, pane) : null;
+  const alreadyOpen = note.id && pane.s?.note.id === note.id;
+  const held = alreadyOpen ? holdAside(note.id, pane) : null;
   const other = paneOf(state.session) && paneOf(state.session) !== pane ? state.session : null;
   let s;
   const draw = () => {
@@ -987,6 +1019,7 @@ async function showNote(id, { fresh = null, draft = null, pane = panes[0] } = {}
     } else restoreReading(note.id, mine, pane);
   };
   const opened = main ? swap(`n:${note.id || 'new'}`, draw) : (draw(), false);
+  rememberRecentNote(note, !alreadyOpen);
   if (opened) arriveOnPage(inPane('#doc', pane));
   drawRelated(note.id, current, pane);
   if (s.dirty && !draft) {

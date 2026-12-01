@@ -69,6 +69,7 @@
 :where(.note-layout[data-wide]) .note-columns[data-margin="both"] .note-outline { margin-left: calc(-1 * (var(--margin-w) + var(--margin-gap) + 48px)); }
 .margin-layer { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
 .margin-layer > * { pointer-events: auto; }
+.margin-hidden .margin-layer, .margin-hidden .margin-layer * { visibility: hidden !important; }
 .margin-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none !important; }
 .margin-ink path { fill: none; stroke-linecap: round; }
 .margin-ink path.squiggle { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: var(--mark, 20px); stroke-linecap: butt; transform: translateY(calc(-2px - var(--mark, 20px) / 2)); transition: opacity var(--t-fade) ease-out; }

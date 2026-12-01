@@ -843,10 +843,14 @@ function renameExplorerNote(note) {
     save: async (title) => {
       const renamed = await api(`/api/notes/${enc(note.id)}`, { method: 'PATCH', body: { title, base: note.version } }).catch((error) => { fail(error); });
       if (!renamed) return false;
+      rememberRecentNote(renamed, false);
       await afterExplorerNote(note.id);
       toast(`Renamed note to “${title}”`, {
         action: 'Undo',
-        run: () => api(`/api/notes/${enc(note.id)}`, { method: 'PATCH', body: { title: note.title, base: renamed.version } }).then(() => afterExplorerNote(note.id)).catch(fail),
+        run: () => api(`/api/notes/${enc(note.id)}`, { method: 'PATCH', body: { title: note.title, base: renamed.version } }).then((restored) => {
+          rememberRecentNote(restored, false);
+          return afterExplorerNote(note.id);
+        }).catch(fail),
       });
       return true;
     },

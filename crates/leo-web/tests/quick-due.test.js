@@ -7,7 +7,28 @@ const vm = require('node:vm');
 const S = require('../src/web/schedule.js');
 const sheets = fs.readFileSync(path.join(__dirname, '../src/web/app/sheets.js'), 'utf8');
 const calendar = fs.readFileSync(path.join(__dirname, '../src/web/app/calendar.js'), 'utf8');
+const core = fs.readFileSync(path.join(__dirname, '../src/web/app/core.js'), 'utf8');
 const between = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
+
+test('opened notes are capped, reopening moves a note to the top, and renaming keeps its place', () => {
+  const storage = new Map();
+  const h = { localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) } };
+  vm.runInNewContext(between(core, 'const RECENT_NOTES_KEY', 'async function lastTime('), h);
+  const key = 'leo-recent-notes';
+  storage.set(key, '{');
+  assert.equal(h.recentlyOpenedNotes().length, 0);
+  storage.set(key, JSON.stringify([null, { id: '..', title: 'Bad path' }, { id: 'kept', title: 'First' }, { id: 'kept', title: 'Duplicate' }]));
+  assert.equal(h.recentlyOpenedNotes().map(({ title }) => title).join(), 'First');
+  for (let i = 0; i < 21; i++) h.rememberRecentNote({ id: `note-${i}`, title: `Title ${i}` });
+  h.rememberRecentNote({ id: 'note-2', title: 'Reopened' });
+  h.rememberRecentNote({ id: 'note-20', title: 'Renamed' }, false);
+  h.rememberRecentNote({ id: 'note-0', title: 'Never added by rename' }, false);
+  const saved = JSON.parse(storage.get(key));
+  assert.equal(saved.length, 20);
+  assert.equal(new Set(saved.map(({ id }) => id)).size, 20);
+  assert.deepEqual(saved.slice(0, 2), [{ id: 'note-2', title: 'Reopened' }, { id: 'note-20', title: 'Renamed' }]);
+  assert.ok(!saved.some(({ id }) => id === 'note-0'));
+});
 
 const today = S.dayKey(new Date());
 const day = (n) => S.dayKey(S.addDays(new Date(), n));

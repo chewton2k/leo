@@ -33,6 +33,7 @@ const SETTINGS_INDEX = [
   { section: 'shortcuts', id: 'shortcut-new', label: 'New note shortcut', keywords: 'keyboard hotkey keys bind create change' },
   { section: 'shortcuts', id: 'shortcut-ask', label: 'Ask Felix shortcut', keywords: 'keyboard hotkey keys bind selection margin change' },
   { section: 'shortcuts', id: 'shortcut-search', label: 'Search every note shortcut', keywords: 'keyboard hotkey keys bind find all notes change' },
+  { section: 'shortcuts', id: 'shortcut-margin', label: "Hide or show Felix's notes shortcut", keywords: 'keyboard hotkey keys bind margin annotations change' },
   { section: 'shortcuts', id: 'shortcut-dictation', label: 'Dictation shortcut (any app)', keywords: 'keyboard hotkey keys bind speak record' },
   { section: 'dictation', id: 'dictation-activation', label: 'Activation', keywords: 'hold tap press dictation shortcut' },
   { section: 'dictation', id: 'dictation-microphone', label: 'Microphone', keywords: 'dictation input device audio mic' },

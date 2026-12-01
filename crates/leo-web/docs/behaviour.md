@@ -157,6 +157,10 @@ New note buttons stay. Focus rings and the indigo tone are Felix blue (2026-11-1
   Cmd/Ctrl+Shift+F opens that page directly (2026-11-30, the user's call), with a
   single-line note selection as the query and the box focused; it is customizable
   in Settings → Shortcuts like the others.
+  With the box empty, Recent shows up to five recently opened notes above the
+  actions and due tasks (2026-11-30, the user's call). The open panes are skipped.
+  Arrow keys, Enter and click work as in the search results. The window keeps up to
+  20 note ids and titles in `leo-recent-notes`, newest opened first.
   The four action rows read as what Enter does (2026-11-15, the user's call): Ask
   Felix about “…”, Search every note for “…”, Add “…” to tasks (to today’s tasks, or
   to tasks for its day and time) and Start a note called “…”, the verb in
@@ -669,6 +673,11 @@ outside clicks dismiss the heading list without swallowing the destination click
 
 The heading disclosure opens on mouse hover without taking focus, stays open across its summary and menu, and closes on leaving both. Click, keyboard and touch disclosure and outside dismissal remain available. Felix draws only when the user asks to see, draw or visualize something (2026-11-14, the user's call, replacing the 2026-11-09 complexity threshold): one ```svg (320 wide, theme colour tokens): one picture, split into 2 to 5 `data-step` groups only when it unfolds in order (a process, derivation or cycle; 2026-11-15, the user's call), never Mermaid and never text characters. Margin reads never draw; margin replies and asks draw on request (Visualize). The after-reply drawing pass (`drawing::drawn`) runs only when the user's message asks for a drawing (`drawing::asks_to_see`) and keeps only one clean ```svg block (`drawing::picked`); a root without `fill` defaults to `var(--text)`, so unpainted text and shapes follow the theme. User-written ```mermaid in notes and old replies still renders strictly, and SVG stays an inert image. `BASE` stays under 4,500 bytes.
 
+- Cmd/Ctrl+Shift+H hides or shows Felix's margin notes on a note page in both
+  panes (2026-11-30, the user's call). It hides the notes, blots, tethers, revisit
+  underlines and "Nothing to add" hints. The writing stays in place and a toast
+  says whether the notes are hidden or shown. The shortcut is customizable in
+  Settings → Shortcuts. Reloading shows the margin again.
 
 - Split view (2026-11-26, the user's call): drag a note from the explorer onto the right part of
   the note ("Open beside", right of where the panes meet or where beside will open) or choose Open beside in its menu, and it opens as a second full note on

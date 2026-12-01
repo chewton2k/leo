@@ -40,6 +40,14 @@ document.addEventListener('keydown', (e) => {
     searchPage(text && !text.includes('\n') ? text : state.view === 'search' ? state.query : '').catch(fail);
     return;
   }
+  if (state.view === 'note' && !e.defaultPrevented && !e.isComposing && pressed(e, 'margin') && !$('.scrim') && !$('.inline-edit')) {
+    e.preventDefault();
+    if (e.repeat) return;
+    const hidden = document.body.classList.toggle('margin-hidden');
+    if (hidden && popup?.owner.closest('.margin-layer')) closePopup(false);
+    toast(hidden ? "Felix's notes hidden" : "Felix's notes shown");
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && state.view === 'note') {
     e.preventDefault();
     flush().catch(fail);
