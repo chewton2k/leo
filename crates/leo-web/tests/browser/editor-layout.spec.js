@@ -15,7 +15,7 @@ async function editorFixture(browser, run, { remember = false, body = null, touc
   const source = body ?? (remember ? Array.from({ length: 160 }, (_, i) => `Paragraph number ${i + 1} about reading.`).join('\n\n') : 'An ordinary paragraph.');
   const fixture = `window.doc = leoDoc.mount(document.querySelector('#doc'), {
     source: new URLSearchParams(location.search).get('body') ?? ${JSON.stringify(source)}, onChange() {},
-    dir: new URLSearchParams(location.search).get('dir') ?? '', onPictures: new URLSearchParams(location.search).has('pics') ? files => (window.pictured ??= []).push(files.length) : null, outline: document.querySelector('.note-outline'), noteTools: new URLSearchParams(location.search).has('tools'), foldKey: new URLSearchParams(location.search).get('fold') ?? ''
+    dir: new URLSearchParams(location.search).get('dir') ?? '', onPictures: new URLSearchParams(location.search).has('pics') ? files => (window.pictured ??= []).push(files.length) : null, outline: document.querySelector('.note-outline'), noteTools: new URLSearchParams(location.search).has('tools'), menu: new URLSearchParams(location.search).has('tools') ? (owner, shown) => { window.menuShown = shown; } : null, foldKey: new URLSearchParams(location.search).get('fold') ?? ''
   });
   window.audit = { pick: width => leoTheme.setNoteWidth(width), anchor: () => JSON.parse(localStorage.getItem('fixture-reading') || 'null') };
   ${related ? `const hideAskFloat = () => {};
@@ -2315,4 +2315,99 @@ test('an open line beside a picture is tall enough for all of its wrapped text',
     expect(fit.lines).toBeGreaterThan(1);
     expect(fit.scroll).toBeLessThanOrEqual(fit.client + 1);
   }, { body: 'x' });
+});
+
+test('tables edit in place: cells, grips, widths, /table and a code language', async ({ browser }) => {
+  await editorFixture(browser, async (context, url) => {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setViewportSize({ width: 1200, height: 900 });
+    const source = () => page.evaluate(() => window.doc.source());
+    const pick = (text) => page.evaluate(text => window.menuShown.rows.find(row => row.text === text).run(), text);
+    await page.goto(url + '?tools&body=' + encodeURIComponent('| Topic | Owner |\n| --- | --- |\n| Heaps | Ana |\n| Tries | Ben |'));
+    const doc = page.locator('#doc');
+    await doc.locator('td', { hasText: 'Ana' }).click();
+    const cell = doc.locator('td > textarea.line-edit');
+    await expect(cell).toHaveValue('Ana');
+    await expect(doc.locator('th')).toHaveCount(2);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' K|');
+    expect(await source()).toContain('| Heaps | Ana K\\| |');
+    await page.keyboard.press('Tab');
+    await expect(cell).toHaveValue('Tries');
+    await page.keyboard.press('ArrowUp');
+    await expect(cell).toHaveValue('Heaps');
+    await page.keyboard.press('Enter');
+    await expect(cell).toHaveValue('Tries');
+    await page.keyboard.press('Enter');
+    await expect(doc.locator('.editing')).toHaveCount(0);
+
+    await doc.locator('td', { hasText: 'Tries' }).hover();
+    const rowGrip = doc.locator('.table-grip[data-grip="row"]');
+    await expect(rowGrip).toBeVisible();
+    await rowGrip.click();
+    expect(await page.evaluate(() => window.menuShown.label)).toBe('Row');
+    await pick('Insert row above');
+    expect((await source()).split('\n')).toEqual(['| Topic | Owner |', '| --- | --- |', '| Heaps | Ana K\\| |', '|  |  |', '| Tries | Ben |']);
+    await page.keyboard.press('ControlOrMeta+z');
+    expect((await source()).split('\n')).toHaveLength(4);
+    await page.keyboard.press('Escape');
+
+    await doc.locator('td', { hasText: 'Heaps' }).hover();
+    const box = await rowGrip.boundingBox();
+    const below = await doc.locator('td', { hasText: 'Tries' }).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, below.y + below.height - 2, { steps: 6 });
+    await expect(doc.locator('.table-drop')).toBeVisible();
+    await page.mouse.up();
+    expect((await source()).split('\n').slice(2)).toEqual(['| Tries | Ben |', '| Heaps | Ana K\\| |']);
+
+    const head = await doc.locator('th', { hasText: 'Topic' }).boundingBox();
+    await page.mouse.move(head.x + head.width - 1, head.y + head.height / 2);
+    const edge = doc.locator('.table-edge');
+    await expect(edge).toBeVisible();
+    await page.mouse.down();
+    await page.mouse.move(head.x + head.width - 120, head.y + head.height / 2, { steps: 6 });
+    await page.mouse.up();
+    const rule = (await source()).split('\n')[1];
+    expect(new Set(rule.split('|').slice(1, -1).map(c => c.trim().length)).size).toBe(2);
+    await expect(doc.locator('table.sized col')).toHaveCount(2);
+
+    await page.goto(url + '?tools&body=' + encodeURIComponent('Start\n\n```\nx = 1\n```'));
+    await doc.locator('p', { hasText: 'Start' }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/table 3x1');
+    await expect(page.locator('.slash-menu [role="option"]')).toHaveText('Table, 3 columns × 1 row');
+    await page.keyboard.press('Enter');
+    await expect(doc.locator('th > textarea.line-edit')).toBeFocused();
+    await expect(doc.locator('table')).toHaveCount(1);
+    expect(await source()).toContain('|  |  |  |\n| --- | --- | --- |\n|  |  |  |');
+    await page.keyboard.press('Escape');
+    await doc.locator('p', { hasText: 'Start' }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/table');
+    await page.keyboard.press('Enter');
+    const size = page.locator('form.table-size');
+    await expect(size.locator('input[name="cols"]')).toBeFocused();
+    await size.locator('input[name="cols"]').fill('2');
+    await size.locator('input[name="rows"]').fill('1');
+    await page.keyboard.press('Enter');
+    await expect(doc.locator('table')).toHaveCount(2);
+    expect(await source()).toContain('|  |  |\n| --- | --- |\n|  |  |');
+
+    await doc.locator('.code').hover();
+    await doc.locator('.code-lang').click();
+    expect(await page.evaluate(() => window.menuShown.label)).toBe('Language');
+    await pick('Python');
+    expect(await source()).toContain('```python\nx = 1\n```');
+    await expect(doc.locator('.code[data-lang="python"]')).toHaveCount(1);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });

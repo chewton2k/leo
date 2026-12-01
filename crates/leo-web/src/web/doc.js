@@ -1234,7 +1234,7 @@
 
     function onDocumentKey(e) {
       if (!container.isConnected || e.isComposing || e.defaultPrevented) return;
-      if (e.target.closest?.('.code-copy')) return;
+      if (e.target.closest?.('.code-copy, .code-lang')) return;
       if (editing && document.activeElement === editing.area) return;
       const focus = document.activeElement;
       const mine = ((!focus || focus === document.body) && active()) || container.contains(focus);
@@ -1486,7 +1486,7 @@
       const word = typed ? typed[1].toLowerCase() : '';
       const flat = typed && !editing.prefix && !/^\s*>/.test(area.value);
       const size = typed && typed[2] ? typed[2].match(/\d+/g) : null;
-      const rows = size ? (word === 'table' && flat ? [{ text: `Table, ${size[0]} columns × ${size[1]} rows`, mark: `table:${size[0]}x${size[1]}`, icon: SLASH_ICON.Table }] : []) : typed ? SLASH_ROWS.filter((row) => (flat || row.mark !== 'table') && (!word || row.name?.startsWith(word) || row.text.toLowerCase().split(' ').some((part) => part.startsWith(word)))) : [];
+      const rows = size ? (word === 'table' && flat ? [{ text: `Table, ${size[0]} column${size[0] === '1' ? '' : 's'} × ${size[1]} row${size[1] === '1' ? '' : 's'}`, mark: `table:${size[0]}x${size[1]}`, icon: SLASH_ICON.Table }] : []) : typed ? SLASH_ROWS.filter((row) => (flat || row.mark !== 'table') && (!word || row.name?.startsWith(word) || row.text.toLowerCase().split(' ').some((part) => part.startsWith(word)))) : [];
       const at = typed ? area.selectionStart - word.length - (typed[2] || '').length - 1 : -1;
       if (slashGone && (slashGone.area !== area || slashGone.at !== at)) slashGone = null;
       if (!rows.length || slashGone) return slash.close();
@@ -1516,9 +1516,11 @@
     function slashInsert(line, from, to, mark) {
       const done = ed.slash(lines[line], lines.slice(0, line), from, to, mark);
       lines.splice(line, 1, ...done.lines);
+      if (mark.startsWith('table') && lines[line + done.lines.length]?.trim()) lines.splice(line + done.lines.length, 0, '');
       ed.renumber(lines, line + done.line, line + done.line);
       changed();
-      stop();
+      if (editing) stop();
+      else draw();
       const target = line + done.line;
       const index = blockAtLine(target);
       if (index < 0) return;
@@ -2255,6 +2257,11 @@
         copyCode(copy);
         return;
       }
+      const language = menu && e.target.closest('.code-lang');
+      if (language) {
+        codeLanguage(language);
+        return;
+      }
       const pic = e.target.closest('img.note-img');
       if (pic && !e.shiftKey) {
         e.preventDefault();
@@ -2567,6 +2574,23 @@
       else lines.push(...text.split('\n'));
       changed();
       draw();
+    }
+
+    const LANGUAGES = [['', 'Plain text'], ['sh', 'Shell'], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['css', 'CSS'], ['diff', 'Diff'], ['go', 'Go'], ['html', 'HTML'], ['java', 'Java'], ['javascript', 'JavaScript'], ['json', 'JSON'], ['kotlin', 'Kotlin'], ['latex', 'LaTeX'], ['markdown', 'Markdown'], ['matlab', 'MATLAB'], ['php', 'PHP'], ['python', 'Python'], ['r', 'R'], ['ruby', 'Ruby'], ['rust', 'Rust'], ['sql', 'SQL'], ['swift', 'Swift'], ['toml', 'TOML'], ['typescript', 'TypeScript'], ['yaml', 'YAML']];
+
+    function codeLanguage(button) {
+      const blk = button.closest('.blk');
+      const start = blk && shifted(Number(blk.dataset.start));
+      const fence = /^(\s*(?:`{3,}|~{3,})[^\S\n]*)([\w+#.-]*)/;
+      if (!blk || !fence.test(lines[start] || '')) return;
+      const now = lines[start].match(fence)[2];
+      menu(button, { label: 'Language', find: 'Find a language', rows: LANGUAGES.map(([lang, text]) => ({ text, checked: lang === now, run: () => {
+        if (!fence.test(lines[start] || '')) return;
+        stop();
+        lines[start] = lines[start].replace(fence, (_, head) => head + lang);
+        changed();
+        draw();
+      } })) });
     }
 
     function tableAct(start, ops) {

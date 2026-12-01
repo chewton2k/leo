@@ -438,6 +438,8 @@ test('the note page alone labels code with its language and offers Copy without 
   const html = render('```python\nprint(1 < 2)\n```\n\n```\nplain\n```', { noteTools: true });
   assert.ok(html.startsWith('<div class="code" data-lang="python"><pre><code class="language-python">print(1 &lt; 2)</code></pre><button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg'), html);
   assert.ok(html.includes('<div class="code"><pre><code>plain</code></pre><button'), html);
+  assert.ok(html.includes('<button type="button" class="code-lang" data-lang="python" aria-label="Language: python" title="Language"></button></div>'), html);
+  assert.ok(html.includes('<button type="button" class="code-lang" aria-label="Choose a language" title="Language"></button></div>'), html);
   assert.equal(html.replace(/<[^>]*>/g, ''), 'print(1 &lt; 2)plain');
 });
 

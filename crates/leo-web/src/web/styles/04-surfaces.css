@@ -278,7 +278,12 @@ ol.list-upper-paren { list-style-type: upper-paren; }
 #doc .code-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #doc .code-copy.copied svg { display: none; }
 #doc .code-copy .pencil-tick { color: var(--text); }
-@media print { #doc .code::before, #doc .code-copy { display: none; } }
+#doc .code-lang { position: absolute; top: 8px; right: 40px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-tile); background: var(--code-bg); color: var(--muted); font: var(--fs-xs)/24px ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; opacity: 0; }
+#doc .code-lang::before { content: 'Language'; }
+#doc .code-lang[data-lang]::before { content: attr(data-lang); }
+#doc .code:hover .code-lang, #doc .code-lang:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
+#doc .code-lang:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--text) 8%, var(--code-bg)); color: var(--text); }
+@media print { #doc .code::before, #doc .code-copy, #doc .code-lang { display: none; } }
 .prose blockquote { margin: 1em 0; padding: 4px 16px; border-left: 3px solid color-mix(in srgb, var(--text) 22%, transparent); }
 .prose blockquote, #doc .blk-quote .line-edit { font-family: var(--felix-letters); font-size: 1.06em; }
 #doc blockquote { position: relative; border-left: 0; }

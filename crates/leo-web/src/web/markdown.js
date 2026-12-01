@@ -438,7 +438,7 @@
         }
         const lang = fence[2] ? ` class="language-${escape(fence[2])}"` : '';
         const pre = `<pre><code${lang}>${escape(code.join('\n'))}</code></pre>`;
-        html += state.tools ? `<div class="code"${fence[2] ? ` data-lang="${escape(fence[2])}"` : ''}>${pre}<button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button></div>` : pre;
+        html += state.tools ? `<div class="code"${fence[2] ? ` data-lang="${escape(fence[2])}"` : ''}>${pre}<button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button><button type="button" class="code-lang"${fence[2] ? ` data-lang="${escape(fence[2])}"` : ''} aria-label="${fence[2] ? `Language: ${escape(fence[2])}` : 'Choose a language'}" title="Language"></button></div>` : pre;
         continue;
       }
 
