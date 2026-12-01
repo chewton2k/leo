@@ -2373,7 +2373,7 @@ test('tables edit in place: cells, grips, widths, /table and a code language', a
     await page.mouse.up();
     const rule = (await source()).split('\n')[1];
     expect(new Set(rule.split('|').slice(1, -1).map(c => c.trim().length)).size).toBe(2);
-    await expect(doc.locator('table.sized col')).toHaveCount(2);
+    await expect(doc.locator('table col')).toHaveCount(2);
 
     await page.goto(url + '?tools&body=' + encodeURIComponent('Start\n\n```\nx = 1\n```'));
     await doc.locator('p', { hasText: 'Start' }).click();

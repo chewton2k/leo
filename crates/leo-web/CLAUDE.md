@@ -681,6 +681,26 @@ Mentions in notes (2026-11-30, the user's call): typing `@` in a note's line edi
 `safeUrl` allows only `#/calendar?` beyond web and mail links and draws it as `a.event-link`
 (calendar icon, no `target`); the paste sanitizer keeps it; other editors show readable text.
 
+Tables and code blocks (2026-11-30, the user's call: tables keep their look, the dividers
+show only near the pointer). A click on a cell of a top-level table opens just that cell's text in
+the line editor inside the `td`/`th` (`editing.kind` `cell`, `editCell`; prefix and suffix are the
+rest of the table, so input, undo and saving are the line editor's own); Tab and Shift-Tab step
+cells (Tab in the last cell adds a row), Enter and the arrows go down or up, a typed `|` is written
+`\|` and newlines become spaces; Shift-click, a padded cell of a short row and Edit as Markdown open
+the raw table. Note page only (`menu`, core.js's `popupMenu`, passed to `leoDoc.mount`): one
+`.table-tools` layer in `#doc` (no text nodes) shows on the hovered table six-dot grips for the row
+and column (click: Insert, Align, Edit as Markdown, Delete, which is off for the header row and the
+last column; drag: move, a faded row or column and an ink drop line, Escape cancels), a hairline
+divider within 6 px of a column edge that drags to resize, and + bars at the last row and column.
+Shift+F10 or the menu key in a cell opens the same menu. `editing.tableEdit` splices only the cells
+an edit touches (spacing, escaped pipes and short rows kept; a column move pads short rows). Widths
+are the rule row's dash counts; `markdown.js` gives a note-page table `<colgroup>` percentages only
+when the counts differ, with normal table layout. `/table` opens Columns and Rows boxes (3 and 2,
+1 to 64; `form.table-size`); `/table 4x2`, `/table4x2` and `/table[4][2]` insert directly, plus a
+header row, never inside a list or quote, with blank lines around. A note-page code block has a
+Language button beside Copy (`.code-lang`, no text node) that rewrites the fence's language from a
+searchable list.
+
 Decided: Obsidian-style live preview, nothing jumps when a line opens
 (2026-11-02); `/` quick menu writes plain Markdown (2026-11-09); tags are not
 read (root CLAUDE.md, 2026-11-17).

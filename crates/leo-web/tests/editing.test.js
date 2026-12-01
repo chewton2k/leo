@@ -5,6 +5,12 @@ const md = require('../src/web/markdown.js');
 const cases = [];
 const test = (name, fn) => cases.push([name, fn]);
 
+test('moving a column moves it, also across several columns and over short rows', () => {
+  const text = '| a | b | c |\n| --- | :-- | --: |\n| 1 | 2 | 3 |\n| 4 | 5 |';
+  assert.equal(ed.tableEdit(text, { type: 'moveCol', index: 0, to: 2 }), '| b | c | a |\n| :-- | --: | --- |\n| 2 | 3 | 1 |\n| 5 |  | 4 |');
+  assert.equal(ed.tableEdit('a | b | c\n--- | --- | ---\n1 | 2', { type: 'moveCol', index: 2, to: 0 }), ' c|a | b \n ---|--- | --- \n|  |1 | 2 |');
+});
+
 test('/table makes an empty table, under any text the line held', () => {
   assert.deepEqual(ed.slash('/table', [], 0, 6, 'table:4x2'), { lines: ['|  |  |  |  |', '| --- | --- | --- | --- |', '|  |  |  |  |', '|  |  |  |  |'], line: 0, caret: 2 });
   assert.deepEqual(ed.slash('/table', ['Intro'], 0, 6, 'table'), { lines: ['', '|  |  |  |', '| --- | --- | --- |', '|  |  |  |', '|  |  |  |'], line: 1, caret: 2 });
@@ -562,8 +568,8 @@ test('table column edits keep other cells, escaped pipes and short rows intact',
       [['A:left', 'B | β:center', 'C:right', ''], ['one:left', 'two:center', 'three:right', ''], ['short:left', ':center', ':right', '']]],
     [{ type: 'deleteCol', index: 2 }, '| A  |B \\| β| \n| :--- |:-----:|\n| one | two |\n| short |',
       [['A:left', 'B | β:center'], ['one:left', 'two:center'], ['short:left', ':center']]],
-    [{ type: 'moveCol', index: 2, to: 0 }, '| C |B \\| β| A  | \n| ---: |:-----:| :--- |\n| three | two | one |\n| short |',
-      [['C:right', 'B | β:center', 'A:left'], ['three:right', 'two:center', 'one:left'], ['short:right', ':center', ':left']]],
+    [{ type: 'moveCol', index: 2, to: 0 }, '| C | A  |B \\| β| \n| ---: | :--- |:-----:|\n| three | one | two |\n|  | short |  |',
+      [['C:right', 'A:left', 'B | β:center'], ['three:right', 'one:left', 'two:center'], [':right', 'short:left', ':center']]],
   ]) {
     const changed = ed.tableEdit(text, op);
     assert.equal(changed, expected);

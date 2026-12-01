@@ -490,7 +490,7 @@
         }
         if (state.tools) head.forEach((_, n) => { if (!aligns[n] && numeric(body, n)) aligns[n] = 'right'; });
         const rows = body.map((row) => `<tr>${head.map((_, n) => cell('td', row[n] || '', aligns[n])).join('')}</tr>`).join('');
-        html += `<div class="table"><table${widths ? ' class="sized"' : ''}>${widths}<thead><tr>${head
+        html += `<div class="table"><table>${widths}<thead><tr>${head
           .map((c, n) => cell('th', c, aligns[n]))
           .join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
         continue;

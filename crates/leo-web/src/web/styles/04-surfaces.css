@@ -280,6 +280,7 @@ ol.list-upper-paren { list-style-type: upper-paren; }
 #doc .code-copy .pencil-tick { color: var(--text); }
 #doc .code-lang { position: absolute; top: 8px; right: 40px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-tile); background: var(--code-bg); color: var(--muted); font: var(--fs-xs)/24px ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; opacity: 0; }
 #doc .code-lang::before { content: 'Language'; }
+#doc .blk:not(.blk-code) .code-lang { display: none; }
 #doc .code-lang[data-lang]::before { content: attr(data-lang); }
 #doc .code:hover .code-lang, #doc .code-lang:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
 #doc .code-lang:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--text) 8%, var(--code-bg)); color: var(--text); }
@@ -294,7 +295,6 @@ ol.list-upper-paren { list-style-type: upper-paren; }
 @media print, (forced-colors: active) { .prose hr, .home-rule, .toast-time, .kanban-tab.on::after, :is(.source-label, .quick-due-head, .chat-history-group, .pick-head, .settings-group-title)::after { height: 0; background: none; -webkit-mask: none; mask: none; border-top: 1px solid var(--line); } }
 .prose .table { overflow-x: auto; overscroll-behavior-x: contain; margin: 1em 0; border: 1px solid var(--line); border-radius: var(--r-md); }
 .prose table { border-collapse: collapse; width: 100%; font-size: calc(14.5px * var(--read)); }
-.prose table.sized { table-layout: fixed; }
 .prose th, .prose td { max-width: 40em; padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .margin-said > .prose { min-width: 0; }
 .margin-note:not([data-open]) :is(th, td) { overflow-wrap: anywhere; }

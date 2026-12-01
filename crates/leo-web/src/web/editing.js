@@ -523,7 +523,14 @@
       } else {
         if (!['insertCol', 'deleteCol', 'moveCol'].includes(type) ||
             (type === 'deleteCol' && columns === 1) || (type === 'moveCol' && !within(to, columns))) return null;
-        for (let i = 0; i < lines.length; i++) lines[i] = tableColumn(lines[i], op, columns, i === 1);
+        if (type === 'moveCol') {
+          for (let i = 0; i < lines.length; i++) {
+            const missing = columns - tableCells(lines[i]).length;
+            if (i !== 1 && missing > 0) lines[i] = lines[i].replace(/\s+$/, '') + (/(?<!\\)\|\s*$/.test(lines[i]) ? '' : ' |') + '  |'.repeat(missing);
+          }
+          const step = Math.sign(to - index);
+          for (let k = index; k !== to; k += step) for (let i = 0; i < lines.length; i++) lines[i] = tableColumn(lines[i], { type, index: k, to: k + step }, columns, i === 1);
+        } else for (let i = 0; i < lines.length; i++) lines[i] = tableColumn(lines[i], op, columns, i === 1);
       }
     }
     return lines.join('\n') + ending;
@@ -667,9 +674,9 @@
     const text = joined.slice(head.length);
     const caret = Math.max(0, before.length - head.length);
     if (mark === '```') return { lines: ['```', text, '```'], line: 1, caret };
-    const size = mark.match(/^table(?::(\d+)x(\d+))?$/);
+    const size = mark.match(/^table(?::(\d*)x(\d*))?$/);
     if (size) {
-      const table = newTable(size[1] ?? 3, size[2] ?? 2);
+      const table = newTable(size[1] || 3, size[2] || 2);
       const lead = above.length && above[above.length - 1].trim() ? [''] : [];
       return text.trim() ? { lines: [joined, '', ...table], line: 2, caret: 2 } : { lines: [...lead, ...table], line: lead.length, caret: 2 };
     }

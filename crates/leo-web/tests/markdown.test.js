@@ -429,7 +429,7 @@ test('the note page alone right-aligns number columns, unless the Markdown align
 test('unequal rule dashes size the columns on the note page only', () => {
   const sized = '| a | b |\n| ------ | :--: |\n| 1 | 2 |';
   const html = render(sized, { noteTools: true });
-  assert.ok(html.includes('<table class="sized"><colgroup><col style="width:75.00%"><col style="width:25.00%"></colgroup><thead>'), html);
+  assert.ok(html.includes('<table><colgroup><col style="width:75.00%"><col style="width:25.00%"></colgroup><thead>'), html);
   assert.ok(!render(sized).includes('colgroup'));
   assert.ok(!render('| a | b |\n| --- | :---: |\n| 1 | 2 |', { noteTools: true }).includes('colgroup'));
 });
