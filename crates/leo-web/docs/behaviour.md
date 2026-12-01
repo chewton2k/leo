@@ -359,16 +359,18 @@ note's strong highlight stays as it is, since it must be spotted while scrolling
   `data-tone` colours from the `--hue-*` tokens), drawn wherever `:name:` appears outside code;
   GitHub shows the same codes as emoji, other apps as text. Never emoji in the file.
   Table (2026-11-30, the user's call): `/table` shows a Table row; picking it opens Columns and
-  Rows boxes (3 and 2) with Insert, and `/table 4x2`, `/table4x2` or `/table[4][2]` show
+  Rows boxes (3 and 2) with Insert, and `/table 4x2` or `/table4x2` show
   "Table, 4 columns × 2 rows", which inserts at once. The header row is extra, the caret lands in
   the first header cell, and the row is not offered in a list item or quote.
 - Tables (2026-11-30, the user's call: "keep the nice subtlety … just show the pipes when a user
   gets close"): a table looks as before at rest. A click on a cell edits only that cell in place;
   Tab, Shift-Tab, Enter and the arrows move between cells; Shift-click edits the Markdown. On the
-  note page, hovering shows six-dot grips beside the row and above the column (click for Insert
-  above/below or left/right, Align, Edit as Markdown and Delete; drag to move), a faint divider
-  near a column edge (drag to resize; the width is kept as dashes in the rule row) and + bars after
-  the last row and column. Every change is one undo step. A code block's Language button (beside
+  note page, hovering a table shows faint cell dividers, six-dot grips beside the row and above the
+  column (click, or right-click a cell, for Insert above/below or left/right, Align, Edit as
+  Markdown and Delete; drag to move: a lifted copy follows the pointer and the others slide aside),
+  a divider near a column edge (drag to resize; the width is kept as dashes in the rule row) and +
+  bars after the last row and column. Backspace at the start of the line under a table selects it,
+  and a second Backspace deletes it. Every change is one undo step. A code block's Language button (beside
   Copy, on hover) picks its language.
 
 - Rich text (2026-11-06, the user's words: "all different types of bullet points, heading,

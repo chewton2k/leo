@@ -112,7 +112,7 @@ test('the note page marks links, quotes, tables and code in pencil, Copy copies 
     const code = doc.locator('.code[data-lang="python"]');
     const copy = code.locator('button.code-copy');
     await expect(copy).toHaveAttribute('aria-label', 'Copy code');
-    expect(await code.evaluate(el => [el.textContent, getComputedStyle(el, '::before').content])).toEqual(['print(1)', '"python"']);
+    expect(await code.evaluate(el => [el.textContent, getComputedStyle(el, '::before').content])).toEqual(['print(1)', '"Python"']);
     expect(await copy.evaluate(el => getComputedStyle(el).opacity)).toBe('0');
     await code.hover();
     await expect.poll(() => copy.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
@@ -2360,7 +2360,8 @@ test('tables edit in place: cells, grips, widths, /table and a code language', a
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2, below.y + below.height - 2, { steps: 6 });
-    await expect(doc.locator('.table-drop')).toBeVisible();
+    await expect(doc.locator('.table-ghost')).toBeVisible();
+    await expect(doc.locator('.table-near')).toHaveCount(1);
     await page.mouse.up();
     expect((await source()).split('\n').slice(2)).toEqual(['| Tries | Ben |', '| Heaps | Ana K\\| |']);
 
@@ -2397,9 +2398,21 @@ test('tables edit in place: cells, grips, widths, /table and a code language', a
     await expect(size.locator('input[name="cols"]')).toBeFocused();
     await size.locator('input[name="cols"]').fill('2');
     await size.locator('input[name="rows"]').fill('1');
-    await page.keyboard.press('Enter');
+    await size.locator('button[type="submit"]').click();
     await expect(doc.locator('table')).toHaveCount(2);
     expect(await source()).toContain('|  |  |\n| --- | --- |\n|  |  |');
+    await page.keyboard.press('Escape');
+    await doc.locator('td').first().click({ button: 'right' });
+    expect(await page.evaluate(() => [window.menuShown.label, window.menuShown.rows.map(row => row.text).includes('Insert column right')])).toEqual(['Table', true]);
+    const before = await source();
+    await page.goto(url + '?tools&body=' + encodeURIComponent('| a |\n| --- |\n| b |\n\nAfter'));
+    await doc.locator('p', { hasText: 'After' }).click({ position: { x: 1, y: 5 } });
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    expect(await source()).not.toContain('| a |');
+    await page.goto(url + '?tools&body=' + encodeURIComponent(before));
 
     await doc.locator('.code').hover();
     await doc.locator('.code-lang').click();

@@ -1484,7 +1484,7 @@
 
     function slashSeen() {
       const area = editing && editing.kind === 'line' && document.activeElement === editing.area ? editing.area : null;
-      const typed = area && area.selectionStart === area.selectionEnd && area.value.slice(0, area.selectionStart).match(/(?:^|\s)\/([a-z]*)(\s?\d+\s*[x×]\s*\d+|\[\d+\]\[\d+\])?$/i);
+      const typed = area && area.selectionStart === area.selectionEnd && area.value.slice(0, area.selectionStart).match(/(?:^|\s)\/([a-z]*)(\s?\d+\s*[x×]\s*\d+)?$/i);
       const word = typed ? typed[1].toLowerCase() : '';
       const flat = typed && !editing.prefix && !/^\s*>/.test(area.value);
       const size = typed && typed[2] ? typed[2].match(/\d+/g) : null;
@@ -1561,6 +1561,9 @@
         e.preventDefault();
         e.stopPropagation();
         close(false, true);
+      });
+      box.addEventListener('mousedown', (e) => {
+        if (!e.target.matches('input')) e.preventDefault();
       });
       box.addEventListener('focusout', (e) => {
         if (!box.contains(e.relatedTarget)) close();
@@ -1702,6 +1705,12 @@
 
       if (kind === 'line' && e.key === 'Backspace' && collapsed && pos === 0 && start > 0) {
         const previous = blocks[blockAtLine(start - 1)];
+        if (previous && previous.kind === 'table') {
+          e.preventDefault();
+          stop();
+          selectSpan(lineStart(previous.start), lineStart(previous.end) - 1);
+          return;
+        }
         if (previous && previous.kind === 'line') {
           e.preventDefault();
           const above = lines[start - 1];
@@ -2587,15 +2596,13 @@
       draw();
     }
 
-    const LANGUAGES = [['', 'Plain text'], ['sh', 'Shell'], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['css', 'CSS'], ['diff', 'Diff'], ['go', 'Go'], ['html', 'HTML'], ['java', 'Java'], ['javascript', 'JavaScript'], ['json', 'JSON'], ['kotlin', 'Kotlin'], ['latex', 'LaTeX'], ['markdown', 'Markdown'], ['matlab', 'MATLAB'], ['php', 'PHP'], ['python', 'Python'], ['r', 'R'], ['ruby', 'Ruby'], ['rust', 'Rust'], ['sql', 'SQL'], ['swift', 'Swift'], ['toml', 'TOML'], ['typescript', 'TypeScript'], ['yaml', 'YAML']];
-
     function codeLanguage(button) {
       const blk = button.closest('.blk');
       const start = blk && shifted(Number(blk.dataset.start));
       const fence = /^(\s*(?:`{3,}|~{3,})[^\S\n]*)([\w+#.-]*)/;
       if (!blk || !fence.test(lines[start] || '')) return;
       const now = lines[start].match(fence)[2];
-      menu(button, { label: 'Language', find: 'Find a language', rows: LANGUAGES.map(([lang, text]) => ({ text, checked: lang === now, run: () => {
+      menu(button, { label: 'Language', find: 'Find a language', rows: md.CODE_LANGUAGES.map(([lang, text]) => ({ text, checked: lang === now, run: () => {
         if (!fence.test(lines[start] || '')) return;
         stop();
         lines[start] = lines[start].replace(fence, (_, head) => head + lang);
@@ -2617,7 +2624,7 @@
       if (tableTools) tableTools.hide();
     }
 
-    function tableMenu(owner, here, which, after = null) {
+    function tableMenu(owner, here, which, after = null, point = null) {
       const { start, row, col } = here;
       const body = row - 1;
       const rule = (lines[start + 1] || '').replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|');
@@ -2642,7 +2649,7 @@
         ...(which !== 'col' ? [{ text: 'Delete row', icon: TABLE_ICON.trash, danger: true, off: !row, run: act({ type: 'deleteRow', index: body }) }] : []),
         ...(which !== 'row' ? [{ text: 'Delete column', icon: TABLE_ICON.trash, danger: true, off: columns < 2, run: act({ type: 'deleteCol', index: col }) }] : []),
       ];
-      menu(owner, { label: which === 'row' ? 'Row' : which === 'col' ? 'Column' : 'Table', rows: [...rows, ...cols, { line: true }, markdown, ...gone] });
+      menu(owner, { label: which === 'row' ? 'Row' : which === 'col' ? 'Column' : 'Table', point, rows: [...rows, ...cols, { line: true }, markdown, ...gone] });
     }
 
     const TABLE_ICON = {
@@ -2660,14 +2667,15 @@
     const tableTools = noteTools && menu ? (() => {
       const box = document.createElement('div');
       box.className = 'table-tools';
-      box.innerHTML = `<button type="button" class="table-grip" data-grip="row" aria-label="Row" aria-haspopup="menu" hidden>${TABLE_ICON.dots}</button><button type="button" class="table-grip" data-grip="col" aria-label="Column" aria-haspopup="menu" hidden>${TABLE_ICON.dots}</button><div class="table-edge" hidden></div><button type="button" class="table-add" data-add="row" aria-label="Add row" hidden>${TABLE_ICON.plus}</button><button type="button" class="table-add" data-add="col" aria-label="Add column" hidden>${TABLE_ICON.plus}</button><div class="table-drop" hidden></div>`;
+      box.innerHTML = `<button type="button" class="table-grip" data-grip="row" aria-label="Row" aria-haspopup="menu" hidden>${TABLE_ICON.dots}</button><button type="button" class="table-grip" data-grip="col" aria-label="Column" aria-haspopup="menu" hidden>${TABLE_ICON.dots}</button><div class="table-edge" hidden></div><button type="button" class="table-add" data-add="row" aria-label="Add row" hidden>${TABLE_ICON.plus}</button><button type="button" class="table-add" data-add="col" aria-label="Add column" hidden>${TABLE_ICON.plus}</button>`;
       container.appendChild(box);
-      const [rowGrip, colGrip, edge, addRow, addCol, drop] = box.children;
+      const [rowGrip, colGrip, edge, addRow, addCol] = box.children;
       let at = null;
       let drag = null;
       let moved = false;
       const place = (el, left, top, width, height) => Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: width == null ? '' : `${width}px`, height: height == null ? '' : `${height}px` });
       const hide = () => {
+        at?.table.classList.remove('table-near');
         at = null;
         for (const el of box.children) el.hidden = true;
       };
@@ -2678,6 +2686,8 @@
         const r = row.getBoundingClientRect();
         const h = table.rows[0].cells[col].getBoundingClientRect();
         const last = table.rows[0].cells.length - 1;
+        if (at?.table !== table) at?.table.classList.remove('table-near');
+        table.classList.add('table-near');
         at = { table, start, row: row.rowIndex, col, line };
         rowGrip.hidden = false;
         place(rowGrip, rect.left - base.left - 16, r.top - base.top + r.height / 2 - 11);
@@ -2713,25 +2723,30 @@
         placeAt(table, start, tr, Math.min(col, table.rows[0].cells.length - 1), -1);
         return rowGrip;
       };
-      const bodyRow = (table, y) => {
-        const rows = [...table.rows].slice(1);
-        const k = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
-        return k < 0 ? rows.length : k;
+      const parts = (d) => (d.kind === 'row' ? [...d.table.rows].slice(1).map((r) => [r]) : [...d.table.rows[0].cells].map((_, j) => [...d.table.rows].map((r) => r.cells[j]).filter(Boolean)));
+      const ghostOf = (d) => {
+        const ghost = document.createElement('div');
+        const table = document.createElement('table');
+        ghost.className = 'table-ghost';
+        for (const cell of d.parts[d.index].flatMap((p) => (d.kind === 'row' ? [...p.cells] : [p]))) {
+          const copy = cell.cloneNode(true);
+          const size = cell.getBoundingClientRect();
+          Object.assign(copy.style, { width: `${size.width}px`, height: `${size.height}px` });
+          if (d.kind === 'row' && table.rows.length) table.rows[0].append(copy);
+          else table.insertRow().append(copy);
+        }
+        ghost.append(table);
+        box.append(ghost);
+        return ghost;
       };
-      const column = (table, x) => {
-        const heads = [...table.rows[0].cells];
-        const k = heads.findIndex((c) => { const b = c.getBoundingClientRect(); return x < b.left + b.width / 2; });
-        return k < 0 ? heads.length : k;
-      };
-      const cellsOf = (d) => (d.kind === 'row' ? [...d.table.rows[d.index + 1].cells] : [...d.table.rows].map((r) => r.cells[d.index]).filter(Boolean));
       const end = (keep) => {
         if (!drag) return;
         const d = drag;
         drag = null;
         removeEventListener('keydown', escape, true);
-        drop.hidden = true;
         edge.classList.remove('on');
-        for (const c of d.moving || []) c.classList.remove('table-moving');
+        d.ghost?.remove();
+        for (const part of d.parts || []) for (const el of part) el.classList.remove('table-moving'), el.style.transform = '';
         if (d.kind === 'edge' && d.cols) {
           d.cols.remove();
           if (d.old) d.table.prepend(d.old);
@@ -2741,8 +2756,8 @@
         if (d.kind === 'edge') {
           const least = Math.min(...d.widths);
           tableAct(d.start, d.widths.map((w, index) => ({ type: 'width', index, value: Math.max(3, Math.round((3 * w) / least)) })));
-        } else if (d.to !== d.index && d.to !== d.index + 1) {
-          tableAct(d.start, { type: d.kind === 'row' ? 'moveRow' : 'moveCol', index: d.index, to: d.to > d.index ? d.to - 1 : d.to });
+        } else if (d.to !== d.index) {
+          tableAct(d.start, { type: d.kind === 'row' ? 'moveRow' : 'moveCol', index: d.index, to: d.to });
         }
       };
       const escape = (e) => {
@@ -2786,8 +2801,14 @@
             d.table.prepend(d.cols);
             edge.classList.add('on');
           } else {
-            d.moving = cellsOf(d);
-            for (const c of d.moving) c.classList.add('table-moving');
+            d.parts = parts(d);
+            d.boxes = d.parts.map((p) => p[0].getBoundingClientRect());
+            const own = d.boxes[d.index];
+            d.size = d.kind === 'row' ? own.height : own.width;
+            d.grab = d.kind === 'row' ? d.y - own.top : d.x - own.left;
+            d.ghost = ghostOf(d);
+            for (const [i, part] of d.parts.entries()) if (i === d.index) for (const el of part) el.classList.add('table-moving');
+            d.to = d.index;
           }
         }
         const base = container.getBoundingClientRect();
@@ -2801,18 +2822,18 @@
           place(edge, d.table.rows[0].cells[d.index].getBoundingClientRect().right - base.left - 4, rect.top - base.top, 9, rect.height);
           return;
         }
-        drop.hidden = false;
-        if (d.kind === 'row') {
-          d.to = bodyRow(d.table, e.clientY);
-          const rows = [...d.table.rows];
-          const y = d.to + 1 < rows.length ? rows[d.to + 1].getBoundingClientRect().top : rect.bottom;
-          place(drop, rect.left - base.left, y - base.top - 1, rect.width, 2);
-        } else {
-          d.to = column(d.table, e.clientX);
-          const heads = [...d.table.rows[0].cells];
-          const x = d.to < heads.length ? heads[d.to].getBoundingClientRect().left : rect.right;
-          place(drop, x - base.left - 1, rect.top - base.top, 2, rect.height);
+        const row = d.kind === 'row';
+        const pos = row ? e.clientY : e.clientX;
+        const mid = (b) => (row ? b.top + b.height / 2 : b.left + b.width / 2);
+        const over = d.boxes.findIndex((b) => pos < mid(b));
+        d.to = Math.min(d.boxes.length - 1, over < 0 ? d.boxes.length - 1 : over > d.index ? over - 1 : over);
+        const own = d.boxes[d.index];
+        place(d.ghost, row ? rect.left - base.left : pos - d.grab - base.left, row ? pos - d.grab - base.top : rect.top - base.top);
+        for (const [i, part] of d.parts.entries()) {
+          const shift = i > d.index && i <= d.to ? -d.size : i < d.index && i >= d.to ? d.size : 0;
+          for (const el of part) if (i !== d.index) el.style.transform = shift ? `translate${row ? 'Y' : 'X'}(${shift}px)` : '';
         }
+        for (const el of d.parts[d.index]) el.style.transform = `translate${row ? 'Y' : 'X'}(${(row ? d.boxes[d.to].top - own.top : d.boxes[d.to].left - own.left) + (d.to > d.index ? (row ? d.boxes[d.to].height - own.height : d.boxes[d.to].width - own.width) : 0)}px)`;
       });
       box.addEventListener('pointerup', () => end(true));
       box.addEventListener('pointercancel', () => end(false));
@@ -2832,6 +2853,15 @@
         if (button.dataset.grip) tableMenu(button, { ...at }, button.dataset.grip);
       });
       box.addEventListener('pointerdown', () => { moved = false; }, true);
+      container.addEventListener('contextmenu', (e) => {
+        const cell = !e.target.closest('textarea') && e.target.closest('.blk-table td, .blk-table th');
+        if (!cell) return;
+        e.preventDefault();
+        const start = shifted(Number(cell.closest('.blk').dataset.start));
+        const here = { start, row: cell.parentNode.rowIndex, col: Math.min(cell.cellIndex, cell.closest('table').rows[0].cells.length - 1) };
+        stop();
+        tableMenu(container.querySelector(`.blk[data-i="${blockAtLine(start)}"]`) || container, here, 'both', null, { x: e.clientX, y: e.clientY });
+      });
       return { hide, point };
     })() : null;
 

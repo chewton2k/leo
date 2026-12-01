@@ -688,18 +688,21 @@ rest of the table, so input, undo and saving are the line editor's own); Tab and
 cells (Tab in the last cell adds a row), Enter and the arrows go down or up, a typed `|` is written
 `\|` and newlines become spaces; Shift-click, a padded cell of a short row and Edit as Markdown open
 the raw table. Note page only (`menu`, core.js's `popupMenu`, passed to `leoDoc.mount`): one
-`.table-tools` layer in `#doc` (no text nodes) shows on the hovered table six-dot grips for the row
-and column (click: Insert, Align, Edit as Markdown, Delete, which is off for the header row and the
-last column; drag: move, a faded row or column and an ink drop line, Escape cancels), a hairline
-divider within 6 px of a column edge that drags to resize, and + bars at the last row and column.
-Shift+F10 or the menu key in a cell opens the same menu. `editing.tableEdit` splices only the cells
+`.table-tools` layer in `#doc` (no text nodes) shows on the hovered table (`.table-near`, which also
+draws faint cell dividers, as does an open cell) six-dot grips for the row and column (click: Insert,
+Align, Edit as Markdown, Delete, which is off for the header row and the last column; drag: a lifted
+copy, `.table-ghost`, follows the pointer while the other rows or columns slide aside over
+`--t-follow` to open the gap where it lands, Escape cancels), a hairline divider within 6 px of a
+column edge that drags to resize, and + bars at the last row and column. A right click on a cell,
+Shift+F10 or the menu key in a cell opens the same menu for both. Backspace at the start of the line
+under a table selects the table; the next Backspace deletes it. `editing.tableEdit` splices only the cells
 an edit touches (spacing, escaped pipes and short rows kept; a column move pads short rows). Widths
 are the rule row's dash counts; `markdown.js` gives a note-page table `<colgroup>` percentages only
 when the counts differ, with normal table layout. `/table` opens Columns and Rows boxes (3 and 2,
-1 to 64; `form.table-size`); `/table 4x2`, `/table4x2` and `/table[4][2]` insert directly, plus a
+1 to 64; `form.table-size`); `/table 4x2` and `/table4x2` insert directly, plus a
 header row, never inside a list or quote, with blank lines around. A note-page code block has a
 Language button beside Copy (`.code-lang`, no text node) that rewrites the fence's language from a
-searchable list.
+searchable list (`markdown.CODE_LANGUAGES`); the label shows the language's name (`cpp` reads C++).
 
 Decided: Obsidian-style live preview, nothing jumps when a line opens
 (2026-11-02); `/` quick menu writes plain Markdown (2026-11-09); tags are not

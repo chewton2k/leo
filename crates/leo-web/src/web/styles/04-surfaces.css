@@ -269,8 +269,8 @@ ol.list-upper-paren { list-style-type: upper-paren; }
 .prose pre code { background: none; padding: 0; font-size: calc(13.5px * var(--read)); line-height: 1.55; }
 #doc .code { position: relative; }
 #doc .code > pre { margin: 0; }
-#doc .code[data-lang]::before { content: attr(data-lang); position: absolute; top: 4px; right: 14px; font: var(--fs-xs)/14px ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; color: var(--faint); pointer-events: none; }
-#doc .code:is(:hover, :has(.code-copy:focus-visible, .code-copy.copied))::before { visibility: hidden; }
+#doc .code[data-name]::before { content: attr(data-name); position: absolute; top: 4px; right: 14px; font: var(--fs-xs)/14px ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; color: var(--faint); pointer-events: none; }
+#doc .code:is(:hover, :has(.code-copy:focus-visible, .code-copy.copied, .code-lang:focus-visible, .code-lang[aria-expanded="true"]))::before { visibility: hidden; }
 #doc .code-copy { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-tile); background: none; color: var(--muted); opacity: 0; cursor: pointer; }
 #doc .code:hover .code-copy, #doc .code-copy:is(:focus-visible, .copied) { opacity: 1; }
 #doc .code:hover .code-copy:not(.copied), #doc .code-copy:focus-visible:not(.copied) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
@@ -281,7 +281,7 @@ ol.list-upper-paren { list-style-type: upper-paren; }
 #doc .code-lang { position: absolute; top: 8px; right: 40px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-tile); background: var(--code-bg); color: var(--muted); font: var(--fs-xs)/24px ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; opacity: 0; }
 #doc .code-lang::before { content: 'Language'; }
 #doc .blk:not(.blk-code) .code-lang { display: none; }
-#doc .code-lang[data-lang]::before { content: attr(data-lang); }
+#doc .code-lang[data-name]::before { content: attr(data-name); }
 #doc .code:hover .code-lang, #doc .code-lang:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
 #doc .code-lang:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--text) 8%, var(--code-bg)); color: var(--text); }
 @media print { #doc .code::before, #doc .code-copy, #doc .code-lang { display: none; } }
