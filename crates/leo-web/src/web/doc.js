@@ -2662,18 +2662,19 @@
         ...(which !== 'row' ? [{ text: 'Delete column', icon: TABLE_ICON.trash, danger: true, off: columns < 2, run: act({ type: 'deleteCol', index: col }) }] : []),
         { text: 'Delete table', icon: TABLE_ICON.trash, danger: true, run: () => dropTable(start) },
       ];
-      menu(owner, { label: which === 'row' ? 'Row' : which === 'col' ? 'Column' : 'Table', point, rows: [...rows, ...cols, { line: true }, markdown, ...gone] });
+      menu(owner, { label: which === 'row' ? 'Row' : which === 'col' ? 'Column' : 'Table', point, rows: [...rows, ...cols, { line: true }, markdown, { line: true }, ...gone] });
     }
 
+    const tableIcon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const TABLE_ICON = {
-      up: lineIcon('<path d="M12 19V9M8 13l4-4 4 4M5 5h14"/>'),
-      down: lineIcon('<path d="M12 5v10M8 11l4 4 4-4M5 19h14"/>'),
-      left: lineIcon('<path d="M19 12H9M13 8l-4 4 4 4M5 5v14"/>'),
-      right: lineIcon('<path d="M5 12h10M11 8l4 4-4 4M19 5v14"/>'),
-      align: lineIcon('<path d="M5 7h14M5 12h9M5 17h12"/>'),
-      code: lineIcon('<path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13.5 6l-3 12"/>'),
-      trash: lineIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
-      plus: lineIcon('<path d="M12 6v12M6 12h12"/>'),
+      up: tableIcon('<rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M12 3.5v6M9 6.5h6"/>'),
+      down: tableIcon('<rect x="4" y="4" width="16" height="7" rx="1.5"/><path d="M12 14.5v6M9 17.5h6"/>'),
+      left: tableIcon('<rect x="13" y="4" width="7" height="16" rx="1.5"/><path d="M3.5 12h6M6.5 9v6"/>'),
+      right: tableIcon('<rect x="4" y="4" width="7" height="16" rx="1.5"/><path d="M14.5 12h6M17.5 9v6"/>'),
+      align: tableIcon('<path d="M5 7h14M5 12h9M5 17h12"/>'),
+      code: tableIcon('<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>'),
+      trash: tableIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
+      plus: tableIcon('<path d="M12 6v12M6 12h12"/>'),
       dots: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="4" cy="2.5" r="1.1"/><circle cx="8" cy="2.5" r="1.1"/><circle cx="4" cy="6" r="1.1"/><circle cx="8" cy="6" r="1.1"/><circle cx="4" cy="9.5" r="1.1"/><circle cx="8" cy="9.5" r="1.1"/></svg>',
     };
 
