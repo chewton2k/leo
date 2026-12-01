@@ -276,12 +276,10 @@ ol.list-upper-paren { list-style-type: upper-paren; }
 #doc .code-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #doc .code-copy.copied svg { display: none; }
 #doc .code-copy .pencil-tick { color: var(--text); }
-#doc .code-lang { position: absolute; top: 8px; right: 40px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-tile); background: none; color: var(--faint); font: var(--fs-xs)/24px ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; opacity: 0; }
-#doc .code-lang::before { content: 'Language'; }
+#doc .code-lang { position: absolute; top: 8px; right: 40px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-tile); background: none; color: var(--faint); font: var(--fs-xs)/24px ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; }
+#doc .code-lang::before { content: 'txt'; }
 #doc .blk:not(.blk-code) .code-lang { pointer-events: none; }
-#doc .blk:not(.blk-code) .code-lang:not([data-name]) { display: none; }
 #doc .code-lang[data-name]::before { content: attr(data-name); }
-#doc .code-lang[data-name], #doc .code:hover .code-lang, #doc .code-lang:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
 #doc .code-lang:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 @media print { #doc .code-copy, #doc .code-lang { display: none; } }
 .prose blockquote { margin: 1em 0; padding: 4px 16px; border-left: 3px solid color-mix(in srgb, var(--text) 22%, transparent); }
