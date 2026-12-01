@@ -112,10 +112,12 @@ test('the note page marks links, quotes, tables and code in pencil, Copy copies 
     const code = doc.locator('.code[data-lang="python"]');
     const copy = code.locator('button.code-copy');
     await expect(copy).toHaveAttribute('aria-label', 'Copy code');
-    expect(await code.evaluate(el => [el.textContent, getComputedStyle(el, '::before').content])).toEqual(['print(1)', '"Python"']);
+    expect(await code.evaluate(el => [el.textContent, getComputedStyle(el.querySelector('.code-lang'), '::before').content, getComputedStyle(el.querySelector('.code-lang')).opacity])).toEqual(['print(1)', '"Python"', '1']);
+    const label = await code.locator('.code-lang').boundingBox();
     expect(await copy.evaluate(el => getComputedStyle(el).opacity)).toBe('0');
     await code.hover();
     await expect.poll(() => copy.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+    expect(await code.locator('.code-lang').boundingBox(), 'the language label stays put when Copy appears').toEqual(label);
     await copy.click();
     await expect(copy).toHaveAttribute('aria-label', 'Copied');
     await expect(copy.locator('.pencil-tick')).toHaveCount(1);
@@ -2407,6 +2409,9 @@ test('tables edit in place: cells, grips, widths, /table and a code language', a
     await doc.locator('td').first().click({ button: 'right' });
     expect(await page.evaluate(() => [window.menuShown.label, window.menuShown.rows.map(row => row.text).includes('Insert column right')])).toEqual(['Table', true]);
     const before = await source();
+    await pick('Delete table');
+    await expect(doc.locator('table')).toHaveCount(1);
+    expect(await source()).not.toContain('|  |  |\n| --- | --- |\n|  |  |\n');
     await page.goto(url + '?tools&body=' + encodeURIComponent('| a |\n| --- |\n| b |\n\nAfter'));
     await doc.locator('p', { hasText: 'After' }).click({ position: { x: 1, y: 5 } });
     await page.keyboard.press('Home');

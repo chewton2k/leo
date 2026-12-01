@@ -422,8 +422,9 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   without it, byte-identical): a column whose body cells are all numbers (%, a
   currency sign, a sign and thousands commas allowed) takes `align-right` unless the
   Markdown aligned it; a fenced block becomes `<div class="code" data-lang>` around
-  the `<pre>` with an icon-only `.code-copy` button (no text nodes; the label is
-  `::before { content: attr(data-lang) }` in the block's top-right corner, in the pre's own top padding, so the code starts at the top with no band for it, 2026-11-21, the user's call). Copy shows on
+  the `<pre>` with an icon-only `.code-copy` button (no text nodes; the language label is the
+  `.code-lang` button's `::before { content: attr(data-name) }`, left of where Copy appears, so it never moves on hover
+  (2026-11-30, the user's call), in the pre's own top padding, so the code starts at the top with no band for it, 2026-11-21, the user's call). Copy shows on
   hover and `:focus-visible`, takes its own keys, copies `pre code` text only, never
   opens the block, says the result in the hidden `#code-said` status region and shows
   `.pencil-tick.writing` with aria-label "Copied" for 1.2 s. `#doc` styles: links take
@@ -696,7 +697,7 @@ inside the table, keeping its size, while the others slide aside over `--t-follo
 where it lands; on release it glides into that gap before the Markdown is rewritten; Escape glides
 it back), a hairline divider within 6 px of a
 column edge that drags to resize, and + bars at the last row and column. A right click on a cell,
-Shift+F10 or the menu key in a cell opens the same menu for both. Backspace at the start of the line
+Shift+F10 or the menu key in a cell opens the same menu for both, which also has Delete table. Backspace at the start of the line
 under a table selects the table; the next Backspace deletes it. `editing.tableEdit` splices only the cells
 an edit touches (spacing, escaped pipes and short rows kept; a column move pads short rows). Widths
 are the rule row's dash counts; `markdown.js` gives a note-page table `<colgroup>` percentages only

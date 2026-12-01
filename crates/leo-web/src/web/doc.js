@@ -2624,6 +2624,18 @@
       if (tableTools) tableTools.hide();
     }
 
+    function dropTable(start) {
+      const block = blocks[blockAtLine(start)];
+      if (!block || block.kind !== 'table' || block.start !== start) return;
+      stop();
+      const blank = !(lines[block.end] ?? 'x').trim() && (!start || !lines[start - 1].trim());
+      lines.splice(start, block.end - start + (blank && block.end < lines.length ? 1 : 0));
+      if (!lines.length) lines.push('');
+      changed();
+      draw();
+      if (tableTools) tableTools.hide();
+    }
+
     function tableMenu(owner, here, which, after = null, point = null) {
       const { start, row, col } = here;
       const body = row - 1;
@@ -2648,6 +2660,7 @@
       const gone = [
         ...(which !== 'col' ? [{ text: 'Delete row', icon: TABLE_ICON.trash, danger: true, off: !row, run: act({ type: 'deleteRow', index: body }) }] : []),
         ...(which !== 'row' ? [{ text: 'Delete column', icon: TABLE_ICON.trash, danger: true, off: columns < 2, run: act({ type: 'deleteCol', index: col }) }] : []),
+        { text: 'Delete table', icon: TABLE_ICON.trash, danger: true, run: () => dropTable(start) },
       ];
       menu(owner, { label: which === 'row' ? 'Row' : which === 'col' ? 'Column' : 'Table', point, rows: [...rows, ...cols, { line: true }, markdown, ...gone] });
     }
