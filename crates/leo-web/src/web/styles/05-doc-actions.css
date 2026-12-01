@@ -60,9 +60,12 @@
 .doc .table-edge { cursor: col-resize; }
 .doc .table-edge::before { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: color-mix(in srgb, var(--text) 30%, transparent); }
 .doc .table-edge.on::before { background: var(--text); }
-.doc .table-moving { opacity: .3; }
-.doc .table-ghost { pointer-events: none; z-index: 3; border-radius: var(--r-sm); background: var(--page); box-shadow: var(--shadow-lift); overflow: hidden; }
-.doc .table-ghost table { margin: 0; }
+.doc .table-grip:active { cursor: grabbing; }
+.doc .table-dragging { user-select: none; }
+.doc .table-lifted, .doc tr.table-lifted > td { position: relative; z-index: 2; background: var(--raised) !important; transition: none !important; }
+.doc .table-lifted.table-settle { transition: transform var(--t-follow) var(--ease-move) !important; }
+.doc .table-lift { pointer-events: none; border-radius: var(--r-xs); box-shadow: var(--shadow-lift); transition: opacity var(--t-follow) var(--ease-move); }
+.doc .table-lift.gone { opacity: 0; }
 .doc .blk-table { --table-line: color-mix(in srgb, var(--text) 12%, transparent); }
 .doc .blk-table :is(tr, td, th) { transition: box-shadow var(--t-follow) var(--ease-move), transform var(--t-follow) var(--ease-move); }
 .doc .blk-table:is(.editing, :has(.table-near)) :is(td, th):not(:last-child) { box-shadow: inset -1px 0 var(--table-line); }

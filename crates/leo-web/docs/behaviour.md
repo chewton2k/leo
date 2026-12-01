@@ -367,7 +367,7 @@ note's strong highlight stays as it is, since it must be spotted while scrolling
   Tab, Shift-Tab, Enter and the arrows move between cells; Shift-click edits the Markdown. On the
   note page, hovering a table shows faint cell dividers, six-dot grips beside the row and above the
   column (click, or right-click a cell, for Insert above/below or left/right, Align, Edit as
-  Markdown and Delete; drag to move: a lifted copy follows the pointer and the others slide aside),
+  Markdown and Delete; drag to move: the row or column lifts and follows the pointer at its own size, the others slide aside to show the gap, and on release it glides into place),
   a divider near a column edge (drag to resize; the width is kept as dashes in the rule row) and +
   bars after the last row and column. Backspace at the start of the line under a table selects it,
   and a second Backspace deletes it. Every change is one undo step. A code block's Language button (beside

@@ -690,9 +690,11 @@ cells (Tab in the last cell adds a row), Enter and the arrows go down or up, a t
 the raw table. Note page only (`menu`, core.js's `popupMenu`, passed to `leoDoc.mount`): one
 `.table-tools` layer in `#doc` (no text nodes) shows on the hovered table (`.table-near`, which also
 draws faint cell dividers, as does an open cell) six-dot grips for the row and column (click: Insert,
-Align, Edit as Markdown, Delete, which is off for the header row and the last column; drag: a lifted
-copy, `.table-ghost`, follows the pointer while the other rows or columns slide aside over
-`--t-follow` to open the gap where it lands, Escape cancels), a hairline divider within 6 px of a
+Align, Edit as Markdown, Delete, which is off for the header row and the last column; drag: the row or
+column itself lifts, `.table-lifted` under a `.table-lift` shadow, and follows the pointer 1:1
+inside the table, keeping its size, while the others slide aside over `--t-follow` to open the gap
+where it lands; on release it glides into that gap before the Markdown is rewritten; Escape glides
+it back), a hairline divider within 6 px of a
 column edge that drags to resize, and + bars at the last row and column. A right click on a cell,
 Shift+F10 or the menu key in a cell opens the same menu for both. Backspace at the start of the line
 under a table selects the table; the next Backspace deletes it. `editing.tableEdit` splices only the cells

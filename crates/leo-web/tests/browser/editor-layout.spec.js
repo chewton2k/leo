@@ -2360,10 +2360,12 @@ test('tables edit in place: cells, grips, widths, /table and a code language', a
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2, below.y + below.height - 2, { steps: 6 });
-    await expect(doc.locator('.table-ghost')).toBeVisible();
+    await expect(doc.locator('.table-lift')).toBeVisible();
+    await expect(doc.locator('tr.table-lifted')).toHaveCount(1);
     await expect(doc.locator('.table-near')).toHaveCount(1);
     await page.mouse.up();
-    expect((await source()).split('\n').slice(2)).toEqual(['| Tries | Ben |', '| Heaps | Ana K\\| |']);
+    await expect.poll(async () => (await source()).split('\n').slice(2)).toEqual(['| Tries | Ben |', '| Heaps | Ana K\\| |']);
+    await expect(doc.locator('.table-lift, .table-lifted')).toHaveCount(0);
 
     const head = await doc.locator('th', { hasText: 'Topic' }).boundingBox();
     await page.mouse.move(head.x + head.width - 1, head.y + head.height / 2);

@@ -2724,20 +2724,10 @@
         return rowGrip;
       };
       const parts = (d) => (d.kind === 'row' ? [...d.table.rows].slice(1).map((r) => [r]) : [...d.table.rows[0].cells].map((_, j) => [...d.table.rows].map((r) => r.cells[j]).filter(Boolean)));
-      const ghostOf = (d) => {
-        const ghost = document.createElement('div');
-        const table = document.createElement('table');
-        ghost.className = 'table-ghost';
-        for (const cell of d.parts[d.index].flatMap((p) => (d.kind === 'row' ? [...p.cells] : [p]))) {
-          const copy = cell.cloneNode(true);
-          const size = cell.getBoundingClientRect();
-          Object.assign(copy.style, { width: `${size.width}px`, height: `${size.height}px` });
-          if (d.kind === 'row' && table.rows.length) table.rows[0].append(copy);
-          else table.insertRow().append(copy);
-        }
-        ghost.append(table);
-        box.append(ghost);
-        return ghost;
+      const offset = (d, to) => {
+        const own = d.boxes[d.index], there = d.boxes[to], row = d.kind === 'row';
+        if (to === d.index) return 0;
+        return to > d.index ? (row ? there.bottom - own.bottom : there.right - own.right) : row ? there.top - own.top : there.left - own.left;
       };
       const end = (keep) => {
         if (!drag) return;
@@ -2745,20 +2735,34 @@
         drag = null;
         removeEventListener('keydown', escape, true);
         edge.classList.remove('on');
-        d.ghost?.remove();
-        for (const part of d.parts || []) for (const el of part) el.classList.remove('table-moving'), el.style.transform = '';
         if (d.kind === 'edge' && d.cols) {
           d.cols.remove();
           if (d.old) d.table.prepend(d.old);
         }
         moved = d.moved;
-        if (!keep || !d.moved) return;
         if (d.kind === 'edge') {
-          const least = Math.min(...d.widths);
-          tableAct(d.start, d.widths.map((w, index) => ({ type: 'width', index, value: Math.max(3, Math.round((3 * w) / least)) })));
-        } else if (d.to !== d.index) {
-          tableAct(d.start, { type: d.kind === 'row' ? 'moveRow' : 'moveCol', index: d.index, to: d.to });
+          if (keep && d.moved) {
+            const least = Math.min(...d.widths);
+            tableAct(d.start, d.widths.map((w, index) => ({ type: 'width', index, value: Math.max(3, Math.round((3 * w) / least)) })));
+          }
+          return;
         }
+        if (!d.moved) return;
+        const to = keep ? d.to : d.index;
+        const axis = d.kind === 'row' ? 'Y' : 'X';
+        for (const el of d.parts[d.index]) {
+          el.classList.add('table-settle');
+          el.style.transform = `translate${axis}(${offset(d, to)}px)`;
+        }
+        if (!keep) for (const [i, part] of d.parts.entries()) if (i !== d.index) for (const el of part) el.style.transform = '';
+        d.lift.classList.add('gone');
+        const still = root.leoMotion?.stillMotion?.();
+        setTimeout(() => {
+          d.lift.remove();
+          d.table.classList.remove('table-dragging');
+          for (const part of d.parts) for (const el of part) el.classList.remove('table-lifted', 'table-settle'), el.style.transform = '';
+          if (to !== d.index) tableAct(d.start, { type: d.kind === 'row' ? 'moveRow' : 'moveCol', index: d.index, to });
+        }, still ? 0 : 200);
       };
       const escape = (e) => {
         if (e.key !== 'Escape') return;
@@ -2802,18 +2806,20 @@
             edge.classList.add('on');
           } else {
             d.parts = parts(d);
-            d.boxes = d.parts.map((p) => p[0].getBoundingClientRect());
+            d.boxes = d.parts.map((p) => (d.kind === 'row' ? p[0].getBoundingClientRect() : p.reduce((b, c) => { const r = c.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: Math.min(b.top, r.top), bottom: Math.max(b.bottom, r.bottom) }; }, { top: Infinity, bottom: -Infinity })));
             const own = d.boxes[d.index];
             d.size = d.kind === 'row' ? own.height : own.width;
-            d.grab = d.kind === 'row' ? d.y - own.top : d.x - own.left;
-            d.ghost = ghostOf(d);
-            for (const [i, part] of d.parts.entries()) if (i === d.index) for (const el of part) el.classList.add('table-moving');
+            d.lift = document.createElement('div');
+            d.lift.className = 'table-lift';
+            box.append(d.lift);
+            d.table.classList.add('table-dragging');
+            for (const el of d.parts[d.index]) el.classList.add('table-lifted');
             d.to = d.index;
           }
         }
         const base = container.getBoundingClientRect();
-        const rect = d.table.getBoundingClientRect();
         if (d.kind === 'edge') {
+          const rect = d.table.getBoundingClientRect();
           const pair = d.first[d.index] + d.first[d.index + 1];
           d.widths[d.index] = Math.min(pair - 32, Math.max(32, d.first[d.index] + e.clientX - d.x));
           d.widths[d.index + 1] = pair - d.widths[d.index];
@@ -2823,17 +2829,19 @@
           return;
         }
         const row = d.kind === 'row';
-        const pos = row ? e.clientY : e.clientX;
-        const mid = (b) => (row ? b.top + b.height / 2 : b.left + b.width / 2);
-        const over = d.boxes.findIndex((b) => pos < mid(b));
-        d.to = Math.min(d.boxes.length - 1, over < 0 ? d.boxes.length - 1 : over > d.index ? over - 1 : over);
         const own = d.boxes[d.index];
-        place(d.ghost, row ? rect.left - base.left : pos - d.grab - base.left, row ? pos - d.grab - base.top : rect.top - base.top);
+        const first = d.boxes[0], last = d.boxes[d.boxes.length - 1];
+        const shift = row ? Math.min(last.bottom - own.bottom, Math.max(first.top - own.top, e.clientY - d.y)) : Math.min(last.right - own.right, Math.max(first.left - own.left, e.clientX - d.x));
+        const mid = (b) => (row ? b.top + b.height / 2 : b.left + b.width / 2);
+        const here = mid(own) + shift;
+        d.to = d.boxes.filter((b, i) => (i < d.index ? mid(b) < here : i > d.index && mid(b) <= here)).length;
+        for (const el of d.parts[d.index]) el.style.transform = `translate${row ? 'Y' : 'X'}(${shift}px)`;
+        place(d.lift, own.left - base.left + (row ? 0 : shift), own.top - base.top + (row ? shift : 0), own.right - own.left, own.bottom - own.top);
         for (const [i, part] of d.parts.entries()) {
-          const shift = i > d.index && i <= d.to ? -d.size : i < d.index && i >= d.to ? d.size : 0;
-          for (const el of part) if (i !== d.index) el.style.transform = shift ? `translate${row ? 'Y' : 'X'}(${shift}px)` : '';
+          if (i === d.index) continue;
+          const by = i > d.index && i <= d.to ? -d.size : i < d.index && i >= d.to ? d.size : 0;
+          for (const el of part) el.style.transform = by ? `translate${row ? 'Y' : 'X'}(${by}px)` : '';
         }
-        for (const el of d.parts[d.index]) el.style.transform = `translate${row ? 'Y' : 'X'}(${(row ? d.boxes[d.to].top - own.top : d.boxes[d.to].left - own.left) + (d.to > d.index ? (row ? d.boxes[d.to].height - own.height : d.boxes[d.to].width - own.width) : 0)}px)`;
       });
       box.addEventListener('pointerup', () => end(true));
       box.addEventListener('pointercancel', () => end(false));
