@@ -888,8 +888,8 @@
       const text = block && block.kind === 'table' ? lines.slice(block.start, block.end).join('\n') : '';
       const span = ed.tableCells(text).find((c) => c.line === (row ? row + 1 : 0) && c.col === col);
       if (!span) return false;
-      const caret = at === 'start' ? span.from : at === 'end' ? span.to : span.from + ed.rawOffset(text.slice(span.from, span.to), at.shown, false);
-      open(index, index, caret, caret, true, false, { row, col, from: span.from, to: span.to });
+      const caret = at === 'start' || at === 'all' ? span.from : at === 'end' ? span.to : span.from + ed.rawOffset(text.slice(span.from, span.to), at.shown, false);
+      open(index, index, caret, at === 'all' ? span.to : caret, true, false, { row, col, from: span.from, to: span.to });
       return editing?.kind === 'cell';
     }
 
@@ -918,7 +918,7 @@
         }
       }
       stop();
-      if (!editCell(blockAtLine(start), row, col, key === 'Tab' ? 'end' : 'start')) editLine(start + (row ? row + 1 : 0), 'end');
+      if (!editCell(blockAtLine(start), row, col, key === 'Tab' ? 'all' : 'start')) editLine(start + (row ? row + 1 : 0), 'end');
     }
 
     const drawn = (img) => img.naturalWidth || !img.complete;

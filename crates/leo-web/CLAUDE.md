@@ -686,7 +686,7 @@ Tables and code blocks (2026-11-30, the user's call: tables keep their look, the
 show only near the pointer). A click on a cell of a top-level table opens just that cell's text in
 the line editor inside the `td`/`th` (`editing.kind` `cell`, `editCell`; prefix and suffix are the
 rest of the table, so input, undo and saving are the line editor's own); Tab and Shift-Tab step
-cells (Tab in the last cell adds a row), Enter and the arrows go down or up, a typed `|` is written
+cells and select the next one's text (Tab in the last cell adds a row), Enter and the arrows go down or up, a typed `|` is written
 `\|` and newlines become spaces; Shift-click, a padded cell of a short row and Edit as Markdown open
 the raw table. Note page only (`menu`, core.js's `popupMenu`, passed to `leoDoc.mount`): one
 `.table-tools` layer in `#doc` (no text nodes) shows on the hovered table (`.table-near`, which also
