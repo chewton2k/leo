@@ -65,10 +65,10 @@ fn read(bytes: &[u8]) -> anyhow::Result<String> {
     let stream = InMemoryRandomAccessStream::new()?;
     let writer = DataWriter::CreateDataWriter(&stream)?;
     writer.WriteBytes(bytes)?;
-    writer.StoreAsync()?.get()?;
+    writer.StoreAsync()?.join()?;
     writer.DetachStream()?;
     stream.Seek(0)?;
-    let decoder = BitmapDecoder::CreateAsync(&stream)?.get()?;
+    let decoder = BitmapDecoder::CreateAsync(&stream)?.join()?;
     let (width, height) = (decoder.PixelWidth()?, decoder.PixelHeight()?);
     let most = OcrEngine::MaxImageDimension()?;
     let scale = f64::from(most) / f64::from(width.max(height).max(1));
@@ -85,9 +85,9 @@ fn read(bytes: &[u8]) -> anyhow::Result<String> {
             ExifOrientationMode::RespectExifOrientation,
             ColorManagementMode::DoNotColorManage,
         )?
-        .get()?;
+        .join()?;
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()?;
-    let found = engine.RecognizeAsync(&bitmap)?.get()?;
+    let found = engine.RecognizeAsync(&bitmap)?.join()?;
     let mut lines = Vec::new();
     for line in found.Lines()? {
         lines.push(line.Text()?.to_string());
