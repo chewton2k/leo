@@ -8,15 +8,18 @@ use crate::config::secret::Secret;
 
 type Http = std::sync::LazyLock<reqwest::Result<reqwest::blocking::Client>>;
 
-fn http(secs: u64) -> reqwest::Result<reqwest::blocking::Client> {
-    reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(secs))
-        .build()
+fn http(secs: u64, local: bool) -> reqwest::Result<reqwest::blocking::Client> {
+    let builder =
+        reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(secs));
+    if local { builder.no_proxy() } else { builder }.build()
 }
 
-static CLIENT_120: Http = std::sync::LazyLock::new(|| http(120));
-static CLIENT_300: Http = std::sync::LazyLock::new(|| http(300));
-static CLIENT_600: Http = std::sync::LazyLock::new(|| http(600));
+static CLIENT_120: Http = std::sync::LazyLock::new(|| http(120, false));
+static CLIENT_300: Http = std::sync::LazyLock::new(|| http(300, false));
+static CLIENT_600: Http = std::sync::LazyLock::new(|| http(600, false));
+static LOCAL_120: Http = std::sync::LazyLock::new(|| http(120, true));
+static LOCAL_300: Http = std::sync::LazyLock::new(|| http(300, true));
+static LOCAL_600: Http = std::sync::LazyLock::new(|| http(600, true));
 
 fn capped_lines(
     mut reader: impl std::io::BufRead,
@@ -52,6 +55,7 @@ pub struct OpenAiChat {
     reasoning: bool,
     effort: Option<String>,
     spent: std::sync::Mutex<Option<Spent>>,
+    installed: std::sync::OnceLock<String>,
 }
 
 impl OpenAiChat {
@@ -78,7 +82,12 @@ impl OpenAiChat {
             reasoning: cfg.reasoning.unwrap_or(false),
             effort,
             spent: std::sync::Mutex::new(None),
+            installed: std::sync::OnceLock::new(),
         }
+    }
+
+    fn current(&self) -> &str {
+        self.installed.get().unwrap_or(&self.model)
     }
 
     fn reports_streamed_usage(&self) -> bool {
@@ -88,7 +97,7 @@ impl OpenAiChat {
     }
 
     fn note_spent(&self, req: &ChatRequest, answer: &str, usage: Option<(u64, u64, u64)>) {
-        let mut spent = Spent::guessed(Some(self.model.clone()), req, answer);
+        let mut spent = Spent::guessed(Some(self.current().to_string()), req, answer);
         spent.effort = self.effort.clone();
         if let Some((input, output, cached)) = usage {
             spent.input = input;
@@ -209,15 +218,65 @@ pub fn read_round(
 }
 
 impl OpenAiChat {
-    fn client(&self, client: &'static Http) -> ProviderResult<&'static reqwest::blocking::Client> {
+    fn client(&self, secs: u64) -> ProviderResult<&'static reqwest::blocking::Client> {
+        let local = crate::ai::loopback(&self.base_url);
+        let client = match secs {
+            600 if local => &LOCAL_600,
+            600 => &CLIENT_600,
+            120 if local => &LOCAL_120,
+            120 => &CLIENT_120,
+            _ if local => &LOCAL_300,
+            _ => &CLIENT_300,
+        };
         client
             .as_ref()
             .map_err(|e| ProviderError::Fatal(format!("{}: {e}", self.name)))
     }
 
+    fn post(
+        &self,
+        client: &reqwest::blocking::Client,
+        body: &serde_json::Value,
+    ) -> ProviderResult<reqwest::blocking::Response> {
+        let send = |body: &serde_json::Value| {
+            self.authorized(client.post(self.endpoint()))
+                .json(body)
+                .send()
+                .map_err(|e| classify_reqwest(&self.name, &e))
+        };
+        let resp = send(body)?;
+        if resp.status().as_u16() != 404 || self.needs_key || !crate::ai::loopback(&self.base_url) {
+            return Ok(resp);
+        }
+        let text = resp.text().unwrap_or_default();
+        let current = self.current();
+        let found = (text.contains("model") && text.contains("not found"))
+            .then(|| {
+                crate::config::choice::ollama_model(
+                    Some(current),
+                    &crate::config::choice::tags(&self.base_url),
+                )
+            })
+            .flatten()
+            .filter(|found| found != current);
+        let Some(found) = found else {
+            return Err(self.refused_with(404, text));
+        };
+        let mut body = body.clone();
+        body["model"] = serde_json::json!(found);
+        let resp = send(&body)?;
+        if resp.status().is_success() {
+            let _ = self.installed.set(found);
+        }
+        Ok(resp)
+    }
+
     fn refused(&self, resp: reqwest::blocking::Response) -> ProviderError {
         let status = resp.status().as_u16();
-        let text = resp.text().unwrap_or_default();
+        self.refused_with(status, resp.text().unwrap_or_default())
+    }
+
+    fn refused_with(&self, status: u16, text: String) -> ProviderError {
         let text = scrub_secret(&text, self.key.as_ref().map(Secret::as_str));
         match self.key {
             Some(_) => classify_status_with_key(status, &self.name, &text),
@@ -226,7 +285,7 @@ impl OpenAiChat {
     }
 
     pub fn model(&self) -> &str {
-        &self.model
+        self.current()
     }
 
     pub fn effort(&self) -> Option<&str> {
@@ -256,12 +315,8 @@ impl OpenAiChat {
         sink: Sink<'_>,
         stopped: &dyn Fn() -> bool,
     ) -> ProviderResult<Round> {
-        let client = self.client(&CLIENT_600)?;
-        let resp = self
-            .authorized(client.post(self.endpoint()))
-            .json(body)
-            .send()
-            .map_err(|e| classify_reqwest(&self.name, &e))?;
+        let client = self.client(600)?;
+        let resp = self.post(client, body)?;
         if !resp.status().is_success() {
             return Err(self.refused(resp));
         }
@@ -301,14 +356,14 @@ impl OpenAiChat {
     ) -> serde_json::Value {
         let mut body = if self.reasoning {
             serde_json::json!({
-                "model": self.model,
+                "model": self.current(),
                 "messages": messages,
                 "max_completion_tokens": max_tokens,
                 "stream": stream,
             })
         } else {
             serde_json::json!({
-                "model": self.model,
+                "model": self.current(),
                 "messages": messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
@@ -361,15 +416,11 @@ impl OpenAiChat {
         &self,
         req: &ChatRequest,
         body: serde_json::Value,
-        client: &'static Http,
+        secs: u64,
     ) -> ProviderResult<String> {
-        let client = self.client(client)?;
+        let client = self.client(secs)?;
 
-        let resp = self
-            .authorized(client.post(self.endpoint()))
-            .json(&body)
-            .send()
-            .map_err(|e| classify_reqwest(&self.name, &e))?;
+        let resp = self.post(client, &body)?;
 
         if !resp.status().is_success() {
             return Err(self.refused(resp));
@@ -433,13 +484,9 @@ impl OpenAiChat {
         sink: Sink<'_>,
         stopped: &dyn Fn() -> bool,
     ) -> ProviderResult<String> {
-        let client = self.client(&CLIENT_300)?;
+        let client = self.client(300)?;
 
-        let resp = self
-            .authorized(client.post(self.endpoint()))
-            .json(&self.body(req, true))
-            .send()
-            .map_err(|e| classify_reqwest(&self.name, &e))?;
+        let resp = self.post(client, &self.body(req, true))?;
 
         if !resp.status().is_success() {
             return Err(self.refused(resp));
@@ -491,7 +538,7 @@ impl ChatProvider for OpenAiChat {
         if crate::ai::loopback(&self.base_url) {
             self.complete_streaming(req, &mut |_| {})
         } else {
-            self.send(req, self.body(req, false), &CLIENT_120)
+            self.send(req, self.body(req, false), 120)
         }
     }
 
@@ -510,7 +557,7 @@ impl ChatProvider for OpenAiChat {
         if let Some(last) = body["messages"].as_array_mut().and_then(|m| m.last_mut()) {
             last["content"] = serde_json::Value::Array(parts);
         }
-        self.send(req, body, &CLIENT_300)
+        self.send(req, body, 300)
     }
 
     fn available(&self) -> bool {
@@ -799,12 +846,58 @@ mod tests {
         });
         let provider = local(format!("http://127.0.0.1:{port}/v1"));
         let req = ask();
-        match provider.send(&req, provider.body(&req, false), &CLIENT_300) {
+        match provider.send(&req, provider.body(&req, false), 300) {
             Err(ProviderError::Retryable(message)) => {
                 assert!(message.contains("stopped arriving"), "{message}")
             }
             other => panic!("expected a retryable failure, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_missing_model_is_swapped_for_an_installed_one_after_one_404() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut buffer = [0u8; 65536];
+                let n = stream.read(&mut buffer).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..n]).to_string();
+                let (status, body) = if request.starts_with("GET /api/tags") {
+                    (
+                        "200 OK",
+                        r#"{"models":[{"name":"llama3.2:latest","size":1}]}"#.to_string(),
+                    )
+                } else if request.contains("\"model\":\"llama3.2:latest\"") {
+                    ("200 OK", "data: {\"choices\":[{\"delta\":{\"content\":\"from llama\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string())
+                } else {
+                    ("404 Not Found", r#"{"error":{"message":"model \"qwen3:8b\" not found, try pulling it first"}}"#.to_string())
+                };
+                log.lock()
+                    .unwrap()
+                    .push(request.lines().next().unwrap_or("").to_string());
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let provider = local(format!("http://127.0.0.1:{port}/v1"));
+        let req = ask();
+        assert_eq!(provider.complete(&req).unwrap(), "from llama");
+        assert_eq!(provider.model(), "llama3.2:latest");
+        assert_eq!(
+            provider.spent().unwrap().model.as_deref(),
+            Some("llama3.2:latest")
+        );
+        let seen = seen.lock().unwrap();
+        let posts = seen.iter().filter(|l| l.starts_with("POST")).count();
+        assert_eq!(posts, 2, "{seen:?}");
     }
 
     /// Instructions travel as a system message and the material as the user's,

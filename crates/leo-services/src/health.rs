@@ -62,6 +62,24 @@ impl Check {
 
 pub use leo_core::paths::on_path;
 
+pub fn ollama_installed() -> bool {
+    let app = if cfg!(target_os = "macos") {
+        let name = "Ollama.app";
+        std::path::Path::new("/Applications").join(name).exists()
+            || dirs::home_dir().is_some_and(|home| home.join("Applications").join(name).exists())
+    } else if cfg!(windows) {
+        dirs::data_local_dir().is_some_and(|dir| {
+            dir.join("Programs")
+                .join("Ollama")
+                .join("ollama.exe")
+                .exists()
+        })
+    } else {
+        false
+    };
+    app || on_path("ollama")
+}
+
 /// Whether a local HTTP server is listening, used for Ollama and friends.
 ///
 /// Resolves the address itself rather than going through `to_socket_addrs`,
@@ -256,7 +274,7 @@ pub fn writing(
         }
         (Some(_), None) => WritingState::NotChosen,
     };
-    let fix = fix_text(state, agent, on_path("ollama"), cfg!(windows));
+    let fix = fix_text(state, agent, ollama_installed(), cfg!(windows));
     Writing {
         provider,
         state,

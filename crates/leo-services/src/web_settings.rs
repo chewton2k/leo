@@ -121,7 +121,7 @@ fn task_view(
     });
     let note = match (task, provider.as_str()) {
         (Task::Chat, "ollama") if !local.ollama_running => {
-            Some(if crate::health::on_path("ollama") {
+            Some(if crate::health::ollama_installed() {
                 "Ollama is not running: open the Ollama app on this computer."
             } else {
                 "Ollama is not installed on this computer."
@@ -139,7 +139,14 @@ fn task_view(
         .get(&provider)
         .filter(|_| agent.is_some())
         .map(|seen| crate::usage::label(seen, chrono::Utc::now()));
-    let model = selection.as_ref().and_then(|s| s.model.clone());
+    let mut model = selection.as_ref().and_then(|s| s.model.clone());
+    if task == Task::Chat
+        && provider == "ollama"
+        && local.ollama_running
+        && !local.ollama.is_empty()
+    {
+        model = choice::ollama_model(model.as_deref(), &local.ollama);
+    }
     let efforts = if task == Task::Chat {
         choice::efforts(&provider, model.as_deref().unwrap_or(""))
     } else {
@@ -153,7 +160,7 @@ fn task_view(
         "ready": selection.as_ref().is_some_and(|s| s.ready),
         "custom": chosen.is_none() && !provider.is_empty(),
         "choices": choice::choices(task).iter().map(|c| json!({ "id": c.provider, "label": c.label() })).collect::<Vec<_>>(),
-        "model": selection.as_ref().and_then(|s| s.model.clone()),
+        "model": model,
         "models": models(task, &provider, local),
         "fixed_model": chosen.is_some_and(|c| c.local()) && task == Task::Transcribe,
         "key": key,
@@ -233,7 +240,7 @@ pub fn candidates(cfg: &Config, local: &Local, probe: bool) -> Vec<Value> {
         .collect();
     found.push(json!({
         "id": "ollama",
-        "installed": local.ollama_running || crate::health::on_path("ollama"),
+        "installed": local.ollama_running || crate::health::ollama_installed(),
         "running": local.ollama_running,
         "models": local.ollama,
     }));
@@ -282,13 +289,13 @@ pub fn apply(
                 let set = Config::load_from(config_path)
                     .provider("ollama")
                     .and_then(|p| p.model.clone());
-                let model = match asked.filter(|m| installed(m)) {
-                    Some(model) => Some(model),
-                    None if set.as_deref().is_some_and(installed) => None,
-                    None => local.ollama.first().map(String::as_str),
-                };
+                let model = choice::ollama_model(
+                    asked.filter(|m| installed(m)).or(set.as_deref()),
+                    &local.ollama,
+                )
+                .filter(|m| !local.ollama.is_empty() && set.as_ref() != Some(m));
                 if let Some(model) = model {
-                    choice::write_model(&mut doc, "ollama", model);
+                    choice::write_model(&mut doc, "ollama", &model);
                 }
             }
             edit::save_document(config_path, &doc)?;
