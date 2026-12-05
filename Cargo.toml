@@ -6,7 +6,7 @@ resolver = "2"
 [workspace.package]
 version = "0.4.50"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.95"
 
 [workspace.dependencies]
 leo-core = { path = "crates/leo-core" }
@@ -15,17 +15,17 @@ leo-web = { path = "crates/leo-web" }
 leo-host = { path = "crates/leo-host" }
 anyhow = "1"
 axum = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }
 cpal = "0.18"
-dirs = "6"
+dirs = "7"
 dotenvy = "0.15"
 keyring = "4"
 nucleo = "0.5"
 notify = "8"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls-no-provider"] }
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -43,7 +43,7 @@ tokio = { version = "1", features = ["full"] }
 toml = "1"
 toml_edit = "0.25.13"
 candle-core = "=0.11.1"
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 candle-nn = "=0.11.1"
 candle-transformers = "=0.11.1"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }

@@ -5,7 +5,7 @@ is laid out, and what a change needs before it can be merged.
 
 ## Getting set up
 
-You need Rust 1.88 or newer for the workspace, and 1.90 or newer for the app
+You need Rust 1.95 or newer for the workspace and the app
 (`crates/leo-desktop`), on macOS or Windows ([rustup.rs](https://rustup.rs)) and git. SoX
 (`brew install sox` on macOS) is optional: without it the audio tests
 skip themselves.
@@ -136,7 +136,7 @@ queue runs and the weekly run (Mondays, 09:23 UTC) select every check.
 | Other page assets | All JavaScript unit tests, Chromium and WebKit integration suites |
 | JavaScript unit tests only | All JavaScript unit tests |
 | Browser tests only | Chromium and WebKit integration suites (`tests/browser/server.js` also runs the JavaScript unit tests) |
-| Core, services, host or web Rust | Workspace tests on macOS and Windows, clippy, Rust 1.88 check, Intel macOS compile check, both browser suites |
+| Core, services, host or web Rust | Workspace tests on macOS and Windows, clippy, Rust 1.95 check, Intel macOS compile check, both browser suites |
 | Desktop, CLI or Rust integration tests | The same Rust checks, without browser suites |
 | Installer or release helper scripts | Rust checks and installer validation, including PowerShell syntax on Windows |
 | Dependency or CI configuration | All affected checks; dependencies and CI configuration select everything |
@@ -144,7 +144,7 @@ queue runs and the weekly run (Mondays, 09:23 UTC) select every check.
 Chromium runs in three shards and WebKit in two; the first Chromium shard also
 runs the phone test. All five jobs download the same test-server artifact built
 once earlier in that run, and each installs only its own browser. Clippy, the
-Rust 1.88 check and the Intel Mac check share one macOS job: a pull request
+Rust 1.95 check and the Intel Mac check share one macOS job: a pull request
 compile-checks the Intel target, and every other run (a push to main, the merge
 queue, the weekly and manual runs) builds its release, so a release never starts
 from a commit whose Intel build fails. A run

@@ -22,7 +22,7 @@ is outside `default-members`) and `cargo clippy --workspace --all-targets`. Do n
 run `cargo build`, `cargo install` or `cargo tauri build` unless asked; the one local
 build allowed is `pnpm --dir crates/leo-desktop tauri dev` to try the real app by
 hand (2026-10-31, the user's call). CI tests and lints `leo-desktop` on macOS and
-Windows only (the app needs Rust 1.90; services/core retain their 1.88 check).
+Windows only (the app and services/core need Rust 1.95, checked in CI; 2026-12-04, the owner's call).
 
 Never run the full test suites on the developer's machine (no
 workspace-wide `cargo test`, no full Playwright run; the user's call,
@@ -201,7 +201,7 @@ settings and credentials are excluded from note exports.
   their own programs. Speech is local only: a shared catalog model and language
   under `models_dir()/speech`, selected in `<config>/speech-model.json`.
   `leo-services::speech` verifies downloads, isolates native transcribe-cpp
-  0.5.1 in a supervised child, prioritizes dictation and pins the model during
+  0.5.2 in a supervised child, prioritizes dictation and pins the model during
   recording. Cloud speech choices fall back to local speech; any keys
   already stored stay in leo's credentials file.
 - Dictation preferences/text rules live in `leo-services::dictation`; desktop

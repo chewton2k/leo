@@ -9,6 +9,7 @@ use crate::config::secret::Secret;
 type Http = std::sync::LazyLock<reqwest::Result<reqwest::blocking::Client>>;
 
 fn http(secs: u64, local: bool) -> reqwest::Result<reqwest::blocking::Client> {
+    crate::web::tls();
     let builder =
         reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(secs));
     if local { builder.no_proxy() } else { builder }.build()
@@ -1202,12 +1203,13 @@ mod tests {
         assert_eq!(read("data: [DONE]").finish, "");
     }
 
-    /// leo speaks HTTPS through rustls with bundled root certificates, so a
+    /// leo speaks HTTPS through rustls with the system's root certificates, so a
     /// release binary does not depend on the system's OpenSSL. Run by hand:
     /// `cargo test -p leo-services tls -- --ignored`.
     #[test]
     #[ignore = "reaches the network"]
     fn tls_reaches_a_public_https_endpoint() {
+        crate::web::tls();
         let status = reqwest::blocking::get("https://openrouter.ai/api/v1/models")
             .expect("an HTTPS connection")
             .status();

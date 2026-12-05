@@ -295,7 +295,7 @@ test('the ask draft on a passage with a display formula marks only the visible f
   await expect(page.locator('.margin-ink path.squiggle[data-id="draft"]').first()).toHaveClass(/on/);
   const marks = await page.evaluate(() => {
     const formula = document.querySelector('#doc .katex-display .katex-html').getBoundingClientRect();
-    const glyphs = [...document.querySelectorAll('#doc .katex-display .katex-html .base')].map((el) => el.getBoundingClientRect());
+    const glyphs = [...document.querySelectorAll('#doc .katex-display .katex-html .katex-base')].map((el) => el.getBoundingClientRect());
     const right = Math.max(...glyphs.map((r) => r.right));
     const after = [...document.querySelectorAll('#doc .blk')].find((el) => el.textContent.includes('After the formula')).getBoundingClientRect();
     const inside = [...document.querySelectorAll('.margin-ink path.squiggle[data-id="draft"]')].map((el) => el.getBoundingClientRect()).filter((r) => r.top > formula.top - 4 && r.top < after.top - 4);
@@ -329,7 +329,7 @@ test('a saved margin note on a formula, or on part of one, marks each drawn row 
     await expect(page.locator('#doc .katex-display .katex-html')).toBeVisible();
     const marks = () => page.evaluate(() => {
       const box = document.querySelector('#doc .katex-display .katex-html').getBoundingClientRect();
-      const right = Math.max(...[...document.querySelectorAll('#doc .katex-display .katex-html .base')].map((el) => el.getBoundingClientRect().right));
+      const right = Math.max(...[...document.querySelectorAll('#doc .katex-display .katex-html .katex-base')].map((el) => el.getBoundingClientRect().right));
       const lines = [...document.querySelectorAll('.margin-ink path.squiggle[data-id="f1"]')].map((el) => el.getBoundingClientRect());
       const blot = document.querySelector('.margin-mark')?.getBoundingClientRect();
       const ends = [...document.querySelectorAll('#doc .katex-display .katex-html *')].filter((el) => !el.children.length && el.textContent.trim()).map((el) => el.getBoundingClientRect());

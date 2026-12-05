@@ -251,6 +251,7 @@ pub(crate) fn tags(base_url: &str) -> Vec<String> {
     let root = crate::ollama::root(base_url);
     static CLIENT: std::sync::LazyLock<reqwest::Result<reqwest::blocking::Client>> =
         std::sync::LazyLock::new(|| {
+            crate::web::tls();
             reqwest::blocking::Client::builder()
                 .no_proxy()
                 .connect_timeout(std::time::Duration::from_millis(300))
