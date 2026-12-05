@@ -2069,3 +2069,12 @@ test('the pin button keeps keyboard focus on the same chat after the list is red
   await f.context.pinChat('chat-a');
   assert.deepEqual(buttons, ['focus']);
 });
+
+test('a flashcards block becomes cards, and a due block asks leo for the due ones', () => {
+  const said = 'Here they are.\n\n```flashcards\nQ: What is $x$?\nA: A value.\nIt can change.\n\nQ: A front with no back\n\nq: What does BFS use?\na: A queue.\n```\n\n~~~Flashcards\ndue\n~~~\n\n```flashcards\nQ: Never closed\nA: So never shown';
+  assert.deepEqual(C.flashDecks(said), [
+    { due: false, cards: [{ front: 'What is $x$?', back: 'A value.\nIt can change.' }, { front: 'What does BFS use?', back: 'A queue.' }] },
+    { due: true, cards: [] },
+  ]);
+  assert.deepEqual(C.flashDecks('```js\nQ: no\nA: no\n```'), []);
+});

@@ -422,6 +422,7 @@
           i++;
         }
         i++;
+        if (state.cards && fence[2].toLowerCase() === 'flashcards') continue;
         if (fence[2].toLowerCase() === 'mermaid') {
           html += `<figure class="diagram"><pre class="diagram-src"><code>${escape(code.join('\n'))}</code></pre></figure>`;
           continue;
@@ -531,6 +532,7 @@
         first: options.first,
         rows: Boolean(options.rows),
         tools: Boolean(options.noteTools),
+        cards: Boolean(options.cards),
       });
     } finally {
       pictureDir = '';

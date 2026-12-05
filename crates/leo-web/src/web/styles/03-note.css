@@ -137,6 +137,7 @@
 .margin-pending[hidden] { display: none; }
 .margin-note[data-side="left"]:not([data-open]) .margin-said { text-align: right; }
 .margin-note[data-side="left"]:not([data-open]) .margin-foot { justify-content: flex-end; }
+.margin-note[data-side="left"]:not([data-open]) .margin-pending { justify-items: end; }
 .margin-quiet { position: absolute; left: 0; top: 0; display: flex; align-items: center; white-space: nowrap; pointer-events: none; font-family: var(--felix-letters); font-style: italic; font-size: var(--fs-sm); color: var(--faint); animation: fade .3s var(--ease-arrive) both; transition: opacity .5s var(--ease-exit); }
 .margin-quiet.leaving { opacity: 0; }
 .margin-note[data-resolved]:not([data-open]) { opacity: 1; }
@@ -241,6 +242,7 @@ textarea.set-input:focus { outline: 2px solid var(--focus); outline-offset: 1px;
 #margin-status { margin-left: auto; }
 .margin-mode-wrap { position: relative; flex: none; }
 .margin-instructions { margin: 0 0 16px; }
+.stance-chips { margin-top: 8px; }
 .writeup-pending { margin: 0 0 16px; }
 .writeup-pending .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .margin-mode-menu { position: absolute; z-index: 12; top: calc(100% + 6px); right: 0; width: min(260px, calc(100vw - 32px)); }
