@@ -230,7 +230,7 @@ Decided: one app, window only (2026-10-31).
   and a code block's Copy once it copied; `.writing` writes it on with `tick-write`.
 - Dropdowns: a `<select>` inside `.select-control`; select-menu.js turns every
   one into the app's menu (not under forced colours), keeping id, value and
-  `change`. Do not hand-build list menus.
+  `change`; a menu of more than 8 options gets a Filter field at its top. Do not hand-build list menus.
 - Text fields: `.field` (icon-led, sheets) or `.set-input` (Settings rows).
   Folder/Title/What do you want: `noteFields()` (uploads.js) in the upload
   sheet; the Record page draws the folder list (`folderOptions`) in a chip.
@@ -649,7 +649,7 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   `scroller`); `active` keeps body-focused keys, Select all and pastes in the focused pane. The pane
   clicked or focused last (`usePane`, capture `pointerdown`/`focusin`) is `state.session`,
   `marginPage`, Felix's note and the window title; an open chat keeps its messages. The divider is
-  `leoPaneResize` (`leo-beside-width`, 380 px each side, double-click halves, arrows) and the width
+  `leoPaneResize` (`leo-beside-width`, 380 px each side, double-click halves, arrows; a drag applies the latest width once per animation frame, so the window `resize` it raises fires at most once per frame) and the width
   control while split; `SPLIT_ROOM` (760) applies only while split: opening the split or Felix folds
   the explorer to its rail while the room is short (unfolding it then opens the narrow-window drawer,
   `side-drawer`, over both panes), and a window with less room closes beside ("Not enough room for two
@@ -1224,8 +1224,8 @@ notes (2026-11-08); one note per sentence (2026-11-09); no lost-place box
   untimed): each side's whole text is aligned word by word with what it said before, so a rewrite keeps
   every word in its own turn; new words go on in the side's latest turn until their sentence ends or the
   other side has said 12 words, then begin a new one. `transcript` is the same turns as `You: …` /
-  `Others: …` lines. Microphone and screen recordings stay plain text, since their speaker labels exist
-  only once saved.
+  `Others: …` lines. Microphone and screen recordings are plain text in paragraphs: a break after the first sentence end
+  once a paragraph holds 45 words, kept in `s.liveBreaks` across a trimmed head so `tailMerge` keeps its prefix.
 - Record page (2026-11-22, the owner's call: lectures and meetings share it; speaker UI only
   where speaker data exists; Start and the live controls stay red). Before Start: the title
   field first (`#rec-title`, note-title type, "Untitled recording"), then the event and folder
@@ -1266,7 +1266,7 @@ notes (2026-11-08); one note per sentence (2026-11-09); no lost-place box
   shown); Find in transcript (the server's matches and the page's row filter); `transcriptFlow`
   (recording.js) groups a page: with speakers (`speakersOf(head.speakers)`, not `Microphone`,
   `Computer audio` or empty) one turn per run of a speaker (tone dot, name, time once), else a
-  paragraph a minute with its time; typed points sit at their time as "Your point · …"; a run of
+  paragraph with its time, a new one after a 2 s gap between lines or once it has run 60 s (an older 5-minute passage is its own paragraph); typed points sit at their time as "Your point · …"; a run of
   passages with `echo: true` (missing is false) folds into "Hidden: N echo lines · Show"; the fold keeps its own speaker (`who`) and shows it as "You · echo", and `sourceMatch` opens a fold (`showEcho`) before scrolling to a match inside it. Tones
   come from `head.speakers` order (`toneOf`: You in ink, others `--hue-0`, `-1`, `-4`, …), so
   paging never recolours. The transcript only shows (2026-11-26, the owner's call): each line is a

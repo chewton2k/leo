@@ -1410,7 +1410,7 @@ compact anchors stay in a separate gutter, never a mascot over the passage.
   recording if you close the window" tip, and Felix's before-start questions under it
   (2026-11-25, the owner's round 2 approval).
 
-- Record warns before Start (`/api/record` `checks` from `Housekeeper::checks`: `speech`, `writing`, `headset`, each cheap, never opening the microphone): the `.rec-checks` rows above Start, which stays enabled; the headset line shows only for Call. A denied microphone (`desktopApp.permissions`, passed to recording.js as `deps.desktop`) says so under the live title with Open System Settings; Call fills an empty "What do you want" with `MEETING_WANTS`.
+- Record warns before Start (`/api/record` `checks` from `Housekeeper::checks`: `speech`, `writing`, `headset`, each cheap, never opening the microphone): the `.rec-checks` rows above Start, which stays enabled; the headset line shows only for Call. A denied microphone (`desktopApp.permissions`, passed to recording.js as `deps.desktop`) says so under the live title with Open System Settings; Call fills an empty "What do you want" with `MEETING_WANTS`, and leaving Call clears it again while it still holds exactly that text and no calendar event is chosen. The before-start Felix questions carry a faint "Ask Felix" label.
 
 - Live transcript (2026-11-21, the user's call): every second only the new words are
   added to the Transcript tab; the words already shown stay put, so a selection and the

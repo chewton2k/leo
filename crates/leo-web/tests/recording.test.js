@@ -221,17 +221,20 @@ test('a denied microphone is said plainly with a way to the system settings', ()
 });
 
 test('choosing Call fills an empty want and never overwrites typed text', () => {
-  const pick = (kind, typed) => {
+  const pick = (kind, typed, event = null) => {
     const wants = { value: typed };
     const headset = { hidden: true };
     const box = { querySelector: (at) => ({ 'input[name="rec-kind"]:checked': { value: kind }, '#rec-headset': headset, '#rec-wants': wants })[at] };
-    piece('pickKind', 'idleForm', 'pickKind', { MEETING_WANTS: L.MEETING_WANTS, redrawSpeakers: () => {} })(box, true);
+    piece('pickKind', 'idleForm', 'pickKind', { s: { event }, MEETING_WANTS: L.MEETING_WANTS, redrawSpeakers: () => {} })(box, true);
     return { wants: wants.value, headset: headset.hidden };
   };
   assert.deepEqual(pick('call', ''), { wants: L.MEETING_WANTS, headset: false });
   assert.deepEqual(pick('call', '  '), { wants: L.MEETING_WANTS, headset: false });
   assert.equal(pick('call', 'only the exam').wants, 'only the exam');
   assert.deepEqual(pick('microphone', ''), { wants: '', headset: true });
+  assert.equal(pick('microphone', L.MEETING_WANTS).wants, '', 'leaving Call clears the meeting wording');
+  assert.equal(pick('screen', 'only the exam').wants, 'only the exam');
+  assert.equal(pick('microphone', L.MEETING_WANTS, 0).wants, L.MEETING_WANTS, 'a chosen event keeps it');
 });
 
 test('a meeting prompt preselects Call and its event and fills the meeting wording without starting', () => {
@@ -462,6 +465,25 @@ test('a long recording keeps a handful of transcript nodes, and never folds unde
   assert.equal(text.textContent, s.view.transcript);
 });
 
+test('a live lecture breaks into paragraphs at a sentence end after 45 words, and the breaks hold when the head is trimmed', () => {
+  const { text, box, document } = fakeTranscript();
+  const s = { view: { state: 'recording', transcript: '' } };
+  const selection = { isCollapsed: true, containsNode: () => true };
+  const show = piece('showTranscript', 'draw', 'showTranscript', { s, root: { document, getSelection: () => selection }, tailMerge: L.tailMerge });
+  const long = `${Array.from({ length: 45 }, (_, i) => `w${i}`).join(' ')}. Short one.`;
+  s.view.transcript = `${long} Then more`;
+  show(box);
+  assert.equal(text.textContent, `${long.replace('w44. ', 'w44.\n\n')} Then more`);
+  const first = text.kids[0];
+  s.view.transcript = `${long} Then more words`;
+  show(box);
+  assert.equal(text.kids[0], first, 'the paragraph already shown is kept');
+  s.view.transcript = s.view.transcript.slice(12);
+  show(box);
+  assert.equal(text.textContent, `${long.slice(12).replace('w44. ', 'w44.\n\n')} Then more words`);
+  assert.equal(text.kids[0], first, 'a trimmed head keeps the break where it was');
+});
+
 function fakeElement(tag) {
   const el = { tag, className: '', kids: [], parent: null, tone: '', scrollTop: 0, scrollHeight: 0, clientHeight: 0, style: { setProperty: (_, tone) => { el.tone = tone; } } };
   const adopt = (node) => Object.assign(typeof node === 'string' ? fakeText(node) : node, { parent: el });
@@ -660,21 +682,23 @@ test('a meeting groups lines into turns and folds echo lines without starting a 
   assert.equal(flow.groups[1].items[1].who, 'You', 'a fold inside the other side\'s turn keeps the microphone side as its speaker');
 });
 
-test('a lecture makes one paragraph a minute and a missing echo field counts as not echo', () => {
-  const p = (seq, at) => [seq, { start_secs: at, end_secs: at + 5, text: String(seq), speaker: 'Microphone' }];
-  const flow = L.transcriptFlow([p(1, 3), p(2, 50), p(3, 60), p(4, 179)], [], ['Microphone']);
+test('a lecture starts a paragraph after a two second pause or a minute of speech, and a missing echo field counts as not echo', () => {
+  const p = (seq, at, end) => [seq, { start_secs: at, end_secs: end, text: String(seq), speaker: 'Microphone' }];
+  const flow = L.transcriptFlow([p(1, 3, 6), p(2, 7, 12), p(3, 14, 20), p(4, 21, 40), p(5, 41, 73), p(6, 74, 80)], [], ['Microphone']);
   assert.equal(flow.meeting, false);
-  assert.deepEqual(flow.groups.map((g) => [g.at, g.items.map((i) => i.passage[0])]), [[3, [1, 2]], [60, [3]], [179, [4]]]);
+  assert.deepEqual(flow.groups.map((g) => [g.at, g.items.map((i) => i.passage[0])]), [[3, [1, 2]], [14, [3, 4, 5]], [74, [6]]]);
+  const old = L.transcriptFlow([p(1, 0, 300), p(2, 300, 600), p(3, 600, 612)], [], ['Microphone']);
+  assert.deepEqual(old.groups.map((g) => [g.at, g.items.map((i) => i.passage[0])]), [[0, [1]], [300, [2]], [600, [3]]], 'an older recording keeps a paragraph per five-minute part');
 });
 
-test('a lecture draws a typed point under its own minute, not under the minute before', () => {
-  const p = (seq, at) => [seq, { start_secs: at, end_secs: at + 5, text: String(seq), speaker: 'Microphone' }];
-  const flow = L.transcriptFlow([p(1, 3), p(2, 50), p(3, 130)], [[9, { at_secs: 95, text: 'point' }]], ['Microphone']);
-  assert.deepEqual(flow.groups.map((g) => [g.at, g.items.map((i) => (i.passage || i.point)[0])]), [[3, [1, 2]], [95, [9]], [130, [3]]]);
+test('a lecture draws a typed point after a minute of speech at the start of the next paragraph', () => {
+  const p = (seq, at, end) => [seq, { start_secs: at, end_secs: end, text: String(seq), speaker: 'Microphone' }];
+  const flow = L.transcriptFlow([p(1, 3, 48), p(2, 49, 94), p(3, 96, 130)], [[9, { at_secs: 95, text: 'point' }]], ['Microphone']);
+  assert.deepEqual(flow.groups.map((g) => [g.at, g.items.map((i) => (i.passage || i.point)[0])]), [[3, [1, 2]], [95, [9, 3]]]);
 });
 
 test('a pause is marked between the lines on either side of it, with how long it lasted', () => {
-  const p = (seq, at) => [seq, { start_secs: at, end_secs: at + 5, text: String(seq), speaker: 'Microphone' }];
+  const p = (seq, at) => [seq, { start_secs: at, end_secs: at + 25, text: String(seq), speaker: 'Microphone' }];
   const trace = [
     { at: '2026-11-25T17:08:34Z', stage: 'capture', detail: 'Recording started' },
     { at: '2026-11-25T17:10:00Z', stage: 'paused', detail: '30.0' },

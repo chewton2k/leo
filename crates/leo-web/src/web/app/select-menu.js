@@ -1,4 +1,5 @@
 const SELECT_MENU_SCOPE = '.select-control > select';
+const SELECT_MENU_FIND_FROM = 8;
 let selectMenuIds = 0, selectMenuRefocus = null;
 
 function selectMenuKeyOf(select) {
@@ -76,17 +77,26 @@ function keepSelectMenu(box, next) {
 }
 
 function selectMenuOptions(list) {
-  return [...list.querySelectorAll('.select-menu-option:not([aria-disabled="true"])')];
+  return [...list.querySelectorAll('.select-menu-option:not([aria-disabled="true"], [hidden])')];
 }
 
 function openSelectMenu(button) {
   const box = button.parentElement, select = box.querySelector(':scope > select'), list = box.querySelector(':scope > .select-menu');
   if (!select || !list || select.disabled) return;
   closeSelectMenus(list);
-  list.innerHTML = [...select.options].map((option, index) => {
+  const rows = [...select.options].map((option, index) => {
     const on = option.selected;
     return `<div class="select-menu-option${on ? ' on' : ''}" role="option" id="${list.id}-${index}" data-index="${index}" aria-selected="${on}"${option.disabled ? ' aria-disabled="true"' : ''}><span>${esc(option.textContent)}</span>${on ? ICON.check : ''}</div>`;
   }).join('');
+  const find = select.options.length > SELECT_MENU_FIND_FROM;
+  button.setAttribute('aria-controls', find ? `${list.id}-rows` : list.id);
+  if (find) {
+    list.removeAttribute('role');
+    list.innerHTML = `<input class="select-menu-find" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${list.id}-rows" aria-label="Filter" placeholder="Filter" autocomplete="off" spellcheck="false"><div class="select-menu-rows" id="${list.id}-rows" role="listbox" aria-label="${esc(list.getAttribute('aria-label') || '')}">${rows}</div><p class="select-menu-none" hidden>Nothing matches</p>`;
+  } else {
+    list.setAttribute('role', 'listbox');
+    list.innerHTML = rows;
+  }
   const bounds = button.closest('.sheet')?.getBoundingClientRect() || { top: 0, bottom: innerHeight };
   const room = bounds.bottom - button.getBoundingClientRect().bottom;
   list.classList.toggle('up', room < Math.min(280, list.scrollHeight + 16) && button.getBoundingClientRect().top - bounds.top > room);
@@ -94,7 +104,7 @@ function openSelectMenu(button) {
   unfold(list, button);
   cascade(list);
   list.tabIndex = -1;
-  list.focus({ preventScroll: true });
+  (list.querySelector('.select-menu-find') || list).focus({ preventScroll: true });
   activateSelectOption(list, list.querySelector('.select-menu-option.on') || selectMenuOptions(list)[0]);
 }
 
@@ -115,9 +125,10 @@ function closeSelectMenu(list, refocus) {
 
 function activateSelectOption(list, option) {
   for (const other of list.querySelectorAll('.select-menu-option.active')) other.classList.remove('active');
-  if (!option) return;
+  const owner = list.querySelector('.select-menu-find') || list;
+  if (!option) { owner.removeAttribute('aria-activedescendant'); return; }
   option.classList.add('active');
-  list.setAttribute('aria-activedescendant', option.id);
+  owner.setAttribute('aria-activedescendant', option.id);
   option.scrollIntoView({ block: 'nearest' });
 }
 
@@ -156,10 +167,12 @@ function listKeyTarget(items, current, e, label = (el) => el.textContent) {
   return null;
 }
 function selectMenuKey(list, e) {
+  const typing = e.target.matches?.('.select-menu-find');
+  if (typing && e.isComposing) return;
   const options = selectMenuOptions(list);
   const current = options[options.indexOf(list.querySelector('.select-menu-option.active'))];
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickSelectOption(list, current); return; }
-  const to = listKeyTarget(options, current, e);
+  if (e.key === 'Enter' || (e.key === ' ' && !typing)) { e.preventDefault(); pickSelectOption(list, typing ? current || options[0] : current); return; }
+  const to = typing && !e.key.startsWith('Arrow') ? null : listKeyTarget(options, current, e);
   if (to) { e.preventDefault(); activateSelectOption(list, to); return; }
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSelectMenu(list, true); }
   else if (e.key === 'Tab') closeSelectMenu(list, false);
@@ -174,10 +187,19 @@ document.addEventListener('click', (e) => {
   }
   const option = e.target.closest?.('.select-menu-option');
   if (option) { pickSelectOption(option.closest('.select-menu'), option); return; }
+  if (e.target.closest?.('.select-menu-find')) return;
   closeSelectMenus();
 });
 document.addEventListener('mousedown', (e) => {
-  if (e.target.closest?.('.select-menu-button, .select-menu')) e.preventDefault();
+  if (e.target.closest?.('.select-menu-button, .select-menu') && !e.target.closest('.select-menu-find')) e.preventDefault();
+});
+document.addEventListener('input', (e) => {
+  const field = e.target.closest?.('.select-menu-find');
+  if (!field) return;
+  const list = field.closest('.select-menu'), wanted = field.value.trim().toLowerCase();
+  for (const option of list.querySelectorAll('.select-menu-option')) option.hidden = !option.textContent.toLowerCase().includes(wanted);
+  list.querySelector('.select-menu-none').hidden = !!list.querySelector('.select-menu-option:not([hidden])');
+  activateSelectOption(list, (!wanted && list.querySelector('.select-menu-option.on')) || selectMenuOptions(list)[0]);
 });
 document.addEventListener('mousemove', (e) => {
   const option = e.target.closest?.('.select-menu-option');
