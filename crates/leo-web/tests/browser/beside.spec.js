@@ -749,7 +749,7 @@ test('a wiki link or a related note inside the right pane opens in the right pan
     box.hidden = false;
     box.innerHTML = `<div class="related-list"><a class="list-row related-row" href="#/n/${encodeURIComponent(id)}"><span class="related-title">Fourth</span></a></div>`;
   }, d.id);
-  await page.locator('#beside .related-row').click();
+  await page.locator('#beside #related .related-row').click();
   await expect(page.locator('#beside #title')).toHaveText(d.title);
   await expect(page.locator('#app #title')).toHaveText(a.title);
   expect(new URL(page.url()).hash).toBe(`#/n/${a.id}`);
