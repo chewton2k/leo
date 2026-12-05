@@ -295,7 +295,7 @@ or runs inference; the one exception is Silero VAD (CPU-only, in the app process
 written to `models_dir()/vad` from embedded bytes and compared before use, one
 `Model` per detector). Framed JSON/PCM, queues, stderr and deadlines are bounded;
 crashes/hangs are reaped and retried once (CPU after GPU). The Rust binding and
-native sys crate are both pinned to exactly 0.5.1 (pre-1.0 patch versions are
+native sys crate are both pinned to exactly 0.5.2 (pre-1.0 patch versions are
 not ABI-compatible). Filesystem/native work stays outside application mutexes.
 
 ### Ollama (`ollama.rs`)
@@ -342,8 +342,7 @@ XDG, CODEX_HOME, CLAUDE_CONFIG_DIR, OS/PATH, certificate settings and the Linux
 D-Bus address. An ambient API key cannot replace the CLI login.
 
 Allowed tools: Claude Code gets WebSearch and nothing else (its Read tool is not
-confined, and WebFetch could send notes to a URL); Codex keeps its web search and
-gets `--disable` for every `CODEX_OFF` feature that `codex features list` reports
+confined, and WebFetch could send notes to a URL); Codex keeps its web search. The pages a provider reports opening (`agent_cli::pages_of`: Claude's WebSearch results, Codex's web_search items) ride `Spent.pages` (2026-12-05, the user's call); none reported, none listed. Codex gets `--disable` for every `CODEX_OFF` feature that `codex features list` reports
 (unknown names make Codex fail; cached per program by canonical path and mtime),
 including `memories` and `daemon_auto_start`. Never disable `code_mode_host`,
 `unified_exec` or `shell_snapshot` (every reply came back empty). Watchdog:

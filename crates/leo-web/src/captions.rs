@@ -17,13 +17,19 @@ pub struct Picture {
 
 pub type Seer = Arc<dyn Fn(&str, &str, Vec<Picture>) -> Result<String> + Send + Sync>;
 
+pub type Ocr = Arc<dyn Fn(&[u8]) -> Result<String> + Send + Sync>;
+
 pub const DESCRIBE: &str = "You describe pictures from someone's study notes for a reader who cannot see them. Say what kind of picture it is, then its content: any text, labels and numbers, the structure of a diagram, a chart's axes and trend, code, or the steps shown, and what it explains. Use interpretable language. Two to six sentences. Reply with the description only.";
 const MOST_PICTURE_BYTES: u64 = 20 * 1024 * 1024;
 const RETRY_FAILED_AFTER: Duration = Duration::from_secs(60 * 60);
 const PRUNE_EVERY: Duration = Duration::from_secs(60 * 60);
+const MOST_TEXT_PIXELS: u64 = 50_000_000;
+const CAPTIONS: (&str, &str) = ("captions", "caption");
+const TEXTS: (&str, &str) = ("picture_text", "text");
 
 pub struct Captions {
     db: Arc<crate::db::Db>,
+    kept: (&'static str, &'static str),
     failed: Mutex<HashMap<String, Instant>>,
     pruned: Mutex<Option<Instant>>,
     wait: Duration,
@@ -33,8 +39,19 @@ pub struct Captions {
 
 impl Captions {
     pub fn for_notes(notes_dir: &Path) -> Captions {
-        let base = crate::db::beside_of(notes_dir, None);
-        Captions::at(base.join(leo_core::paths::own::CAPTIONS))
+        Captions::at(Captions::beside(notes_dir))
+    }
+
+    pub fn texts_for_notes(notes_dir: &Path) -> Captions {
+        Captions::texts_at(Captions::beside(notes_dir))
+    }
+
+    fn beside(notes_dir: &Path) -> PathBuf {
+        crate::db::beside_of(notes_dir, None).join(leo_core::paths::own::CAPTIONS)
+    }
+
+    pub fn texts_at(path: PathBuf) -> Captions {
+        Captions::kept_in(crate::db::beside(&path), TEXTS)
     }
 
     pub fn at(path: PathBuf) -> Captions {
@@ -57,8 +74,13 @@ impl Captions {
                 crate::db::put_aside(&path);
             }
         }
+        Captions::kept_in(db, CAPTIONS)
+    }
+
+    fn kept_in(db: Arc<crate::db::Db>, kept: (&'static str, &'static str)) -> Captions {
         Captions {
             db,
+            kept,
             failed: Mutex::default(),
             pruned: Mutex::default(),
             wait: RETRY_FAILED_AFTER,
@@ -97,9 +119,12 @@ impl Captions {
         use rusqlite::OptionalExtension;
         self.db
             .with(|c| {
-                c.query_row("SELECT caption FROM captions WHERE key = ?1", [key], |r| {
-                    r.get(0)
-                })
+                let (table, column) = self.kept;
+                c.query_row(
+                    &format!("SELECT {column} FROM {table} WHERE key = ?1"),
+                    [key],
+                    |r| r.get(0),
+                )
                 .optional()
             })
             .ok()
@@ -107,9 +132,10 @@ impl Captions {
     }
 
     pub fn put(&self, key: String, caption: String) {
+        let (table, column) = self.kept;
         let _ = self.db.with(|c| {
             c.execute(
-                "INSERT OR REPLACE INTO captions (key, caption) VALUES (?1, ?2)",
+                &format!("INSERT OR REPLACE INTO {table} (key, {column}) VALUES (?1, ?2)"),
                 [&key, &caption],
             )
         });
@@ -119,7 +145,7 @@ impl Captions {
     fn keys(&self) -> HashSet<String> {
         self.db
             .with(|c| {
-                let mut statement = c.prepare("SELECT key FROM captions")?;
+                let mut statement = c.prepare(&format!("SELECT key FROM {}", self.kept.0))?;
                 let keys = statement
                     .query_map([], |r| r.get(0))?
                     .collect::<rusqlite::Result<HashSet<String>>>();
@@ -151,17 +177,50 @@ impl Captions {
         let _ = self.db.with(|c| {
             let tx = c.transaction()?;
             for key in stale {
-                tx.execute("DELETE FROM captions WHERE key = ?1", [key])?;
+                tx.execute(
+                    &format!("DELETE FROM {} WHERE key = ?1", self.kept.0),
+                    [key],
+                )?;
             }
             tx.commit()
         });
         self.moved();
     }
 
+    pub fn found(&self, words: &[(String, usize)]) -> Vec<PathBuf> {
+        let (table, column) = self.kept;
+        let rows: Vec<(String, String)> = self
+            .db
+            .with(|c| {
+                let mut statement = c.prepare(&format!(
+                    "SELECT key, {column} FROM {table} WHERE {column} <> ''"
+                ))?;
+                let rows = statement
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>();
+                rows
+            })
+            .unwrap_or_default();
+        rows.into_iter()
+            .filter(|(_, text)| {
+                let text = crate::chat::flat(text);
+                !words.is_empty() && words.iter().all(|(word, _)| text.contains(word.as_str()))
+            })
+            .filter_map(|(key, _)| {
+                let path = PathBuf::from(key.rsplitn(3, ':').nth(2)?);
+                (key_of(&path)? == key).then_some(path)
+            })
+            .collect()
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.db
-            .with(|c| c.query_row("SELECT COUNT(*) FROM captions", [], |r| r.get::<_, i64>(0)))
+            .with(|c| {
+                c.query_row(&format!("SELECT COUNT(*) FROM {}", self.kept.0), [], |r| {
+                    r.get::<_, i64>(0)
+                })
+            })
             .map_or(0, |n| n.max(0) as usize)
     }
 
@@ -231,6 +290,23 @@ pub fn picture(path: &Path) -> Option<Picture> {
     let bytes = std::fs::read(path).ok()?;
     let mime = attachments::mime_of(attachments::kind_of(&bytes)?)?.to_string();
     Some(Picture { mime, bytes })
+}
+
+pub fn read_text(path: &Path, texts: &Captions, ocr: &Ocr) -> Option<String> {
+    let key = key_of(path)?;
+    if let Some(text) = texts.get(&key) {
+        return Some(text);
+    }
+    let fits = |picture: &Picture| {
+        attachments::dimensions(&picture.bytes)
+            .is_none_or(|(w, h)| u64::from(w) * u64::from(h) <= MOST_TEXT_PIXELS)
+    };
+    let text = match picture(path).filter(fits) {
+        Some(picture) => ocr(&picture.bytes).ok()?.trim().to_string(),
+        None => String::new(),
+    };
+    texts.put(key, text.clone());
+    Some(text)
 }
 
 pub fn uncaptioned(

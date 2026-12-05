@@ -87,6 +87,10 @@ CREATE TABLE IF NOT EXISTS captions (
     key TEXT PRIMARY KEY,
     caption TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS picture_text (
+    key TEXT PRIMARY KEY,
+    text TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS vectors (
     note TEXT NOT NULL,
     at INTEGER NOT NULL,

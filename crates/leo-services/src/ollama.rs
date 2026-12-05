@@ -194,6 +194,7 @@ pub fn pull(
     if !crate::health::port_open(base_url) {
         bail!("Ollama isn't running. Open the Ollama app, then try again.");
     }
+    crate::web::tls();
     let response = reqwest::blocking::Client::builder()
         .no_proxy()
         .connect_timeout(Duration::from_millis(300))
@@ -399,6 +400,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(100));
             }
         });
+        crate::web::tls();
         let response = reqwest::blocking::Client::builder()
             .timeout(Duration::from_millis(300))
             .build()

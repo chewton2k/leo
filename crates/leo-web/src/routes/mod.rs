@@ -41,7 +41,7 @@ use crate::routes::notes::{
     create_dir, create_note, delete_note, get_note, get_rev, list_folders, list_notes,
     list_unopened, move_dir, move_note, note_opened, rename_dir, search_notes, update_note,
 };
-use crate::routes::pictures::{get_picture, put_picture};
+use crate::routes::pictures::{get_picture, get_picture_text, put_picture};
 use crate::routes::settings::{change_setting, get_settings, test_setting};
 use crate::routes::trash::{
     delete_from_trash, list_trash, move_to_trash, restore_many, restore_note,
@@ -245,7 +245,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/app.js", script(assets::APP_JS))
         .route("/markdown.js", script(assets::MARKDOWN_JS))
         .route(assets::MERMAID_PATH, get(assets::mermaid_js))
-        .route("/vendor/katex-0.16.47/{*path}", get(assets::katex_file))
+        .route("/vendor/katex-0.19.1/{*path}", get(assets::katex_file))
         .route("/vendor/fonts-5.3.0/{*path}", get(assets::font_file))
         .route("/editing.js", script(assets::EDITING_JS))
         .route("/doc.js", script(assets::DOC_JS))
@@ -313,6 +313,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/api/activity", get(activity))
         .route("/api/visible", post(page_visible))
         .route("/api/image", get(get_picture))
+        .route("/api/image/text", get(get_picture_text))
         .route(
             "/api/pictures/{name}",
             axum::routing::put(put_picture).layer(axum::extract::DefaultBodyLimit::disable()),

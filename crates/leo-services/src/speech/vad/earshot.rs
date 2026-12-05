@@ -38,12 +38,12 @@ impl EarshotVad {
 
         Ok(
             if frame.iter().all(|sample| (-1.0..=1.0).contains(sample)) {
-                self.engine.predict_f32(frame)
+                self.engine.predict(frame).as_f32()
             } else {
                 for (clamped, sample) in self.clamped_frame.iter_mut().zip(frame) {
                     *clamped = sample.clamp(-1.0, 1.0);
                 }
-                self.engine.predict_f32(&self.clamped_frame)
+                self.engine.predict(self.clamped_frame).as_f32()
             },
         )
     }

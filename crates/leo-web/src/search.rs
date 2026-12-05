@@ -14,6 +14,7 @@ use crate::search_index::Candidates;
 pub enum Why {
     Idea(String),
     Summary,
+    Picture,
     Meaning,
 }
 
@@ -253,6 +254,37 @@ pub fn search_with<'a>(
         })
         .collect();
     finish(store, query, hits)
+}
+
+pub fn with_pictures<'a>(
+    store: &'a Store,
+    mut hits: Vec<Hit<'a>>,
+    pictured: &[std::path::PathBuf],
+) -> Vec<Hit<'a>> {
+    let names: Vec<String> = pictured
+        .iter()
+        .filter_map(|p| p.file_name()?.to_str())
+        .flat_map(|name| [name.to_string(), name.replace(' ', "%20")])
+        .collect();
+    if names.is_empty() {
+        return hits;
+    }
+    let mut taken: HashSet<&str> = hits.iter().map(|h| h.note.id.as_str()).collect();
+    for note in &store.notes {
+        if names.iter().any(|name| note.body.contains(name.as_str()))
+            && !taken.contains(note.id.as_str())
+            && crate::captions::pictures_of(&store.notes_dir, &note.directory, &note.body)
+                .iter()
+                .any(|(_, path)| pictured.contains(path))
+        {
+            taken.insert(&note.id);
+            hits.push(Hit {
+                note,
+                why: Some(Why::Picture),
+            });
+        }
+    }
+    hits
 }
 
 pub fn with_meaning<'a>(

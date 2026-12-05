@@ -623,7 +623,7 @@ test.describe('editing like Obsidian', () => {
 test.describe('math', () => {
   test('LaTeX in a note and in Felix is drawn as math, with its fonts', async ({ page }) => {
     const fonts = [];
-    page.on('response', (r) => { if (r.url().includes('/vendor/katex-0.16.47/fonts/')) fonts.push(r.status()); });
+    page.on('response', (r) => { if (r.url().includes('/vendor/katex-0.19.1/fonts/')) fonts.push(r.status()); });
     const body = 'Energy is $E = mc^2$, not $5.\n\n$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$';
     const note = await (await page.request.post('/api/notes', { data: { title: `Math ${test.info().project.name}`, body } })).json();
     await page.goto(`/#/n/${note.id}`);
@@ -2088,6 +2088,40 @@ test.describe('pictures', () => {
     await expect.poll(async () => (await (await page.request.get(`/api/notes/${note.id}`)).json()).body).toMatch(/^Before the picture\.\n\n!\[Pasted picture\]\(attachments\/\d{8}-\d{6}-pasted-1\.png\)$/);
     await page.reload();
     await expect.poll(() => page.locator('#doc img.note-img').evaluate((el) => el.naturalWidth)).toBe(320);
+  });
+
+  test('text found in a pasted picture shows under it, copies and finds the note', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const word = `whiteboard${test.info().project.name}`;
+    const said = `Bellman-Ford relaxes V−1 times\n${word}`;
+    const note = await (await page.request.post('/api/notes', { data: { title: `Photo ${test.info().project.name}`, body: 'Lecture board.' } })).json();
+    await page.goto(`/#/n/${note.id}`);
+    await expect(page.locator('#doc')).toContainText('Lecture board.');
+    await page.evaluate(async (said) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 200;
+      canvas.getContext('2d').fillRect(0, 0, 320, 200);
+      const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const data = new DataTransfer();
+      data.items.add(new File([png, `leo-text:${said}`], 'whiteboard.png', { type: 'image/png' }));
+      const el = document.querySelector('#doc');
+      el.focus();
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, said);
+    const found = page.locator('#doc .pic-text');
+    await expect(found.locator('.pic-text-open')).toHaveAttribute('aria-expanded', 'false');
+    await expect(found.locator('.pic-text-said')).toBeHidden();
+    await found.locator('.pic-text-open').click();
+    await expect(found.locator('.pic-text-said')).toBeVisible();
+    await expect(found.locator('.pic-text-said')).toHaveAttribute('data-text', said);
+    await expect(page.locator('#doc .blk.editing')).toHaveCount(0);
+    await found.locator('.pic-text-copy').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(said);
+    await expect.poll(async () => (await (await page.request.get(`/api/notes/${note.id}`)).json()).body).toMatch(/whiteboard\.png\)$/);
+    await page.goto(`/#/search/${word}`);
+    const card = page.locator(`#app .card[data-id="${note.id}"]`);
+    await expect(card.locator('.card-why')).toHaveText('In the text of a picture');
   });
 
   test('copying text with one picture puts text, html and a png on the clipboard, and pasting that into Felix adds only the text', async ({ page, context }) => {
@@ -7473,6 +7507,71 @@ test.describe('round 2 redesign', () => {
     await expect(page.locator('#doc')).toBeVisible();
     expect(await page.evaluate(() => window.leoFades)).toBe(1);
   });
+});
+
+const ndjson = (events) => ({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: events.map((e) => JSON.stringify(e)).join('\n') + '\n' });
+
+test('Felix suggests one line to remember, saves nothing until Keep, and does not repeat a dismissed line', async ({ page }) => {
+  const tag = `s${Date.now()}`;
+  const worked = `You prefer worked examples ${tag}.`;
+  const short = `You like short answers ${tag}.`;
+  const suggest = (line) => ({ kind: 'remember', summary: `Remember “${line}”`, line });
+  const replies = [[worked, 'Here is a worked example.'], [worked, 'Another worked example.'], [short, 'Short version: use a queue.']];
+  let turn = 0;
+  await page.route('**/api/chat', (route) => {
+    const [line, say] = replies[turn++];
+    return route.fulfill(ndjson([{ sources: [] }, { proposal: suggest(line) }, { t: say }, { done: true }]));
+  });
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  const chat = page.locator('#chat');
+  const send = async (text) => { await chat.locator('#chat-input').fill(text); await chat.locator('#chat-input').press('Enter'); };
+  await send('show me an example');
+  const first = chat.locator('.msg.leo').last();
+  await expect(first.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${worked}`);
+  await expect(first.locator('[data-chat="apply"]')).toHaveText('Keep');
+  await expect(first.locator('[data-chat="dismiss"]')).toHaveText('Dismiss');
+  expect((await (await page.request.get('/api/memory')).json()).lines.some((l) => l.line.includes(tag))).toBe(false);
+  await first.locator('[data-chat="dismiss"]').click();
+  await expect(first.locator('.proposal-done')).toHaveText('Dismissed');
+  await send('another one');
+  await expect(chat.locator('.msg.leo').last()).toContainText('Another worked example.');
+  await expect(chat.locator('.msg.leo').last().locator('.proposal')).toHaveCount(0);
+  await send('and a short one');
+  const third = chat.locator('.msg.leo').last();
+  await expect(third.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${short}`);
+  await page.goto('/#/settings/memory');
+  const card = page.locator('[data-find="felix-memory"]');
+  await expect(card).toContainText(`Felix suggests remembering: ${short}`);
+  await expect(card).not.toContainText(worked);
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/chats\//.test(r.url()));
+  await card.getByRole('button', { name: 'Keep', exact: true }).click();
+  await saved;
+  await expect(card.locator('.memory-line', { hasText: short })).toBeVisible();
+  const kept = (await (await page.request.get('/api/memory')).json()).lines;
+  expect(kept.filter((l) => l.line.includes(tag)).map((l) => l.line)).toEqual([short]);
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  await expect(chat.locator('.msg.leo').last().locator('.proposal-done')).toContainText('Kept');
+  for (const l of kept.filter((x) => x.line.includes(tag))) await page.request.delete(`/api/memory/${l.id}`);
+});
+
+test('an answer lists the pages the provider reported opening under Looked at', async ({ page }) => {
+  await page.route('**/api/chat', (route) => route.fulfill(ndjson([{ sources: [] }, { t: 'Argon2id won the Password Hashing Competition.' }, { spent: { by: 'Claude Code', model: 'claude-sonnet-5-5', input: 10, output: 5, plan: true, steps: 1, pages: ['https://www.password-hashing.net/', 'https://en.wikipedia.org/wiki/Argon2', 'https://www.password-hashing.net/#argon2'] } }, { done: true }])));
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  const chat = page.locator('#chat');
+  await chat.locator('#chat-input').fill('what is argon2id?');
+  await chat.locator('#chat-input').press('Enter');
+  const answer = chat.locator('.msg.leo').last();
+  await expect(answer.locator('.msg-looked')).toHaveText('Looked at: password-hashing.net · en.wikipedia.org');
+  const links = answer.locator('.msg-looked a');
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveAttribute('href', 'https://www.password-hashing.net/');
+  await expect(links.first()).toHaveAttribute('target', '_blank');
+  await page.reload();
+  await page.locator('#chat-toggle').click();
+  await expect(chat.locator('.msg.leo').last().locator('.msg-looked a')).toHaveCount(2);
 });
 
 test('a note lists the notes that link to it under Linked mentions', async ({ page }) => {

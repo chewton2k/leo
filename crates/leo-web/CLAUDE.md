@@ -85,7 +85,7 @@ directory with `keep()` just to pass its path to a fixture.
   chat-save, import, picture, preferences and dictation routes keep their own limits.
 - Page CSP: no inline JS (`script-src 'self'`), `data:` images, `frame-src
   'self'` (original viewer), `font-src 'self'` (KaTeX and the bundled
-  fonts). Mermaid 11.17.2, KaTeX 0.16.47 and the latin
+  fonts). Mermaid 12.4.1, KaTeX 0.19.1 and the latin
   variable fonts Instrument Sans (note titles and text, `--writing-font`, roman and italic) and
   Newsreader (Felix's margin voice, `--voice`, roman and italic; SIL OFL,
   @fontsource-variable 5.3.0) are vendored under `web/vendor/` (served
@@ -510,6 +510,24 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   name pictures. Saved chat rows carry quiz and study content. Typed recording
   points live in session or transcript files. The pass scans outside the notes
   lock and checks counts, revisions and the saved file digest before deletion).
+- Text in pictures (2026-12-04, the user's call): `GET /api/image/text?path&from` answers
+  `{text}` from leo.db `picture_text` (`captions::Captions::texts_for_notes`, the captions
+  code with its own table, keyed like captions by path, size and modified time, so a changed
+  picture is read again and a gone one is dropped by `forget_stale` on the dependents tick;
+  rows are never per note, so they follow the picture through trash, restore and delete).
+  A picture not read yet is read then through `Powers.ocr` (bytes → text; `read_text`),
+  one at a time (`AppState.reading_pictures`), on a blocking worker; past 20 MB or 50
+  megapixels it counts as no text; an empty answer is kept so it is not asked again, a
+  failure is not. Pictures are read lazily when a note shows them, never on idle: the page asks
+  per picture, one request at a time (`pictureText` in core.js, `leoDoc.mount`'s
+  `pictureText`). Under the picture, `.pic-text` (no text nodes: the label is `aria-label`
+  drawn by `::after`, the text `data-text`, so the caret and margin maths never see it) is a
+  "Text found" disclosure, closed by default, with an icon Copy (`copyCode`'s tick); no text,
+  nothing shown. Search: `Captions::found` lists current pictures whose text holds every
+  query word, and `search::with_pictures` adds the notes that show them after the text
+  matches, `why: {kind: "picture"}` ("In the text of a picture"); Felix's search_notes too.
+  A new reading drops the kept search. The test server's fake reads text after a
+  `leo-text:` marker appended to a picture's bytes, so other tests' pictures have none.
 - Browsing never calls an AI. The explorer is the only folder listing: `#/` is
   an empty workspace, legacy `#/f/<path>` selects the folder then replaces the
   hash with `#/`. Explorer actions capture their target before opening a menu
@@ -763,7 +781,7 @@ read (root CLAUDE.md, 2026-11-17).
   outside the slot mutex and off async workers. Only unchanged history plus the
   last reply/new message can continue. Automatic note retrieval is separate from
   warm capacity: reducing excerpts must not evict a long conversation early.
-- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order (newlines in a line flattened to spaces) within the first `MEMORY_READ_CHARS` (2,000); the last line that does not fit is cut with "…" and the rest are counted ("(N more not shown here.)"); `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember_{fence}>` (`chat::fence()`, so a line cannot close the tag), never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session.
+- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order (newlines in a line flattened to spaces) within the first `MEMORY_READ_CHARS` (2,000); the last line that does not fit is cut with "…" and the rest are counted ("(N more not shown here.)"); `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember_{fence}>` (`chat::fence()`, so a line cannot close the tag), never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session. Suggestions (2026-12-04, the user's call): the `remember` tool is a suggestion: one per answer (`Desk.suggested`), always a card shown as "Felix suggests remembering: <line>" with Keep and Dismiss (Settings → Memory lists the open ones with the same buttons, `chat.suggestions()`/`chat.decide`); `memory::private` (word and stem list) refuses a private line and a saved line is refused; the page ignores a line the chat already dismissed (`declined`).
 - Flashcards (2026-12-04, the user's call: "leo can create flashcards in the chat if prompted, we should not make flashcards automatically"): made only when the user's message asks for them (`cards::asked_for`: "flashcard"/"flash card", or "card(s)" with "due" or "review"); only then does `cards::ASKED` go before `<today>` in that message's prompt (and a warm follow-up's), telling Felix to write one ```flashcards block of `Q:`/`A:` lines, or a block holding only `due` to review. A fenced block rather than a tool, so every writer (tool-calling or not) works and the tool manual is unchanged. chat.js `flashDecks` reads the blocks of a finished reply (markdown.js `cards` option leaves them out of the prose) and shows each as a `.quiz-card.flash-card` deck after the answer: the front is a button (tap or Space flips), then Again/Hard/Good/Easy POST `/api/cards/grade {front, back, grade}`; a `due` block GETs `/api/cards/due`. leo.db `felix_cards(id, front, back, days, ease, lapses, due, made)` (id = SHA-256 of front and back; no `VERSION` change; local, never in note files or an export) holds a card from its first grade. `cards::next` is leo's own small rule: Again 10 minutes, Hard max(1 day, days × 1.2), Good max(Hard + 1, days × ease), Easy max(Good + 1, days × ease × 1.3); ease starts 2.5, Again −0.2, Hard −0.15, Easy +0.15, never under 1.3. No page, rail icon or automatic cards.
 - Idle compaction: 30 s before that lifetime ends (`warm::compact_after`, sent
   as `compact_after` on each answer's `done` line; ten minutes, `COMPACT_IDLE_MS`,
@@ -802,7 +820,7 @@ read (root CLAUDE.md, 2026-11-17).
   because it is Felix speaking; the finished summary adds " · N s" only for
   replies timed on this page (`timed`) (2026-11-15). A broken agent
   session sends `{"reset"}` and is redone through the text protocol
-  (`FALLBACK_TRIES`). Felix has no web tool of leo's own.
+  (`FALLBACK_TRIES`). Felix has no web tool of leo's own; Claude Code and Codex keep their own search, and (2026-12-05, the user's call) each answer lists the domains of `Spent.pages`, the pages they reported opening, as "Looked at" links.
 - Code mode (2026-11-30, the user's call: on by default, no switch; a benchmark decides
   whether the direct read tools go later): `run_script {code}` runs a JavaScript function
   body in `script.rs`, a fresh QuickJS runtime per call (rquickjs; no files, network or
@@ -1709,7 +1727,7 @@ a modal.
   `settings-navigation.test.js` fails on an unknown section, a duplicate id or
   an id no source draws. Routes stay `#/settings/<section>`; `#/trash` still
   works and a bare `#/settings` never reopens Trash.
-- Memory is a Settings section (`#/settings/memory`, after Felix; 2026-11-30, the user's call): one card, What Felix remembers (`data-find="felix-memory"`), its lines each with Edit (in place, Save or Enter) and Delete (`confirmSheet`), and a field to add one.
+- Memory is a Settings section (`#/settings/memory`, after Felix; 2026-11-30, the user's call): one card, What Felix remembers (`data-find="felix-memory"`), its lines each with Edit (in place, Save or Enter) and Delete (`confirmSheet`), and a field to add one; Felix's open suggestions come first with Keep and Dismiss.
 - Usage is a Settings page (`#/settings/usage`, under This app; 2026-11-21, the user's
   call, replacing the sheet): Plan limits on top, then Felix activity (moved from Writing
   AI), not the icon rail or the phone More sheet. Ordinary Settings reads never refresh

@@ -117,6 +117,7 @@ const actions = {
   'toggle-search': () => toggleQuickLeo(),
   menu,
   'memory-add': () => memoryAdd().catch(fail),
+  'memory-suggest': (el) => memorySuggest(el).catch(fail),
   'memory-edit': (el) => {
     state.memoryEditing = Number(el.dataset.id);
     drawSettings(state.settings);

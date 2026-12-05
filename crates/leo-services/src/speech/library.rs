@@ -581,6 +581,8 @@ impl Library {
             #[cfg(not(test))]
             let client = crate::web::model_client()?;
             #[cfg(test)]
+            crate::web::tls();
+            #[cfg(test)]
             let client = reqwest::Client::builder().no_proxy().build()?;
             let transfer = async {
                 let mut response = client.get(url).send().await.context("The model download could not start. Check your connection and try again.")?

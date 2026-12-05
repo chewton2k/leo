@@ -152,3 +152,101 @@ fn a_big_picture_is_added_in_constant_memory() {
         StatusCode::CREATED
     );
 }
+
+fn text_of(state: &AppState, path: &str) -> serde_json::Value {
+    run(crate::routes::pictures::get_picture_text(
+        State(state.clone()),
+        Query(PictureAt {
+            path: path.into(),
+            from: String::new(),
+        }),
+    ))
+    .unwrap()
+    .0
+}
+
+fn found_by(state: &AppState, query: &str) -> Vec<serde_json::Value> {
+    *state.searched.lock().unwrap() = None;
+    let params: crate::routes::notes::SearchParams =
+        serde_json::from_value(serde_json::json!({ "q": query })).unwrap();
+    let answer = run(crate::routes::notes::search_notes(
+        State(state.clone()),
+        Query(params),
+    ))
+    .unwrap();
+    json_of(answer).as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn text_in_a_picture_is_read_once_shown_and_searched() {
+    let (mut state, _d, ids) = state_with(&[("Whiteboard", ""), ("Elsewhere", "")]);
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&reads);
+    state.ocr = Some(Arc::new(move |bytes: &[u8]| {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(if bytes.ends_with(b"words") {
+            " Bellman-Ford relaxes V-1 times \n".into()
+        } else {
+            String::new()
+        })
+    }));
+    let saved = |name: &str, tail: &[u8]| {
+        let added = run(put_picture(
+            State(state.clone()),
+            Path(name.into()),
+            axum::body::Body::from([PICTURE, tail].concat()),
+        ));
+        json_of(added)["path"].as_str().unwrap().to_string()
+    };
+    let board = saved("board.png", b"words");
+    let blank = saved("blank.png", b"");
+    {
+        let mut store = state.fresh();
+        store.find_note_mut(&ids[0]).unwrap().body = format!("![board]({board})");
+        store.find_note_mut(&ids[1]).unwrap().body = format!("![blank]({blank})");
+        store.save().unwrap();
+    }
+    assert!(found_by(&state, "relaxes").is_empty(), "not read yet");
+    assert_eq!(
+        text_of(&state, &board)["text"],
+        "Bellman-Ford relaxes V-1 times"
+    );
+    assert_eq!(
+        text_of(&state, &board)["text"],
+        "Bellman-Ford relaxes V-1 times"
+    );
+    assert_eq!(text_of(&state, &blank)["text"], "");
+    assert_eq!(text_of(&state, &blank)["text"], "");
+    assert_eq!(
+        reads.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "each picture is read once, even one with no text"
+    );
+    let found = found_by(&state, "bellman relaxes");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["id"], ids[0]);
+    assert_eq!(found[0]["why"]["kind"], "picture");
+    assert!(found_by(&state, "relaxes nothing").is_empty());
+    assert_eq!(
+        run(crate::routes::pictures::get_picture_text(
+            State(state.clone()),
+            Query(PictureAt {
+                path: "missing.png".into(),
+                from: String::new(),
+            }),
+        ))
+        .unwrap_err(),
+        StatusCode::NOT_FOUND
+    );
+    state.ocr = None;
+    std::fs::write(
+        state.fresh().notes_dir.join(&board),
+        [PICTURE, b"changed words"].concat(),
+    )
+    .unwrap();
+    assert_eq!(
+        text_of(&state, &board)["text"],
+        "",
+        "a changed picture is read again"
+    );
+}

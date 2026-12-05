@@ -22,7 +22,7 @@ is outside `default-members`) and `cargo clippy --workspace --all-targets`. Do n
 run `cargo build`, `cargo install` or `cargo tauri build` unless asked; the one local
 build allowed is `pnpm --dir crates/leo-desktop tauri dev` to try the real app by
 hand (2026-10-31, the user's call). CI tests and lints `leo-desktop` on macOS and
-Windows only (the app needs Rust 1.90; services/core retain their 1.88 check).
+Windows only (the app and services/core need Rust 1.95, checked in CI; 2026-12-04, the owner's call).
 
 Never run the full test suites on the developer's machine (no
 workspace-wide `cargo test`, no full Playwright run; the user's call,
@@ -201,7 +201,7 @@ settings and credentials are excluded from note exports.
   their own programs. Speech is local only: a shared catalog model and language
   under `models_dir()/speech`, selected in `<config>/speech-model.json`.
   `leo-services::speech` verifies downloads, isolates native transcribe-cpp
-  0.5.1 in a supervised child, prioritizes dictation and pins the model during
+  0.5.2 in a supervised child, prioritizes dictation and pins the model during
   recording. Cloud speech choices fall back to local speech; any keys
   already stored stay in leo's credentials file.
 - Dictation preferences/text rules live in `leo-services::dictation`; desktop
@@ -263,6 +263,10 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
   existing models directory. Platform installers and release bundles are
   described by their scripts and workflow, and uninstall retains the existing
   data-removal controls.
+- Text in pictures (2026-12-04, the user's call): the OS's own text recognition (macOS Vision,
+  Windows `Windows.Media.Ocr`; nothing downloaded, nothing leaves the computer) reads a note's
+  pictures when the note shows them, one at a time, and search finds the note by that text.
+  `leo-desktop/src/ocr.rs` hands it down as `Powers.ocr`; see crates/leo-web/CLAUDE.md.
 - Note connections (cache code still says `graph`): see crates/leo-web/CLAUDE.md.
 - Tasks (`<notes>/.leo/tasks/`), boards and cards (`.leo/boards/`, `.leo/cards/`)
   are one-JSON-line-per-save files (newest line wins, tombstone deletes); boards
@@ -271,7 +275,7 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
 - Tags (2026-11-17, the owner's call, replacing the 2026-10-08 line): leo does
   not read, filter or search tags. A `tags:` entry in a file is kept like every
   front-matter property leo does not own; `#word` searches the word.
-- What Felix remembers (2026-11-30, the user's call): Settings → Memory keeps the person's own lines in leo.db `felix_memory`, local and never exported, and Felix's chat (not margin reads or Quick Leo) reads the first 2,000 characters of them in its system prompt. See crates/leo-web/CLAUDE.md.
+- What Felix remembers (2026-11-30, the user's call): Settings → Memory keeps the person's own lines in leo.db `felix_memory`, local and never exported, and Felix's chat (not margin reads or Quick Leo) reads the first 2,000 characters of them in its system prompt. Felix may suggest one line per reply (2026-12-04, the user's call): a card "Felix suggests remembering" with Keep and Dismiss, also listed on Settings → Memory; nothing is saved until Keep, a dismissed line is not offered again in that chat, and a line about health, religion, politics, money or sex is refused by a word list in `memory::private`. See crates/leo-web/CLAUDE.md.
 - Felix in the margin: threads in `leo.db`, never note files or git; reads use
   `Powers.toolless` (no tools at all). See crates/leo-web/CLAUDE.md.
 - Study order, idle compaction and in-app drag and drop
@@ -285,7 +289,8 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
   `keep::load` reads each field on its own, so one bad value never resets the others.
 - Cut-down (2026-11-05, the user's call): the Storage page is replaced by
   Keeping; Felix has no web tool of leo's own (Claude Code and Codex keep
-  theirs); the first-run manual note is gone; the legacy fallbacks and
+  theirs; 2026-12-05, the user's call: each answer lists the pages they reported opening
+  under "Looked at"); the first-run manual note is gone; the legacy fallbacks and
   one-time migrations are gone (`notes.json`, old tasks and chats, the direct
   Anthropic wire, `codex exec`, the sign-in device list, AGY/Copilot cleanup,
   stored cloud speech key retirement, the old Google calendar sign-in clean-up).

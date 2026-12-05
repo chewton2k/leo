@@ -148,6 +148,8 @@ pub struct Spent {
     pub steps: u32,
     #[serde(default)]
     pub auto: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<String>,
 }
 
 impl Spent {
@@ -157,6 +159,12 @@ impl Spent {
             _ if self.by != more.by || self.model != more.model => None,
             (a, b) => a.or(b),
         };
+        let mut pages = self.pages;
+        for page in &more.pages {
+            if !pages.contains(page) {
+                pages.push(page.clone());
+            }
+        }
         Spent {
             input: self.input + more.input,
             output: self.output + more.output,
@@ -164,6 +172,7 @@ impl Spent {
             estimated: self.estimated || more.estimated,
             cost,
             steps: self.steps + more.steps.max(1),
+            pages,
             ..more
         }
     }

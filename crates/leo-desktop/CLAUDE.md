@@ -1,7 +1,7 @@
 # leo-desktop: the leo app
 
 The Tauri 2 app (`leo-app`, product "Leo", bundle id `io.github.chewton2k.leo`).
-Rust 1.90 (Tauri's floor); not in `default-members`, so plain `cargo test` skips
+Rust 1.95 (the workspace floor; Tauri 2.13 needs 1.92); not in `default-members`, so plain `cargo test` skips
 it. Try it by hand with `pnpm --dir crates/leo-desktop tauri dev` (the one local
 build allowed); point `LEO_HOME` at a throwaway folder to keep real notes out of
 a test, or leave it unset to see the user's own data.
@@ -22,7 +22,8 @@ a test, or leave it unset to see the user's own data.
    (enabled once, marker `<config>/app-launched`; never in debug builds),
    notification (Rust only; the page gets no notification permission).
 4. Window `main`: the engine's sign-in URL, 1200×800, `--hidden` when started at
-   login. macOS: overlay title bar, hidden title, window buttons at (18, 31) in
+   login. Windows: WebView2's own browser shortcuts (F5, Ctrl+R, Ctrl+F, Ctrl+P)
+   are off (`browser_accelerator_keys(false)`, 2026-12-04). macOS: overlay title bar, hidden title, window buttons at (18, 31) in
    the sidebar head; `window.__LEO_APP__ = 'mac'` makes `theme.js` set
    `html[data-app="mac"]`, which hides the sidebar wordmark and makes room for
    the buttons (2026-10-31, the user found the grey title strip ugly). `#bar`
@@ -136,6 +137,13 @@ element fetched with its Name/HelpText/AutomationId/ClassName cached (1.5 s
 timeouts per call), the 4,000-element budget and the read's deadline checked
 before every next element. Teams windows count only
 with a call control. Only CI compiles the Windows reader; neither is tested against a real call.
+
+Text in pictures (`ocr.rs`, 2026-12-04): `reader()` is `Powers.ocr`. macOS sends
+`VNRecognizeTextRequest` (accurate, language correction, automatic language from macOS 13)
+through objc2 messages with Vision linked, no new crate; an ignored test reads a generated
+picture (run by hand). Windows decodes with `BitmapDecoder`, scales to
+`OcrEngine::MaxImageDimension` and recognises with the user's profile languages; only CI
+compiles it.
 
 The `leo-app` entry checks `speech::is_worker_invocation` before Tauri and
 single-instance startup; native speech runs only in that child process.

@@ -299,10 +299,11 @@ function memoryCard(memory) {
   const rows = memory.lines.map(({ id, line }) => (state.memoryEditing === id
     ? `<div class="set-row"><input class="set-input grow" data-memory-edit="${id}" value="${esc(line)}" aria-label="Edit this line" autocomplete="off"><button class="btn primary sm" data-action="memory-save" data-id="${id}">Save</button><button class="btn plain sm" data-action="memory-cancel">Cancel</button></div>`
     : `<div class="set-row"><span class="grow memory-line">${esc(line)}</span><button class="btn plain sm" data-action="memory-edit" data-id="${id}" aria-label="Edit: ${esc(line)}">Edit</button><button class="btn plain sm" data-action="memory-delete" data-id="${id}" data-line="${esc(line)}" aria-label="Delete: ${esc(line)}">Delete</button></div>`)).join('');
+  const asks = chat.suggestions().map(({ i, j, line }) => `<div class="set-row"><span class="grow memory-line">Felix suggests remembering: ${esc(line)}</span><button class="btn primary sm" data-action="memory-suggest" data-i="${i}" data-j="${j}" data-keep="1">Keep</button><button class="btn plain sm" data-action="memory-suggest" data-i="${i}" data-j="${j}">Dismiss</button></div>`).join('');
   return `<section class="set-card" data-find="felix-memory">
     <header><h3>What Felix remembers</h3></header>
     <p class="hint">Used in every chat. Felix reads the first ${memory.reads.toLocaleString('en')} characters. Your edits always win.</p>
-    ${rows}
+    ${asks}${rows}
     <div class="set-row"><input id="memory-new" class="set-input grow" placeholder="+ Add a line" aria-label="Add a line" autocomplete="off"><button class="btn primary sm" data-action="memory-add">Add</button></div>
   </section>`;
 }
@@ -321,6 +322,17 @@ async function memoryAdd() {
   const line = await api('/api/memory', { method: 'POST', body: { line: box.value } });
   memoryChange(mine, (lines) => lines.push(line));
   $('#memory-new')?.focus();
+}
+
+async function memorySuggest(el) {
+  const mine = seq;
+  await chat.decide(Number(el.dataset.i), Number(el.dataset.j), el.dataset.keep === '1');
+  if (el.dataset.keep !== '1') return state.view === 'settings' && drawSettings(state.settings);
+  const fresh = await api('/api/memory');
+  if (mine === seq && state.view === 'settings') {
+    state.memory = fresh;
+    drawSettings(state.settings);
+  }
 }
 
 async function memorySave(id) {

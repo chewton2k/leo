@@ -344,6 +344,7 @@ impl CodexThread {
         let before = self.total.clone();
         let until = Instant::now() + self.total_limit;
         let mut answer = String::new();
+        let mut visited = super::agent_cli::Heard::default();
         let mut bytes = 0usize;
         let mut calls = 0usize;
         let mut limited = false;
@@ -397,6 +398,7 @@ impl CodexThread {
             }
             let params = &message["params"];
             match message["method"].as_str().unwrap_or("") {
+                "item/completed" => super::agent_cli::pages_of(&message, &mut visited),
                 "item/agentMessage/delta" => {
                     if let Some(delta) = params["delta"].as_str() {
                         answer.push_str(delta);
@@ -464,6 +466,7 @@ impl CodexThread {
                 },
                 estimated,
                 cached: used.cached,
+                pages: visited.pages,
             },
         ))
     }

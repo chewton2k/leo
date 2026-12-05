@@ -125,6 +125,24 @@
 .note-img { display: block; max-width: 100%; height: auto; margin: 12px 0; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card, transparent); }
 .note-fig { display: block; }
 #doc .note-fig::after { content: attr(data-cap); display: block; margin: -4px 0 12px; font-size: var(--fs-sm); line-height: 20px; color: var(--muted); }
+#doc .pic-text { display: block; margin: -6px 0 12px; font-size: var(--fs-sm); line-height: 20px; color: var(--muted); }
+#doc .pic-text-row { display: flex; align-items: center; gap: 2px; margin-left: -6px; }
+#doc .pic-text button { display: inline-grid; place-items: center; height: 24px; padding: 0 6px; border: 0; border-radius: var(--r-tile); background: none; color: inherit; font: inherit; cursor: pointer; }
+#doc .pic-text-open::before { content: ""; width: 6px; height: 6px; margin-right: 6px; border: solid currentColor; border-width: 0 1.4px 1.4px 0; rotate: -45deg; transition: rotate var(--t-press) var(--ease-move); }
+#doc .pic-text-open[aria-expanded="true"]::before { rotate: 45deg; }
+#doc .pic-text-open { grid-auto-flow: column; }
+#doc .pic-text-open::after { content: attr(aria-label); }
+#doc .pic-text button:hover:not(.copied), #doc .pic-text button:focus-visible:not(.copied) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+#doc .pic-text button:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+#doc .pic-text-copy { width: 24px; padding: 0; opacity: 0; }
+#doc .pic-text:hover .pic-text-copy, #doc .pic-text-copy:is(:focus-visible, .copied) { opacity: 1; }
+#doc .pic-text-copy svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#doc .pic-text-copy.copied svg { display: none; }
+#doc .pic-text-copy .pencil-tick { width: 13px; height: 13px; color: var(--text); }
+#doc .pic-text-said:not([hidden]) { display: block; margin: 4px 0 0 2px; padding-left: 10px; border-left: 1px solid var(--line); color: var(--text); }
+#doc .pic-text-said::after { content: attr(data-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { #doc .pic-text-open::before { transition: none; } }
+@media print { #doc .pic-text { display: none; } }
 .msg .note-img { margin: 6px 0; }
 .msg-steps { display: grid; gap: 2px; margin-bottom: 8px; padding: 6px 8px; border-radius: var(--r-md); background: var(--surface-2); }
 .msg-trace { margin-bottom: 8px; font-size: var(--fs-xs); color: var(--muted); }
