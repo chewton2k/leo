@@ -1995,8 +1995,11 @@ overlay below a 490 px panel, and `.chat.slim`
 row directly above the composer. Writing AI providers are logo cards
 (`choiceCards` with an icon, scoped `.providers`); Codex and Claude Code models
 are listed newest release first, then most capable first (the Rust list stays
-cheapest-first: `models.first()` is the quick model); Ollama models largest
-first. Felix activity is a dashboard (period switch, stat tiles, tokens-per-day
+cheapest-first: `models.first()` is the quick model; with Codex chosen the list is what
+Codex's `model/list` answers, else the Rust list); Ollama models largest
+first, an Ollama cloud model (name has `cloud`) priced "Ollama cloud, leaves this computer"
+with the provider card and privacy line saying it leaves the computer, and Claude Code's note
+adding how it was signed in (`signed_in_with`, `plan_login`; 2026-12-04, the user's call). Felix activity is a dashboard (period switch, stat tiles, tokens-per-day
 bars scaled to `faNiceMax` with three labelled gridlines and dates under the bars,
 model and purpose as ranked rows with thin share bars (2026-11-21, the user's call: no donut), Running now, and the chosen period's timing, failures
 and tools under a closed More detail; 24 hours shows hourly bars, 2026-11-09). Models are coloured by maker (2026-11-08, the user's call: `faFamily`, a

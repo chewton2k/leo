@@ -385,7 +385,8 @@ and local models free. Only the Usage page prices tokens, from `choice.rs`'s
 ### Context windows (`ai/budget.rs`)
 
 `window_of` supplies Claude Code 200k, Codex 256k and
-Ollama/local 8k tokens; a valid `context` setting overrides it. `note_tokens`
+Ollama/local 8k tokens (leo's chat to Ollama sends `num_ctx` of at least 8,192, grown to
+hold the request, 2026-12-04); a valid `context` setting overrides it. `note_tokens`
 reserves 45%, capped at 120k for plan providers; legacy API accounting keeps its
 50k cost cap. `felix_room` independently caps Felix's note budget at 32,000
 characters, or the weakest provider's smaller allowance, after setting aside
