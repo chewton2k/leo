@@ -126,6 +126,10 @@ fn state_with(notes: &[(&str, &str)]) -> (AppState, tempfile::TempDir, Vec<Strin
         search_index: Arc::new(search_index::SearchIndex::for_notes(&notes_dir)),
         notes_dir,
         captions: Arc::new(captions::Captions::at(dir.path().join("captions.json"))),
+        picture_texts: Arc::new(captions::Captions::texts_at(
+            dir.path().join("captions.json"),
+        )),
+        reading_pictures: Arc::new(tokio::sync::Semaphore::new(1)),
         originals: Default::default(),
         activity: Default::default(),
         steering: Default::default(),

@@ -624,17 +624,20 @@ async fn fresh_search(
 ) -> Result<Page, StatusCode> {
     let words = crate::search::words_of(&q);
     let version = state.vectors.version();
-    let (close, cache, indexed) = {
+    let (close, cache, indexed, pictured) = {
         let meaning = state.meaning.clone();
         let vectors = Arc::clone(&state.vectors);
         let graphs = Arc::clone(&state.graphs);
         let index = Arc::clone(&state.search_index);
+        let texts = Arc::clone(&state.picture_texts);
         let asked = q.clone();
+        let words = words.clone();
         tokio::task::spawn_blocking(move || {
             (
                 crate::vectors::close_to(meaning.as_ref(), &vectors, &asked, 20),
                 graphs.load(),
                 index.for_query(&asked).map(Arc::new),
+                texts.found(&words),
             )
         })
         .await
@@ -647,7 +650,11 @@ async fn fresh_search(
                 let usable = indexed.as_deref().filter(|c| c.usable(store));
                 let hits = crate::search::with_meaning(
                     store,
-                    crate::search::search_with(store, &cache, &q, usable),
+                    crate::search::with_pictures(
+                        store,
+                        crate::search::search_with(store, &cache, &q, usable),
+                        &pictured,
+                    ),
                     &close,
                 );
                 let stamps = (store.fingerprint(), version, graph);
@@ -721,7 +728,11 @@ async fn fresh_search(
                     .collect();
                 let hits = crate::search::with_meaning(
                     store,
-                    crate::search::finish(store, &q, hits),
+                    crate::search::with_pictures(
+                        store,
+                        crate::search::finish(store, &q, hits),
+                        &pictured,
+                    ),
                     &close,
                 );
                 let stamps = (store.fingerprint(), version, graph);

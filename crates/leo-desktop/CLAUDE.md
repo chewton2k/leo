@@ -138,6 +138,13 @@ timeouts per call), the 4,000-element budget and the read's deadline checked
 before every next element. Teams windows count only
 with a call control. Only CI compiles the Windows reader; neither is tested against a real call.
 
+Text in pictures (`ocr.rs`, 2026-12-04): `reader()` is `Powers.ocr`. macOS sends
+`VNRecognizeTextRequest` (accurate, language correction, automatic language from macOS 13)
+through objc2 messages with Vision linked, no new crate; an ignored test reads a generated
+picture (run by hand). Windows decodes with `BitmapDecoder`, scales to
+`OcrEngine::MaxImageDimension` and recognises with the user's profile languages; only CI
+compiles it.
+
 The `leo-app` entry checks `speech::is_worker_invocation` before Tauri and
 single-instance startup; native speech runs only in that child process.
 Info.plist declares microphone and computer-audio capture uses. Recording

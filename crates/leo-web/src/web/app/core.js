@@ -504,6 +504,14 @@ function pinButton(note) {
   return `<button class="pin-toggle${note.pinned ? ' on' : ''}" data-action="pin-card" data-id="${esc(note.id)}" data-title="${esc(note.title || '')}" aria-pressed="${note.pinned}" aria-label="${label}" title="${label}">${ICON.pin}</button>`;
 }
 
+let pictureTexts = Promise.resolve();
+
+function pictureText(src) {
+  const asked = pictureTexts.then(() => api(src.replace('/api/image?', '/api/image/text?')).then((r) => (r && r.text) || '', () => ''));
+  pictureTexts = asked;
+  return asked;
+}
+
 function card(note, { words = [], showFolder = false, why = null } = {}) {
   const where = showFolder && note.directory ? `<span class="chip accent">${esc(note.directory)}</span>` : '';
   const text = snippet(note.body, words);
@@ -511,7 +519,7 @@ function card(note, { words = [], showFolder = false, why = null } = {}) {
   return `<div ${open}>
     <div class="card-title"><span>${words.length ? highlight(note.title, words) : esc(note.title)}</span>${pinButton(note)}</div>
     ${text ? `<div class="card-snippet">${text}</div>` : ''}
-    ${why ? `<div class="card-why">${ICON.map}${why.kind === 'idea' ? `Through the idea “${esc(why.name)}”` : why.kind === 'meaning' ? 'Close in meaning, though the words differ' : 'Through its summary'}</div>` : ''}
+    ${why ? `<div class="card-why">${why.kind === 'picture' ? ICON.image : ICON.map}${why.kind === 'idea' ? `Through the idea “${esc(why.name)}”` : why.kind === 'meaning' ? 'Close in meaning, though the words differ' : why.kind === 'picture' ? 'In the text of a picture' : 'Through its summary'}</div>` : ''}
     <div class="card-meta">${where}<span title="${esc(`Edited ${rel(note.updated_at)}`)}">${rel(note.updated_at)}</span>${progress(note)}</div>
   </div>`;
 }
@@ -1015,7 +1023,7 @@ async function showNote(id, { fresh = null, draft = null, pane = panes[0] } = {}
     s.title = inPane('#title', pane);
     drawOriginals(note, pane);
     hideAskFloat();
-    s.doc = leoDoc.mount(inPane('#doc', pane), { source: s.edit.body, outline: inPane('.note-outline', pane), onChange: (text) => { changed(s, text); marginEdited(s); readSoon(s, text); }, placeholder: 'Write, or paste anything', dir: note.directory || '', onPictures: (files) => addPictures(s, files), onSelection: (has) => placeAskFloat(has), noteTools: true, menu: popupMenu, foldKey: note.id || '', active: () => here() === pane, scroller: main ? window : pane.el });
+    s.doc = leoDoc.mount(inPane('#doc', pane), { source: s.edit.body, outline: inPane('.note-outline', pane), onChange: (text) => { changed(s, text); marginEdited(s); readSoon(s, text); }, placeholder: 'Write, or paste anything', dir: note.directory || '', onPictures: (files) => addPictures(s, files), pictureText, onSelection: (has) => placeAskFloat(has), noteTools: true, menu: popupMenu, foldKey: note.id || '', active: () => here() === pane, scroller: main ? window : pane.el });
     kanbanMention(inPane('#doc', pane), true);
     inPane('#doc', pane).addEventListener('leo-folds', () => { if (pane.s === s) withPane(pane, marginDraw); });
     withPane(pane, () => marginMount(s, current)).catch(fail);

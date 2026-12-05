@@ -232,6 +232,7 @@ pub struct Powers {
     pub context: Option<Room>,
     pub converse: Option<chat::Converser>,
     pub seer: Option<captions::Seer>,
+    pub ocr: Option<captions::Ocr>,
     pub meaning: Option<vectors::Meaning>,
     pub calls: Option<leo_core::call_names::Titles>,
 }
@@ -281,6 +282,8 @@ struct AppState {
     chats: std::path::PathBuf,
     notes_dir: std::path::PathBuf,
     captions: Arc<captions::Captions>,
+    picture_texts: Arc<captions::Captions>,
+    reading_pictures: Arc<tokio::sync::Semaphore>,
     originals: Arc<originals::Originals>,
     activity: Arc<Activity>,
     steering: steer::Steering,
@@ -475,6 +478,7 @@ async fn keep_dependents_current(state: AppState) {
         let _ = tokio::task::spawn_blocking(move || {
             if cleanup_idle(&cleanup) {
                 keeping::expire_dependents(&cleanup);
+                cleanup.picture_texts.forget_stale();
             }
         })
         .await;
@@ -923,6 +927,8 @@ pub(crate) async fn start_in(
         chats,
         notes_dir: notes.clone(),
         captions,
+        picture_texts: Arc::new(captions::Captions::texts_for_notes(&notes)),
+        reading_pictures: Arc::new(tokio::sync::Semaphore::new(1)),
         originals: Default::default(),
         activity: Default::default(),
         steering: Default::default(),

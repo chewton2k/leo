@@ -54,6 +54,45 @@ pub(crate) async fn get_picture(
     }
 }
 
+pub(crate) async fn get_picture_text(
+    State(state): State<AppState>,
+    Query(at): Query<PictureAt>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let notes_dir = state.notes_dir.clone();
+    let texts = std::sync::Arc::clone(&state.picture_texts);
+    let found = tokio::task::spawn_blocking(move || {
+        let path = attachments::resolve(&notes_dir, &at.from, &at.path)?;
+        let known = texts.get(&crate::captions::key_of(&path)?);
+        Some((path, known))
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let (path, known) = found.ok_or(StatusCode::NOT_FOUND)?;
+    let text = match (known, state.ocr.clone()) {
+        (Some(text), _) => text,
+        (None, None) => String::new(),
+        (None, Some(ocr)) => {
+            let _turn = state
+                .reading_pictures
+                .acquire()
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            let texts = std::sync::Arc::clone(&state.picture_texts);
+            let text = tokio::task::spawn_blocking(move || {
+                crate::captions::read_text(&path, &texts, &ocr)
+            })
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .unwrap_or_default();
+            if !text.is_empty() {
+                *state.searched.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            }
+            text
+        }
+    };
+    Ok(Json(serde_json::json!({ "text": text })))
+}
+
 struct Arriving {
     pieces: tokio::sync::mpsc::Receiver<std::io::Result<axum::body::Bytes>>,
     held: axum::body::Bytes,

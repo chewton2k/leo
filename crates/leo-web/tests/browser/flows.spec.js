@@ -2090,6 +2090,40 @@ test.describe('pictures', () => {
     await expect.poll(() => page.locator('#doc img.note-img').evaluate((el) => el.naturalWidth)).toBe(320);
   });
 
+  test('text found in a pasted picture shows under it, copies and finds the note', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const word = `whiteboard${test.info().project.name}`;
+    const said = `Bellman-Ford relaxes V−1 times\n${word}`;
+    const note = await (await page.request.post('/api/notes', { data: { title: `Photo ${test.info().project.name}`, body: 'Lecture board.' } })).json();
+    await page.goto(`/#/n/${note.id}`);
+    await expect(page.locator('#doc')).toContainText('Lecture board.');
+    await page.evaluate(async (said) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 200;
+      canvas.getContext('2d').fillRect(0, 0, 320, 200);
+      const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const data = new DataTransfer();
+      data.items.add(new File([png, `leo-text:${said}`], 'whiteboard.png', { type: 'image/png' }));
+      const el = document.querySelector('#doc');
+      el.focus();
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, said);
+    const found = page.locator('#doc .pic-text');
+    await expect(found.locator('.pic-text-open')).toHaveAttribute('aria-expanded', 'false');
+    await expect(found.locator('.pic-text-said')).toBeHidden();
+    await found.locator('.pic-text-open').click();
+    await expect(found.locator('.pic-text-said')).toBeVisible();
+    await expect(found.locator('.pic-text-said')).toHaveAttribute('data-text', said);
+    await expect(page.locator('#doc .blk.editing')).toHaveCount(0);
+    await found.locator('.pic-text-copy').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(said);
+    await expect.poll(async () => (await (await page.request.get(`/api/notes/${note.id}`)).json()).body).toMatch(/whiteboard\.png\)$/);
+    await page.goto(`/#/search/${word}`);
+    const card = page.locator(`#app .card[data-id="${note.id}"]`);
+    await expect(card.locator('.card-why')).toHaveText('In the text of a picture');
+  });
+
   test('copying text with one picture puts text, html and a png on the clipboard, and pasting that into Felix adds only the text', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const note = await (await page.request.post('/api/notes', { data: { title: `Copied ${test.info().project.name}`, body: 'Before the picture.' } })).json();

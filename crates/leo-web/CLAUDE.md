@@ -510,6 +510,24 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   name pictures. Saved chat rows carry quiz and study content. Typed recording
   points live in session or transcript files. The pass scans outside the notes
   lock and checks counts, revisions and the saved file digest before deletion).
+- Text in pictures (2026-12-04, the user's call): `GET /api/image/text?path&from` answers
+  `{text}` from leo.db `picture_text` (`captions::Captions::texts_for_notes`, the captions
+  code with its own table, keyed like captions by path, size and modified time, so a changed
+  picture is read again and a gone one is dropped by `forget_stale` on the dependents tick;
+  rows are never per note, so they follow the picture through trash, restore and delete).
+  A picture not read yet is read then through `Powers.ocr` (bytes → text; `read_text`),
+  one at a time (`AppState.reading_pictures`), on a blocking worker; past 20 MB or 50
+  megapixels it counts as no text; an empty answer is kept so it is not asked again, a
+  failure is not. Pictures are read lazily when a note shows them, never on idle: the page asks
+  per picture, one request at a time (`pictureText` in core.js, `leoDoc.mount`'s
+  `pictureText`). Under the picture, `.pic-text` (no text nodes: the label is `aria-label`
+  drawn by `::after`, the text `data-text`, so the caret and margin maths never see it) is a
+  "Text found" disclosure, closed by default, with an icon Copy (`copyCode`'s tick); no text,
+  nothing shown. Search: `Captions::found` lists current pictures whose text holds every
+  query word, and `search::with_pictures` adds the notes that show them after the text
+  matches, `why: {kind: "picture"}` ("In the text of a picture"); Felix's search_notes too.
+  A new reading drops the kept search. The test server's fake reads text after a
+  `leo-text:` marker appended to a picture's bytes, so other tests' pictures have none.
 - Browsing never calls an AI. The explorer is the only folder listing: `#/` is
   an empty workspace, legacy `#/f/<path>` selects the folder then replaces the
   hash with `#/`. Explorer actions capture their target before opening a menu

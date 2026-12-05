@@ -9,6 +9,15 @@ fn port_from(args: &[String]) -> Result<u16> {
     }
 }
 
+fn fake_ocr(bytes: &[u8]) -> Result<String> {
+    const SAID: &[u8] = b"leo-text:";
+    Ok(bytes
+        .windows(SAID.len())
+        .position(|w| w == SAID)
+        .map(|at| String::from_utf8_lossy(&bytes[at + SAID.len()..]).into_owned())
+        .unwrap_or_default())
+}
+
 fn main() -> Result<()> {
     if leo_services::speech::is_worker_invocation() {
         std::process::exit(leo_services::speech::run_worker());
@@ -25,6 +34,7 @@ fn main() -> Result<()> {
     );
     let mut powers = leo_host::powers();
     powers.no_scripts = std::env::var_os("LEO_TEST_NO_SCRIPTS").is_some();
+    powers.ocr = Some(std::sync::Arc::new(fake_ocr));
     if let Ok(reply) = std::env::var("LEO_TEST_FAKE_AI") {
         let pause = std::env::var("LEO_TEST_FAKE_AI_MS")
             .ok()
@@ -69,5 +79,14 @@ mod tests {
         );
         assert!(port_from(&[]).is_err());
         assert!(port_from(&["--port".into(), "x".into()]).is_err());
+    }
+
+    #[test]
+    fn the_fake_reads_only_the_text_a_test_put_after_the_picture() {
+        assert_eq!(
+            fake_ocr(b"\x89PNG...leo-text:Bellman-Ford").unwrap(),
+            "Bellman-Ford"
+        );
+        assert_eq!(fake_ocr(b"\x89PNG...").unwrap(), "");
     }
 }

@@ -6,6 +6,7 @@ mod dictation;
 mod input;
 mod links;
 mod notify;
+mod ocr;
 mod overlay;
 mod paste_tx;
 mod permissions;
@@ -235,6 +236,7 @@ fn set_up(
         powers.usage.clone(),
         call_names::names(),
     ));
+    powers.ocr = ocr::reader();
     powers.calls = call_names::titles();
     let _ = dictation.usage.set(powers.usage.clone());
     powers.dictation = Some(dictation.clone());
