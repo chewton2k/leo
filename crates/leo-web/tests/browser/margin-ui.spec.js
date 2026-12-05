@@ -1055,7 +1055,7 @@ test('a long selection stays in the margin and the Felix bar says what he reads'
   expect(await pickText(page, long.trim())).toBe(true);
   await expect(menu.locator('.ask-long')).toBeVisible();
   await expect(menu.locator('.ask-long')).toHaveText('Felix reads the first 1,000 characters of the selected passage.');
-  await expect(menu.getByRole('button')).toHaveText([/Felix this/, 'Ask Felix', 'Visualize']);
+  await expect(menu.getByRole('button')).toHaveText([/Felix this/, 'Ask Felix', 'Visualize', 'Ask every reader']);
   await menu.getByRole('button', { name: 'Ask Felix' }).click();
   const draft = page.locator('.margin-note[data-id="draft"]');
   await expect(draft.locator('[data-passage-hint]')).toBeVisible();
