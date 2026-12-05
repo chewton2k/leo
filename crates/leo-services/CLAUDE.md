@@ -576,7 +576,7 @@ guards (hyphens, plurals/possessives, casing); quoted text, code and URLs are
 kept; `meaningful()` rejects text with no letter or digit. A vocabulary echo
 (the model reciting the custom words) is stripped in `speech/engine.rs`, only
 from runs that were given vocabulary; a whole-list drop needs at least eight
-words, and text with any word outside the list is never dropped.
+words, and text with any word outside the list is never dropped. A transcript that empties this way sets `speech::engine::take_echo_dropped`, so the popup says why nothing was pasted (2026-12-04, the user's call). "Ha Long Bay" and a lone "no" are golden-tested through `clean`.
 
 `polish.rs` is the optional AI step (`Writing`: off by default, `quick` 12 s,
 `selected` 30 s). It is told only the frontmost app's name (never window titles
@@ -605,7 +605,7 @@ waits on disk. A capture that stalls 5 s
 after first audio ends and transcribes what was heard, and `Mic::heard_signal`
 tells a silent microphone from a quiet room. Dictation input takes the loudest
 channel instead of the average (recordings keep their downmix); Windows opens a
-500 ms buffer, retrying with the default config. `Mic::open_named` opens only the selected input; `microphones`
+500 ms buffer, retrying with the default config. `Mic::open_named` opens the selected input, or the system default when its exact name is gone (`pick_input`, `Mic::fell_back`; 2026-12-04, the user's call; no default either keeps "The chosen microphone is unavailable"); `microphones`
 enumerates without opening. `AudioGate` makes lecture capture wait for a playing
 feedback sound and blocks new ones until the recording ends (no I/O under its
 mutex). Streaming dictation falls back to the retained batch PCM; queued live
