@@ -89,12 +89,7 @@ pub fn native_problem() -> Option<String> {
 }
 
 impl CodexThread {
-    pub fn start(
-        agent: &AgentCli,
-        system: &str,
-        tools: &[Value],
-        web: bool,
-    ) -> ProviderResult<CodexThread> {
+    pub fn start(agent: &AgentCli, system: &str, tools: &[Value]) -> ProviderResult<CodexThread> {
         let name = agent.provider_name().to_string();
         let fail = |what: String| ProviderError::Retryable(format!("{name}: {what}"));
         let program = locate(agent.bin())
@@ -107,14 +102,6 @@ impl CodexThread {
         for feature in codex_disables(&program)? {
             command.args(["-c", &format!("features.{feature}=false")]);
         }
-        command.args([
-            "-c",
-            if web {
-                "web_search=\"cached\""
-            } else {
-                "web_search=\"disabled\""
-            },
-        ]);
         command
             .current_dir(room.path())
             .stdin(Stdio::piped())
@@ -598,7 +585,6 @@ done
             &AgentCli::new("codex".into(), Agent::Codex, &quiet),
             "x",
             &[],
-            false,
         )
         .unwrap();
         assert_eq!(
@@ -620,7 +606,7 @@ done
             "Find notes.".into(),
             json!({ "type": "object", "properties": { "query": { "type": "string" } } }),
         )]);
-        let mut thread = CodexThread::start(&agent, "You are Felix.", &tools, false).unwrap();
+        let mut thread = CodexThread::start(&agent, "You are Felix.", &tools).unwrap();
         let mut shown = String::new();
         let mut restarts = 0;
         let mut asked = Vec::new();
@@ -702,7 +688,7 @@ done
             ..ProviderConfig::default()
         };
         let agent = AgentCli::new("codex".into(), Agent::Codex, &cfg);
-        let mut thread = CodexThread::start(&agent, "x", &[], false).unwrap();
+        let mut thread = CodexThread::start(&agent, "x", &[]).unwrap();
         let (answer, _) = thread
             .say(
                 "what is a heap?",
@@ -758,7 +744,7 @@ done
                 .map(|(answer, _)| answer)
                 .map_err(|e| e.to_string())
         }
-        let mut thread = CodexThread::start(&agent, "x", &[], false).unwrap();
+        let mut thread = CodexThread::start(&agent, "x", &[]).unwrap();
         for text in ["refuse", "request", "finish"] {
             let message = say(&mut thread, text).unwrap_err();
             assert!(message.contains("press Sign in"), "{text}: {message}");
@@ -775,7 +761,7 @@ done
         for (quiet, total) in [(400, 30_000), (30_000, 400)] {
             let agent = AgentCli::new("codex".into(), Agent::Codex, &cfg)
                 .with_limits(Duration::from_millis(quiet), Duration::from_millis(total));
-            let mut thread = CodexThread::start(&agent, "x", &[], false).unwrap();
+            let mut thread = CodexThread::start(&agent, "x", &[]).unwrap();
             assert_eq!(
                 say(&mut thread, "silent").unwrap_err(),
                 "codex: codex stopped answering and was stopped"
@@ -812,7 +798,7 @@ done
             dir.path(),
             r#"echo '[{"name":"srv","enabled":true},{"name":"off","enabled":false}]'"#,
         );
-        CodexThread::start(&agent, "x", &[], false).unwrap();
+        CodexThread::start(&agent, "x", &[]).unwrap();
         let args = std::fs::read_to_string(dir.path().join("sent.log.args")).unwrap();
         let lines: Vec<&str> = args.lines().collect();
         assert_eq!(lines[0], "app-server");
@@ -822,23 +808,13 @@ done
         assert!(!lines.contains(&"mcp_servers.off.enabled=false"));
         assert!(lines.contains(&"notify=[]"));
         assert!(lines.contains(&"web_search=\"cached\""));
-        let last = |text: &str| {
-            text.lines()
-                .rev()
-                .find(|l| l.starts_with("web_search="))
-                .map(str::to_string)
-        };
-        assert_eq!(last(&args).as_deref(), Some("web_search=\"disabled\""));
-        CodexThread::start(&agent, "x", &[], true).unwrap();
-        let args = std::fs::read_to_string(dir.path().join("sent.log.args")).unwrap();
-        assert_eq!(last(&args).as_deref(), Some("web_search=\"cached\""));
     }
 
     #[test]
     fn a_codex_whose_tool_servers_cannot_be_listed_never_starts_a_session() {
         let dir = tempfile::TempDir::new().unwrap();
         let agent = fallback_agent(dir.path(), "exit 3");
-        assert!(CodexThread::start(&agent, "x", &[], false).is_err());
+        assert!(CodexThread::start(&agent, "x", &[]).is_err());
         assert!(!dir.path().join("sent.log.args").exists());
     }
 
@@ -856,7 +832,7 @@ done
             json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         )]);
         let mut thread =
-            CodexThread::start(&agent, "Answer in one short sentence.", &tools, false).unwrap();
+            CodexThread::start(&agent, "Answer in one short sentence.", &tools).unwrap();
         let mut calls = 0;
         let (answer, spent) = thread
             .say(

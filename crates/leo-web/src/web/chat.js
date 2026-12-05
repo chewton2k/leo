@@ -1011,7 +1011,7 @@
             <button type="button" class="chat-access" id="chat-access" data-chat="access" aria-haspopup="menu" aria-expanded="false"></button>
             <button class="chat-send" id="chat-send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
           </div>
-          <div class="chat-access-menu" id="chat-access-menu" role="menu" hidden>${ACCESS.map((a) => `<button type="button" role="menuitemradio" data-chat="access-pick" data-access="${a.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACCESS_GLYPHS[a.id]}</svg><span><b>${escape(a.label)}</b><small>${escape(a.hint)}</small></span></button>`).join('')}<label class="chat-access-web" id="chat-access-web" data-chat="access-web" hidden><span><b>Look things up on the web</b><small id="chat-access-web-hint"></small></span><input type="checkbox" class="switch" id="chat-access-web-on" aria-label="Look things up on the web for this note"></label></div>
+          <div class="chat-access-menu" id="chat-access-menu" role="menu" hidden>${ACCESS.map((a) => `<button type="button" role="menuitemradio" data-chat="access-pick" data-access="${a.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACCESS_GLYPHS[a.id]}</svg><span><b>${escape(a.label)}</b><small>${escape(a.hint)}</small></span></button>`).join('')}</div>
         </form>
       </footer>
       <div class="chat-below" id="chat-below"></div>
@@ -1040,57 +1040,7 @@
       const trigger = $('#chat-access');
       popMenu($('#chat-access-menu'), open, trigger);
       trigger.setAttribute('aria-expanded', String(open));
-      if (open) loadWeb();
     }
-
-    const WEB_WRITERS = ['claude_code', 'codex'];
-    const WEB_HINT = 'Felix can search the web for this note; what he searches for leaves this computer. Off keeps him to the note and leo.';
-    const WEB_NO_WRITER = 'Only Claude Code and Codex can search the web. Choose one in Settings to use this.';
-    const WEB_LOCAL = 'Your writing AI stays on this computer, so it cannot search the web. Claude Code and Codex can.';
-
-    function drawWeb() {
-      const row = $('#chat-access-web');
-      const web = state.web;
-      row.hidden = !web || !onNote() || web.id !== state.context.id;
-      if (row.hidden) return;
-      const input = $('#chat-access-web-on');
-      input.checked = web.on && web.can;
-      input.disabled = !web.can || state.busy !== null;
-      $('#chat-access-web-hint').textContent = web.can ? WEB_HINT : web.writer === 'ollama' ? WEB_LOCAL : WEB_NO_WRITER;
-    }
-
-    async function loadWeb() {
-      const ctx = state.context;
-      if (!ctx || !ctx.id) return;
-      try {
-        const [mine, writing] = await Promise.all([
-          request(`/api/notes/${encodeURIComponent(ctx.id)}/margin`).then((r) => (r.ok ? r.json() : null)),
-          request('/api/writing').then((r) => (r.ok ? r.json() : null)),
-        ]);
-        if (!mine || state.context?.id !== ctx.id) return;
-        const writer = writing?.writing?.provider || '';
-        state.web = { id: ctx.id, on: mine.web !== false, can: WEB_WRITERS.includes(writer), writer };
-      } catch (e) {
-        return;
-      }
-      drawWeb();
-    }
-
-    async function setWeb(on) {
-      const web = state.web;
-      if (!web) return;
-      web.on = on;
-      drawWeb();
-      try {
-        const response = await request(`/api/notes/${encodeURIComponent(web.id)}/margin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ web: on }) });
-        if (!response.ok) throw new Error('not saved');
-      } catch (e) {
-        web.on = !on;
-        drawWeb();
-        notify('That could not be saved. Try again.');
-      }
-    }
-    $('#chat-access-web-on').addEventListener('change', (e) => setWeb(e.target.checked));
 
     const faces = () => [...document.querySelectorAll('.felix:not(.felix-preview)')];
     const onScreen = () => document.visibilityState !== 'hidden' && root.__LEO_VISIBLE__ !== false;
@@ -3435,7 +3385,7 @@
       }
       const el = e.target.closest('[data-chat]');
       if (!el) return;
-      if (el.dataset.chat !== 'quiz-think' && el.dataset.chat !== 'access-web') e.preventDefault();
+      if (el.dataset.chat !== 'quiz-think') e.preventDefault();
       const what = el.dataset.chat;
       if (what === 'close') toggle(false);
       else if (what === 'new') {
@@ -3822,7 +3772,6 @@
         if ((next && next.id) === (state.context && state.context.id) && (!next || (next.title === state.context.title && next.recorded === state.context.recorded))) return;
         const was = openNote();
         state.context = next;
-        drawWeb();
         if (state.chats && !state.found && state.open && panel.classList.contains('with-history') && openNote() !== was) drawChatsKept();
         if (state.open) {
           drawContext();

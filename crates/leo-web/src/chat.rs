@@ -55,7 +55,6 @@ pub struct Instructions<'a> {
     pub text: &'a str,
     pub last: &'a str,
     pub light: bool,
-    pub web: bool,
 }
 
 pub type Converser =

@@ -277,10 +277,9 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
   `keeping.rs` (see crates/leo-web/CLAUDE.md). `keep::describe` words a choice;
   `keep::load` reads each field on its own, so one bad value never resets the others.
 - Cut-down (2026-11-05, the user's call): the Storage page is replaced by
-  Keeping; Felix has no web tool of leo's own: Claude Code and Codex keep theirs, and a
-  note's web switch (2026-12-04, the user's call; on by default, off per note,
-  Claude Code and Codex only) turns it off for that note's chats and lists the
-  sites a search opened; the first-run manual note is gone; the legacy fallbacks and
+  Keeping; Felix has no web tool of leo's own (Claude Code and Codex keep
+  theirs; 2026-12-05, the user's call: each answer lists the pages they reported opening
+  under "Looked at"); the first-run manual note is gone; the legacy fallbacks and
   one-time migrations are gone (`notes.json`, old tasks and chats, the direct
   Anthropic wire, `codex exec`, the sign-in device list, AGY/Copilot cleanup,
   stored cloud speech key retirement, the old Google calendar sign-in clean-up).

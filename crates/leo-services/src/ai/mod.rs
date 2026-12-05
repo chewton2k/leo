@@ -66,11 +66,10 @@ pub fn open_session(
     systems: &session::Systems,
     tools: &[session::ToolDef],
     light: bool,
-    web: bool,
 ) -> Option<Box<dyn session::Session>> {
     let (cfg, store) = context();
     let cfg = if light { quick_config(&cfg) } else { cfg };
-    session::open(&cfg, store.as_ref(), systems, tools, web)
+    session::open(&cfg, store.as_ref(), systems, tools)
 }
 
 pub fn felix_room() -> usize {

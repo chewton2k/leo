@@ -7522,33 +7522,11 @@ test('Felix suggests one line to remember, saves nothing until Keep, and does no
   for (const l of kept.filter((x) => x.line.includes(tag))) await page.request.delete(`/api/memory/${l.id}`);
 });
 
-test('a note can let Felix look things up on the web, and the answer says where he looked', async ({ page }) => {
-  const note = await (await page.request.post('/api/notes', { data: { title: `Web note ${test.info().project.name}`, body: 'Argon2id is a password hash.' } })).json();
-  const writer = (provider) => page.route('**/api/writing', (route) => route.fulfill({ json: { writing: { provider, state: 'ready' } } }));
-  await writer('claude_code');
-  const asked = [];
-  await page.route('**/api/chat', (route) => {
-    asked.push(route.request().postDataJSON());
-    return route.fulfill(ndjson([{ sources: [] }, { t: 'Argon2id won the Password Hashing Competition.' }, { spent: { by: 'Claude Code', model: 'claude-sonnet-5-5', input: 10, output: 5, plan: true, steps: 1, pages: ['https://www.password-hashing.net/', 'https://en.wikipedia.org/wiki/Argon2', 'https://www.password-hashing.net/#argon2'] } }, { done: true }]));
-  });
-  await page.goto(`/#/n/${note.id}`);
+test('an answer lists the pages the provider reported opening under Looked at', async ({ page }) => {
+  await page.route('**/api/chat', (route) => route.fulfill(ndjson([{ sources: [] }, { t: 'Argon2id won the Password Hashing Competition.' }, { spent: { by: 'Claude Code', model: 'claude-sonnet-5-5', input: 10, output: 5, plan: true, steps: 1, pages: ['https://www.password-hashing.net/', 'https://en.wikipedia.org/wiki/Argon2', 'https://www.password-hashing.net/#argon2'] } }, { done: true }])));
+  await page.goto('/');
   await page.locator('#chat-toggle').click();
   const chat = page.locator('#chat');
-  await chat.locator('#chat-access').click();
-  const row = chat.locator('#chat-access-web');
-  const on = row.locator('input.switch');
-  await expect(row).toBeVisible();
-  await expect(on).toBeEnabled();
-  await expect(on).toBeChecked();
-  await expect(row).toContainText('leaves this computer');
-  const stored = async () => (await (await page.request.get(`/api/notes/${note.id}/margin`)).json()).web;
-  expect(await stored()).toBe(true);
-  await on.uncheck();
-  await expect.poll(stored).toBe(false);
-  await on.check();
-  await expect.poll(stored).toBe(true);
-  await chat.locator('#chat-access').click();
-  await expect(chat.locator('#chat-access-menu')).toBeHidden();
   await chat.locator('#chat-input').fill('what is argon2id?');
   await chat.locator('#chat-input').press('Enter');
   const answer = chat.locator('.msg.leo').last();
@@ -7557,17 +7535,9 @@ test('a note can let Felix look things up on the web, and the answer says where 
   await expect(links).toHaveCount(2);
   await expect(links.first()).toHaveAttribute('href', 'https://www.password-hashing.net/');
   await expect(links.first()).toHaveAttribute('target', '_blank');
-  expect(asked[0].note).toBe(note.id);
   await page.reload();
   await page.locator('#chat-toggle').click();
   await expect(chat.locator('.msg.leo').last().locator('.msg-looked a')).toHaveCount(2);
-  await page.unroute('**/api/writing');
-  await writer('ollama');
-  await chat.locator('#chat-access').click();
-  await expect(on).toBeDisabled();
-  await expect(on).not.toBeChecked();
-  await expect(row).toContainText('stays on this computer');
-  await page.request.post(`/api/notes/${note.id}/margin`, { data: { web: true } });
 });
 
 test('a note lists the notes that link to it under Linked mentions', async ({ page }) => {

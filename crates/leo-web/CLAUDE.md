@@ -802,7 +802,7 @@ read (root CLAUDE.md, 2026-11-17).
   because it is Felix speaking; the finished summary adds " · N s" only for
   replies timed on this page (`timed`) (2026-11-15). A broken agent
   session sends `{"reset"}` and is redone through the text protocol
-  (`FALLBACK_TRIES`). Felix has no web tool of leo's own; Claude Code and Codex keep their own search, and a note's web switch (2026-12-04, the user's call; on by default, only an explicit off is stored: leo.db `margin_state` key `web:<note>` = `off`, `margin::web_of`/`set_web`, in the margin GET/POST as `web`) turns it off for that note's chats (`toolless_chat` instead of `chat`, no light tier; disabled with a reason for Ollama). A chat with no note, and Combine, keep it on. Each answer lists the domains of `Spent.pages` as "Looked at" links.
+  (`FALLBACK_TRIES`). Felix has no web tool of leo's own; Claude Code and Codex keep their own search, and (2026-12-05, the user's call) each answer lists the domains of `Spent.pages`, the pages they reported opening, as "Looked at" links.
 - Code mode (2026-11-30, the user's call: on by default, no switch; a benchmark decides
   whether the direct read tools go later): `run_script {code}` runs a JavaScript function
   body in `script.rs`, a fresh QuickJS runtime per call (rquickjs; no files, network or

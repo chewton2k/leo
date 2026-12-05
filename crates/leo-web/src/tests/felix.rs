@@ -4861,62 +4861,7 @@ fn a_big_document_is_attached_in_constant_memory() {
 }
 
 #[test]
-fn a_notes_web_switch_picks_the_writer_with_a_web_tool_and_says_where_it_looked() {
-    let (mut state, _dir, ids) = state_with(&[("Pages", "")]);
-    let (web, _) = scripted(vec!["from the web", "from the web", "from the web"]);
-    let (local, _) = scripted(vec!["from this computer"]);
-    state.chat = Some(web);
-    state.toolless_chat = Some(local);
-    let asked = |state: &AppState, note: Option<String>| {
-        let body = chat::ChatBody {
-            messages: vec![chat::Turn {
-                role: "user".into(),
-                text: "what is new?".into(),
-            }],
-            note,
-            refs: vec![],
-            recent: vec![],
-            chat: None,
-            files: vec![],
-            access: None,
-            practice: false,
-            mark: false,
-            selection: None,
-            session: None,
-        };
-        let text = run(async {
-            let response = chat_reply(State(state.clone()), Json(body)).await;
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            String::from_utf8(bytes.to_vec()).unwrap()
-        });
-        text.lines()
-            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-            .filter_map(|l| l["t"].as_str().map(str::to_string))
-            .collect::<String>()
-    };
-    let note = Some(ids[0].clone());
-    assert!(crate::margin::web_of(&state.chats, &ids[0]));
-    assert_eq!(asked(&state, note.clone()), "from the web");
-    assert_eq!(asked(&state, None), "from the web");
-    let view = json_of(run(crate::routes::margin::note_margin(
-        State(state.clone()),
-        Path(ids[0].clone()),
-    )));
-    assert_eq!(view["web"], true);
-    let off = run(crate::routes::margin::set_note_mode(
-        State(state.clone()),
-        Path(ids[0].clone()),
-        Json(serde_json::from_value(serde_json::json!({ "web": false })).unwrap()),
-    ));
-    assert_eq!(json_of(off)["web"], false);
-    assert!(!crate::margin::web_of(&state.chats, &ids[0]));
-    assert_eq!(asked(&state, note), "from this computer");
-    assert_eq!(asked(&state, None), "from the web");
-    assert!(crate::margin::set_web(&state.chats, &ids[0], true));
-    assert!(crate::margin::web_of(&state.chats, &ids[0]));
-
+fn the_pages_a_provider_opened_are_merged_without_repeats() {
     let mut spent = chat::Spent {
         pages: vec!["https://a.test/1".into()],
         ..Default::default()
