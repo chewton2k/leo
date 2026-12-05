@@ -637,6 +637,7 @@ fn last_words(text: &str) -> String {
 #[derive(Debug, Default, PartialEq)]
 pub struct Heard {
     pub answer: String,
+    pub pages: Vec<String>,
     pub result: Option<(bool, String)>,
     pub usage: Option<crate::usage::Usage>,
     pub model: Option<String>,
@@ -667,10 +668,41 @@ pub fn codex_banner(stderr: &str) -> (Option<String>, Option<String>, Option<u64
     (model, effort, tokens)
 }
 
+const MOST_PAGES: usize = 12;
+
+fn visit(heard: &mut Heard, url: &serde_json::Value) {
+    if let Some(url) = url
+        .as_str()
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+    {
+        if heard.pages.len() < MOST_PAGES && !heard.pages.iter().any(|seen| seen == url) {
+            heard.pages.push(url.to_string());
+        }
+    }
+}
+
+pub(crate) fn pages_of(event: &serde_json::Value, heard: &mut Heard) {
+    let found = &event["tool_use_result"]["results"];
+    for result in found.as_array().into_iter().flatten() {
+        for page in result["content"].as_array().into_iter().flatten() {
+            visit(heard, &page["url"]);
+        }
+    }
+    let item = if event["item"].is_object() {
+        &event["item"]
+    } else {
+        &event["params"]["item"]
+    };
+    if matches!(item["type"].as_str(), Some("web_search" | "webSearch")) {
+        visit(heard, &item["action"]["url"]);
+    }
+}
+
 pub fn hear(line: &str, heard: &mut Heard, sink: Sink<'_>) -> bool {
     let Ok(event) = serde_json::from_str::<serde_json::Value>(line) else {
         return false;
     };
+    pages_of(&event, heard);
     match event["type"].as_str() {
         Some("item.completed") if event["item"]["type"] == "agent_message" => {
             if let Some(text) = event["item"]["text"].as_str() {
@@ -946,6 +978,7 @@ impl ClaudeSession {
                 output,
                 estimated,
                 cached: heard.cache,
+                pages: heard.pages,
             },
         ))
     }
@@ -1224,6 +1257,7 @@ impl AgentCli {
             input: tokens_of(asked),
             output: tokens_of(answer.chars().count()),
             estimated: true,
+            pages: heard.pages.clone(),
             ..Spent::default()
         };
         if let Some((input, output)) = heard.tokens {
@@ -1793,6 +1827,31 @@ mod tests {
         );
         let (args, _) = codex.arguments(&request(), &[], &[], &[], &[]);
         assert!(args.iter().any(|a| a == "web_search=\"disabled\""));
+    }
+
+    #[test]
+    fn pages_come_only_from_what_the_programs_report_having_opened() {
+        let mut heard = Heard::default();
+        let sink: &mut dyn FnMut(&str) = &mut |_| {};
+        for line in [
+            r#"{"type":"user","message":{},"tool_use_result":{"query":"q","results":[{"tool_use_id":"t","content":[{"title":"A","url":"https://a.test/x"},{"title":"B","url":"https://b.test/y"}]},"a note, not a list"]}}"#,
+            r#"{"type":"user","tool_use_result":{"results":[{"content":[{"url":"https://a.test/x"},{"url":"javascript:alert(1)"}]}]}}"#,
+            r#"{"type":"item.completed","item":{"type":"web_search","query":"q","action":{"type":"open_page","url":"https://c.test/z"}}}"#,
+            r#"{"method":"item/completed","params":{"item":{"type":"webSearch","query":"q","action":{"type":"search"}}}}"#,
+            r#"{"type":"item.completed","item":{"type":"web_search","query":"q"}}"#,
+        ] {
+            hear(line, &mut heard, &mut *sink);
+        }
+        assert_eq!(
+            heard.pages,
+            ["https://a.test/x", "https://b.test/y", "https://c.test/z"]
+        );
+        let none = {
+            let mut quiet = Heard::default();
+            hear(r#"{"type":"stream_event","event":{}}"#, &mut quiet, sink);
+            quiet.pages
+        };
+        assert!(none.is_empty());
     }
 
     #[test]

@@ -342,8 +342,7 @@ XDG, CODEX_HOME, CLAUDE_CONFIG_DIR, OS/PATH, certificate settings and the Linux
 D-Bus address. An ambient API key cannot replace the CLI login.
 
 Allowed tools: Claude Code gets WebSearch and nothing else (its Read tool is not
-confined, and WebFetch could send notes to a URL); Codex keeps its web search and
-gets `--disable` for every `CODEX_OFF` feature that `codex features list` reports
+confined, and WebFetch could send notes to a URL); Codex keeps its web search. The pages a provider reports opening (`agent_cli::pages_of`: Claude's WebSearch results, Codex's web_search items) ride `Spent.pages` (2026-12-05, the user's call); none reported, none listed. Codex gets `--disable` for every `CODEX_OFF` feature that `codex features list` reports
 (unknown names make Codex fail; cached per program by canonical path and mtime),
 including `memories` and `daemon_auto_start`. Never disable `code_mode_host`,
 `unified_exec` or `shell_snapshot` (every reply came back empty). Watchdog:

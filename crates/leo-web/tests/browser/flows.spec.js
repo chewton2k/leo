@@ -7475,6 +7475,71 @@ test.describe('round 2 redesign', () => {
   });
 });
 
+const ndjson = (events) => ({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: events.map((e) => JSON.stringify(e)).join('\n') + '\n' });
+
+test('Felix suggests one line to remember, saves nothing until Keep, and does not repeat a dismissed line', async ({ page }) => {
+  const tag = `s${Date.now()}`;
+  const worked = `You prefer worked examples ${tag}.`;
+  const short = `You like short answers ${tag}.`;
+  const suggest = (line) => ({ kind: 'remember', summary: `Remember “${line}”`, line });
+  const replies = [[worked, 'Here is a worked example.'], [worked, 'Another worked example.'], [short, 'Short version: use a queue.']];
+  let turn = 0;
+  await page.route('**/api/chat', (route) => {
+    const [line, say] = replies[turn++];
+    return route.fulfill(ndjson([{ sources: [] }, { proposal: suggest(line) }, { t: say }, { done: true }]));
+  });
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  const chat = page.locator('#chat');
+  const send = async (text) => { await chat.locator('#chat-input').fill(text); await chat.locator('#chat-input').press('Enter'); };
+  await send('show me an example');
+  const first = chat.locator('.msg.leo').last();
+  await expect(first.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${worked}`);
+  await expect(first.locator('[data-chat="apply"]')).toHaveText('Keep');
+  await expect(first.locator('[data-chat="dismiss"]')).toHaveText('Dismiss');
+  expect((await (await page.request.get('/api/memory')).json()).lines.some((l) => l.line.includes(tag))).toBe(false);
+  await first.locator('[data-chat="dismiss"]').click();
+  await expect(first.locator('.proposal-done')).toHaveText('Dismissed');
+  await send('another one');
+  await expect(chat.locator('.msg.leo').last()).toContainText('Another worked example.');
+  await expect(chat.locator('.msg.leo').last().locator('.proposal')).toHaveCount(0);
+  await send('and a short one');
+  const third = chat.locator('.msg.leo').last();
+  await expect(third.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${short}`);
+  await page.goto('/#/settings/memory');
+  const card = page.locator('[data-find="felix-memory"]');
+  await expect(card).toContainText(`Felix suggests remembering: ${short}`);
+  await expect(card).not.toContainText(worked);
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/chats\//.test(r.url()));
+  await card.getByRole('button', { name: 'Keep', exact: true }).click();
+  await saved;
+  await expect(card.locator('.memory-line', { hasText: short })).toBeVisible();
+  const kept = (await (await page.request.get('/api/memory')).json()).lines;
+  expect(kept.filter((l) => l.line.includes(tag)).map((l) => l.line)).toEqual([short]);
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  await expect(chat.locator('.msg.leo').last().locator('.proposal-done')).toContainText('Kept');
+  for (const l of kept.filter((x) => x.line.includes(tag))) await page.request.delete(`/api/memory/${l.id}`);
+});
+
+test('an answer lists the pages the provider reported opening under Looked at', async ({ page }) => {
+  await page.route('**/api/chat', (route) => route.fulfill(ndjson([{ sources: [] }, { t: 'Argon2id won the Password Hashing Competition.' }, { spent: { by: 'Claude Code', model: 'claude-sonnet-5-5', input: 10, output: 5, plan: true, steps: 1, pages: ['https://www.password-hashing.net/', 'https://en.wikipedia.org/wiki/Argon2', 'https://www.password-hashing.net/#argon2'] } }, { done: true }])));
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  const chat = page.locator('#chat');
+  await chat.locator('#chat-input').fill('what is argon2id?');
+  await chat.locator('#chat-input').press('Enter');
+  const answer = chat.locator('.msg.leo').last();
+  await expect(answer.locator('.msg-looked')).toHaveText('Looked at: password-hashing.net · en.wikipedia.org');
+  const links = answer.locator('.msg-looked a');
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveAttribute('href', 'https://www.password-hashing.net/');
+  await expect(links.first()).toHaveAttribute('target', '_blank');
+  await page.reload();
+  await page.locator('#chat-toggle').click();
+  await expect(chat.locator('.msg.leo').last().locator('.msg-looked a')).toHaveCount(2);
+});
+
 test('a note lists the notes that link to it under Linked mentions', async ({ page }) => {
   const tag = `${test.info().project.name}-${Date.now()}`;
   const post = async (title, body) => (await page.request.post('/api/notes', { data: { title, body } })).json();

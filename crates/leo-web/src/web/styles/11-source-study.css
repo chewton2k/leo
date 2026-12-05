@@ -152,3 +152,5 @@
 .speaker-name { border: 0; background: none; padding: 0; font: inherit; color: var(--text); cursor: text; }
 .speaker-input { width: auto; border: 0; border-bottom: 1px solid var(--focus); background: none; padding: 0; font: inherit; color: var(--text); outline: 0; }
 @media (forced-colors: active) { .tone-dot { forced-color-adjust: none; } }
+.msg-looked { margin-top: 8px; font-size: var(--fs-xs); color: var(--muted); }
+.msg-looked a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }

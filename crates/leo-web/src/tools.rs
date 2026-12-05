@@ -604,7 +604,7 @@ pub const SPECS: [Spec; 34] = [
         name: "remember",
         kind: Kind::Organizes,
         step: "Tried to remember something",
-        purpose: "Keep one short line about the user for every chat, only when they ask you to remember something. Always asks the user.",
+        purpose: "Suggest one short line about the user to keep for every chat: when they ask you to remember something, or when this chat shows a lasting preference, like \"You prefer worked examples.\" One per answer, never a dismissed or saved one. Never about health, religion, politics, money, sex or other private things. Always asks the user.",
         params: &[Param {
             name: "line",
             required: true,
@@ -2261,6 +2261,7 @@ pub struct Desk {
     pub sources: Vec<SourceRef>,
     pub files: Vec<FileRef>,
     pub proposals: usize,
+    pub(crate) suggested: bool,
     room: usize,
     access: Access,
     documents: Vec<crate::chat_files::Named>,
@@ -2293,6 +2294,7 @@ impl Desk {
             sources,
             files: Vec::new(),
             proposals: 0,
+            suggested: false,
             room,
             access: Access::Ask,
             documents: Vec::new(),
@@ -3803,7 +3805,7 @@ mod tests {
             .flat_map(|access| [(access, true), (access, false)])
         {
             let text = manual_for(access, scripts);
-            assert!(text.len() < 15_000, "{} bytes", text.len());
+            assert!(text.len() < 15_500, "{} bytes", text.len());
             assert_eq!(text.contains("### run_script"), scripts);
             for spec in offered(access, scripts) {
                 assert!(text.contains(spec.name), "{}", spec.name);

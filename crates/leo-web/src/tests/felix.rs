@@ -2723,11 +2723,7 @@ fn remember_is_always_a_card_applies_through_act_and_is_undone_and_refuses_repea
         let lines = chat_lines_with(&state, "remember I study biology", Some(access));
         let cards: Vec<&serde_json::Value> =
             lines.iter().filter_map(|l| l.get("proposal")).collect();
-        assert_eq!(
-            cards.len(),
-            2,
-            "{access}: the repeat is a card too until applied"
-        );
+        assert_eq!(cards.len(), 1, "{access}: one suggestion per answer");
         assert_eq!(cards[0]["kind"], "remember");
         assert!(
             cards[0].get("state").is_none(),
@@ -4862,4 +4858,17 @@ fn a_big_document_is_attached_in_constant_memory() {
     )
     .unwrap();
     println!("last part in {:?}", started.elapsed());
+}
+
+#[test]
+fn the_pages_a_provider_opened_are_merged_without_repeats() {
+    let mut spent = chat::Spent {
+        pages: vec!["https://a.test/1".into()],
+        ..Default::default()
+    };
+    spent = spent.plus(chat::Spent {
+        pages: vec!["https://a.test/1".into(), "https://b.test/2".into()],
+        ..Default::default()
+    });
+    assert_eq!(spent.pages, ["https://a.test/1", "https://b.test/2"]);
 }

@@ -592,7 +592,7 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
   const noop = () => {};
   const context = vm.createContext({
     state, input, AbortController, TextDecoder, Date: class extends Date { static now() { return stream.clock ? stream.clock() : Date.now(); } }, working: new Map(), timed: new Set(), MOST_REFS: C.MOST_REFS,
-    historyText: C.historyText, modelHistory: C.modelHistory, historyRequest: C.historyRequest, threadRefs: C.threadRefs, recentNotes: C.recentNotes, sessionBody: C.sessionBody, splitLines: C.splitLines, grade: C.grade, scoreSession: C.scoreSession,
+    historyText: C.historyText, modelHistory: C.modelHistory, historyRequest: C.historyRequest, threadRefs: C.threadRefs, recentNotes: C.recentNotes, sessionBody: C.sessionBody, splitLines: C.splitLines, grade: C.grade, declined: C.declined, scoreSession: C.scoreSession,
     cardOf: doc => doc, currentSession: () => stream.session || null, closePick: noop, drawRefs: noop, fit: noop, awake: noop, mood: noop, thinking: noop, draw: noop, drawChats: noop, remember: noop, compactLater: noop, stopCompacting: noop, react: noop, talking: noop,
     pose: noop, freshIfGone: noop, onSaved: noop, onChanged: noop, onOrganized: noop, queueMicrotask, organize: async card => { card.state = 'applied'; },
     $: () => contextBox, escape: esc,
@@ -2068,6 +2068,13 @@ test('the pin button keeps keyboard focus on the same chat after the list is red
   f.context.document.activeElement = { dataset: {} };
   await f.context.pinChat('chat-a');
   assert.deepEqual(buttons, ['focus']);
+});
+
+test('a line Felix suggested and the person dismissed is not suggested again in that chat', () => {
+  const messages = [{ role: 'assistant', text: 'ok', proposals: [{ kind: 'remember', line: 'You prefer worked examples.', state: 'dismissed' }, { kind: 'remember', line: 'You like short answers.', state: 'new' }] }];
+  assert.equal(C.declined({ kind: 'remember', line: '  you prefer   WORKED examples. ' }, messages), true);
+  assert.equal(C.declined({ kind: 'remember', line: 'You like short answers.' }, messages), false);
+  assert.equal(C.declined({ kind: 'add_task', line: 'You prefer worked examples.' }, messages), false);
 });
 
 test('a flashcards block becomes cards, and a due block asks leo for the due ones', () => {

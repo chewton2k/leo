@@ -173,7 +173,8 @@ pub(crate) fn run(state: &AppState, desk: &mut tools::Desk, access: Access, call
         "add_margin_note" => add_margin_note(state, desk, call),
         "restore_note" => restore_note(state, call),
         "delete_folder" => delete_folder(state, call),
-        "remember" => remember(state, call),
+        "remember" if desk.suggested => Err("one suggestion per answer is enough".into()),
+        "remember" => remember(state, call).inspect(|_| desk.suggested = true),
         "restore_folder" => restore_folder(state, call),
         name if crate::board_tools::changes(name) => {
             crate::board_tools::propose(&state.chats, call)
@@ -406,6 +407,9 @@ fn remember(state: &AppState, call: &Call) -> Result<Proposal, String> {
     let line = call.text("line").trim().to_string();
     if line.is_empty() {
         return Err("give the line to remember".into());
+    }
+    if crate::memory::private(&line) {
+        return Err("that is private, so leo does not suggest keeping it; the user can add it in Settings, Memory, if they want".into());
     }
     match crate::memory::has(&state.chats, &line) {
         Ok(true) => Err("that is already remembered".into()),

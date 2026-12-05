@@ -138,6 +138,7 @@ pub fn spent_of(answered: Answered) -> leo_web::Spent {
             .unwrap_or_default(),
         steps: 1,
         auto: false,
+        pages: answered.pages,
     }
 }
 
