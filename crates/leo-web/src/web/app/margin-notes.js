@@ -692,7 +692,7 @@ function marginFill(el, t, arriving, changed) {
   const open = marginIsOpen(t);
   const resolved = marginPage.faded.has(t.id);
   const key = `${open}:${resolved}:${(t.messages || []).length}:${el.dataset.all || ''}:${t.problem || ''}`;
-  const reader = (m) => m.reader ? `<div class="margin-resolved-label">${esc(m.reader)}</div>` : '';
+  const reader = (m) => m.reader ? `<div class="margin-reader-label">${esc(m.reader)}</div>` : '';
   if (el.dataset.drawn !== key) {
     el.dataset.drawn = key;
     said.textContent = '';

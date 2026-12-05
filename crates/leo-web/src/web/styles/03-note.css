@@ -144,7 +144,7 @@
 .margin-note[data-resolved]:not([data-open]) .margin-felix { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; color: var(--muted); font-size: calc(13px * var(--read)); }
 .margin-note[data-resolved]:not([data-open]) :is(.margin-cut, .margin-over) { mask-image: none; }
 .margin-note[data-resolved]:not([data-open]) .margin-foot { display: none; }
-.margin-resolved-label { font-size: var(--fs-xs); color: var(--muted); }
+.margin-resolved-label, .margin-reader-label { font-size: var(--fs-xs); color: var(--muted); }
 .margin-hint { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
 .margin-foot { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); }
 .margin-long { margin: 8px 0 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }

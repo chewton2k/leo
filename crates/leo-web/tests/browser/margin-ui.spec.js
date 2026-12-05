@@ -149,12 +149,12 @@ test('Ask every reader asks each reader for one question, shows each one waiting
   expect(asked.every((b) => b.quote === 'the hot side' && b.question === '' && b.request)).toBe(true);
   const waiting = page.locator('.margin-note[aria-busy="true"]');
   await expect(waiting).toHaveCount(1);
-  await expect(waiting.locator('.margin-resolved-label')).toHaveText('Critic');
+  await expect(waiting.locator('.margin-reader-label')).toHaveText('Critic');
   await expect(waiting.locator('.margin-thinking')).toBeVisible();
-  await expect(page.locator('.margin-note[data-id="t-reader"] .margin-resolved-label')).toHaveText('Reader');
+  await expect(page.locator('.margin-note[data-id="t-reader"] .margin-reader-label')).toHaveText('Reader');
   await expect(page.locator('.margin-note[data-id="t-reader"] .margin-felix')).toHaveText('What does reader make of it?');
   const failed = page.locator('.margin-note', { has: page.locator('.margin-said .margin-problem') });
-  await expect(failed.locator('.margin-resolved-label')).toHaveText('Encourager');
+  await expect(failed.locator('.margin-reader-label')).toHaveText('Encourager');
   await expect(failed.locator('.margin-said .margin-problem')).toHaveText('The writing AI stopped.');
   await expect(page.getByRole('toolbar', { name: 'Felix and this passage' })).toBeHidden();
   release();
