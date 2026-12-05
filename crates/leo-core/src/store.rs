@@ -21,7 +21,7 @@ struct NoteFrontmatter {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pinned: bool,
     #[serde(flatten)]
-    extra: serde_yaml::Mapping,
+    extra: yaml_serde::Mapping,
 }
 
 fn note_to_markdown(note: &Note) -> Result<String> {
@@ -33,7 +33,7 @@ fn note_to_markdown(note: &Note) -> Result<String> {
         pinned: note.pinned,
         extra: note.extra.clone(),
     };
-    let yaml = serde_yaml::to_string(&fm)?;
+    let yaml = yaml_serde::to_string(&fm)?;
     Ok(format!("---\n{}---\n\n{}", yaml, note.body))
 }
 
@@ -56,7 +56,7 @@ fn stable_id(relative_path: &Path) -> String {
         .to_string()
 }
 
-fn split_front_matter(text: &str) -> Result<(Option<serde_yaml::Mapping>, String)> {
+fn split_front_matter(text: &str) -> Result<(Option<yaml_serde::Mapping>, String)> {
     let Some(rest) = text.strip_prefix("---\n") else {
         return Ok((None, text.to_string()));
     };
@@ -71,17 +71,17 @@ fn split_front_matter(text: &str) -> Result<(Option<serde_yaml::Mapping>, String
     } else {
         return Ok((None, text.to_string()));
     };
-    let value: serde_yaml::Value =
-        serde_yaml::from_str(yaml).context("failed to parse frontmatter")?;
+    let value: yaml_serde::Value =
+        yaml_serde::from_str(yaml).context("failed to parse frontmatter")?;
     let props = match value {
-        serde_yaml::Value::Mapping(map) => map,
-        serde_yaml::Value::Null => serde_yaml::Mapping::new(),
+        yaml_serde::Value::Mapping(map) => map,
+        yaml_serde::Value::Null => yaml_serde::Mapping::new(),
         _ => return Ok((None, text.to_string())),
     };
     Ok((Some(props), body.trim_start_matches('\n').to_string()))
 }
 
-fn date_from(value: serde_yaml::Value) -> Option<DateTime<Utc>> {
+fn date_from(value: yaml_serde::Value) -> Option<DateTime<Utc>> {
     let text = value.as_str()?;
     DateTime::parse_from_rfc3339(text)
         .map(|d| d.with_timezone(&Utc))
@@ -93,7 +93,7 @@ fn date_from(value: serde_yaml::Value) -> Option<DateTime<Utc>> {
         })
 }
 
-fn text_from(value: Option<serde_yaml::Value>) -> Option<String> {
+fn text_from(value: Option<yaml_serde::Value>) -> Option<String> {
     value
         .and_then(|v| v.as_str().map(str::to_string))
         .filter(|s| !s.trim().is_empty())
@@ -108,11 +108,11 @@ fn normalised(text: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-fn head_of(props: &mut serde_yaml::Mapping, relative_path: &Path) -> Head {
+fn head_of(props: &mut yaml_serde::Mapping, relative_path: &Path) -> Head {
     head_and_renamed(props, relative_path).0
 }
 
-fn head_and_renamed(props: &mut serde_yaml::Mapping, relative_path: &Path) -> (Head, bool) {
+fn head_and_renamed(props: &mut yaml_serde::Mapping, relative_path: &Path) -> (Head, bool) {
     let directory = relative_path
         .parent()
         .map(|p| {
@@ -132,7 +132,7 @@ fn head_and_renamed(props: &mut serde_yaml::Mapping, relative_path: &Path) -> (H
         .to_string();
 
     let id = match props.shift_remove("id") {
-        Some(serde_yaml::Value::Number(n)) => Some(n.to_string()),
+        Some(yaml_serde::Value::Number(n)) => Some(n.to_string()),
         other => text_from(other),
     }
     .unwrap_or_else(|| stable_id(relative_path));
@@ -193,7 +193,7 @@ fn read_head(path: &Path, relative: &Path) -> Option<Head> {
     } else if bytes[start..].starts_with(b"---\r\n") {
         start + 4
     } else {
-        return Some(head_of(&mut serde_yaml::Mapping::new(), relative));
+        return Some(head_of(&mut yaml_serde::Mapping::new(), relative));
     };
     let mut from = first;
     loop {
@@ -304,7 +304,7 @@ fn hash_note(note: &Note) -> u64 {
         note.created_at,
         note.updated_at,
         note.pinned,
-        serde_yaml::to_string(&note.extra).unwrap_or_default(),
+        yaml_serde::to_string(&note.extra).unwrap_or_default(),
     )
         .hash(&mut hasher);
     hasher.finish()
@@ -2282,7 +2282,7 @@ impl Store {
                 .iter()
                 .filter_map(|(relative, entry)| {
                     let Some(head) = &entry.head else {
-                        let place = head_of(&mut serde_yaml::Mapping::new(), relative);
+                        let place = head_of(&mut yaml_serde::Mapping::new(), relative);
                         return Some(Trashed {
                             id: unreadable_id(relative),
                             title: place.title,
@@ -4040,7 +4040,7 @@ mod tests {
             |n| n.pinned = true,
             |n| {
                 n.extra
-                    .insert("rating".into(), serde_yaml::Value::from(1.5));
+                    .insert("rating".into(), yaml_serde::Value::from(1.5));
             },
         ];
         for change in changes {
@@ -4050,7 +4050,7 @@ mod tests {
             store.create_note("Kept", "body", "").unwrap();
             store.notes[0]
                 .extra
-                .insert("rating".into(), serde_yaml::Value::from(4.5));
+                .insert("rating".into(), yaml_serde::Value::from(4.5));
             store.save().unwrap();
             let id = store.notes[0].id.clone();
             change(store.find_note_mut(&id).unwrap());
@@ -5542,7 +5542,7 @@ mod tests {
         let note = parse("Notes.md", text);
         assert_eq!(
             note.extra["tags"],
-            serde_yaml::from_str::<serde_yaml::Value>("['#exam', graphs]").unwrap()
+            yaml_serde::from_str::<yaml_serde::Value>("['#exam', graphs]").unwrap()
         );
         assert!(note.pinned);
         assert_eq!(note.body, "Body\n");
@@ -5703,7 +5703,7 @@ mod tests {
             .into_iter()
             .filter_map(|entry| match &entry.head {
                 None => {
-                    let place = head_of(&mut serde_yaml::Mapping::new(), &entry.relative);
+                    let place = head_of(&mut yaml_serde::Mapping::new(), &entry.relative);
                     Some(Trashed {
                         id: entry.id(),
                         title: place.title,
@@ -6033,7 +6033,7 @@ mod tests {
             "a\rb",
         ];
         let long = "t".repeat(300);
-        let mut extras: Vec<serde_yaml::Mapping> = vec![serde_yaml::Mapping::new()];
+        let mut extras: Vec<yaml_serde::Mapping> = vec![yaml_serde::Mapping::new()];
         for yaml in [
             "nested:\n  a: 1\n  b: [x, y]\n",
             "list:\n- one\n- two\n",
@@ -6041,7 +6041,7 @@ mod tests {
             "text: \"line\\n---\\nmore\\n\"\n",
             "'---': odd key\n",
         ] {
-            extras.push(serde_yaml::from_str(yaml).unwrap());
+            extras.push(yaml_serde::from_str(yaml).unwrap());
         }
         let bodies = [
             "",
@@ -6052,7 +6052,7 @@ mod tests {
         ];
         let mut findings = Vec::new();
         let mut damaged = Vec::new();
-        let mut check = |title: &str, extra: &serde_yaml::Mapping, body: &str| {
+        let mut check = |title: &str, extra: &yaml_serde::Mapping, body: &str| {
             let mut note = Note::new(title, body, "");
             note.extra = extra.clone();
             let text = note_to_markdown(&note).unwrap();
@@ -6067,8 +6067,8 @@ mod tests {
                         let came = back.extra.get(key);
                         match (value, came) {
                             (
-                                serde_yaml::Value::String(sent),
-                                Some(serde_yaml::Value::String(got)),
+                                yaml_serde::Value::String(sent),
+                                Some(yaml_serde::Value::String(got)),
                             ) if sent != got => {
                                 findings.push(format!("property {sent:?} reads back as {got:?}"))
                             }
@@ -6310,7 +6310,7 @@ mod tests {
                 "---\nid: {id}\ntitle: Graphs\ncreated_at: 2026-01-01T00:00:00Z\nupdated_at: 2026-01-02T00:00:00Z\naliases:\n- Short\n{shape}cssclasses:\n- wide\nnotes: |\n  one\n  two\n---\n\nBFS by layers\n"
             )
             .replace('\n', newline);
-            let wanted: serde_yaml::Mapping = serde_yaml::from_str(shape).unwrap();
+            let wanted: yaml_serde::Mapping = yaml_serde::from_str(shape).unwrap();
             let (store, _tmp) = temp_store();
             let path = store.notes_dir.join("Graphs.md");
             fs::write(&path, &file).unwrap();
@@ -8715,4 +8715,200 @@ mod tests {
         });
         assert!(kept.exists());
     }
+
+    const GOLDEN_ID: &str = "7d0c6a52-3b7e-4f61-9a2d-0e5b8c1f4a90";
+
+    fn golden_note(title: &str, extra: &str) -> Note {
+        let mut note = make_note();
+        note.id = GOLDEN_ID.into();
+        note.title = title.into();
+        note.body = "body\n".into();
+        note.extra = yaml_serde::from_str(extra).unwrap();
+        note
+    }
+
+    #[test]
+    fn golden_titles_are_written_and_read_back_byte_for_byte() {
+        let titles = [
+            "Plain",
+            "a: b",
+            "a:b",
+            "- lead",
+            "-",
+            "#x",
+            "a #b",
+            "\"q\"",
+            "'q'",
+            "it's",
+            "yes",
+            "no",
+            "on",
+            "off",
+            "Yes",
+            "true",
+            "null",
+            "~",
+            "1.0",
+            "0123",
+            "123",
+            "1e3",
+            "0x1F",
+            "2026-01-01",
+            "[x]",
+            "{x}",
+            "&a",
+            "*a",
+            "!t",
+            "%x",
+            "@x",
+            "`x",
+            "? x",
+            "Ünïcødé",
+            "🦉 owl",
+            " lead",
+            "trail ",
+            "a\tb",
+        ];
+        let mut written = String::new();
+        for title in titles {
+            let note = golden_note(title, "{}");
+            let text = note_to_markdown(&note).unwrap();
+            let relative = format!("{}.md", filename::file_name(title));
+            let back = parse_note_from_markdown(&text, Path::new(&relative), Utc::now()).unwrap();
+            assert_eq!(back.title, title);
+            assert_eq!(back.id, GOLDEN_ID);
+            assert_eq!(note_to_markdown(&back).unwrap(), text, "{title:?}");
+            written.push_str(text.lines().nth(2).unwrap());
+            written.push('\n');
+        }
+        assert_eq!(written, GOLDEN_TITLES);
+    }
+
+    const GOLDEN_TITLES: &str = "title: Plain\ntitle: 'a: b'\ntitle: a:b\ntitle: '- lead'\ntitle: '-'\ntitle: '#x'\ntitle: 'a #b'\ntitle: '\"q\"'\ntitle: '''q'''\ntitle: it's\ntitle: yes\ntitle: no\ntitle: on\ntitle: off\ntitle: Yes\ntitle: 'true'\ntitle: 'null'\ntitle: '~'\ntitle: '1.0'\ntitle: '0123'\ntitle: '123'\ntitle: '1e3'\ntitle: '0x1F'\ntitle: 2026-01-01\ntitle: '[x]'\ntitle: '{x}'\ntitle: '&a'\ntitle: '*a'\ntitle: '!t'\ntitle: '%x'\ntitle: '@x'\ntitle: '`x'\ntitle: '? x'\ntitle: Ünïcødé\ntitle: 🦉 owl\ntitle: ' lead'\ntitle: 'trail '\ntitle: \"a\\tb\"\n";
+
+    const GOLDEN_UNKNOWN: &str = "---\nzeta: last-first\nid: 7d0c6a52-3b7e-4f61-9a2d-0e5b8c1f4a90\ntitle: Golden\nnested:\n  inner:\n    deep: [1, two, {k: v}]\n  b: x\nlist:\n- one\n- 2\n- {k: v}\nflow: [a, 'b c', \"d\"]\nempty_list: []\nempty_map: {}\ndouble: \"say \\\"hi\\\"\\n\"\nsingle: 'it''s'\ncolon: \"a: b\"\nhash: '#x'\nliteral: |\n  line one\n  line two\nstrip: |-\n  kept\n  no newline\nkeep: |+\n  extra\n\nfolded: >\n  folded\n  words\nint: 42\nneg: -7\nplus: +3\nzero_led: 0123\nhex: 0x1F\noctal: 0o17\nfloat: 1.5\nexp: 1e3\nbig: 12345678901234567890\nhuge: 1e400\ninf: .inf\nnan: .nan\nyes_bool: true\nno_bool: false\nyes_word: yes\nnull_word: null\ntilde: ~\nblank:\ndate: 2026-01-02\nstamp: 2026-01-02T03:04:05Z\nquoted_date: '2026-01-02'\nunicode: Ünïcødé\nemoji: 🦉 owl\n1: number key\ntagged: !thing 5\ntags:\n- '#exam'\n- graphs\ncreated_at: 2026-01-01T00:00:00Z\nupdated_at: 2026-01-02T00:00:00Z\n---\n\nbody\n";
+
+    #[test]
+    fn golden_unknown_front_matter_is_kept_in_file_order_through_load_and_save() {
+        for newline in ["\n", "\r\n"] {
+            let file = GOLDEN_UNKNOWN.replace('\n', newline);
+            let (store, _tmp) = temp_store();
+            let path = store.notes_dir.join("Golden.md");
+            fs::write(&path, &file).unwrap();
+            let mut store = Store::load_from(&store.notes_dir).unwrap();
+            assert!(store.unreadable.is_empty(), "{:?}", store.unreadable);
+            let note = &store.notes[0];
+            assert_eq!(note.title, "Golden");
+            let keys: Vec<String> = note
+                .extra
+                .keys()
+                .map(|k| yaml_serde::to_string(k).unwrap().trim_end().to_string())
+                .collect();
+            assert_eq!(keys.join(" "), GOLDEN_KEYS);
+            assert_eq!(format!("{:?}", note.extra), GOLDEN_EXTRA_DEBUG);
+            store.save().unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), file);
+            store.find_note_mut(GOLDEN_ID).unwrap().body = "edited\n".into();
+            store.save().unwrap();
+            let saved = fs::read_to_string(&path).unwrap();
+            assert_eq!(saved, GOLDEN_UNKNOWN_SAVED);
+            let back = Store::load_from(&store.notes_dir).unwrap();
+            assert_eq!(back.notes[0].extra, store.notes[0].extra);
+            assert_eq!(note_to_markdown(&back.notes[0]).unwrap(), saved);
+        }
+    }
+
+    const GOLDEN_KEYS: &str = "zeta nested list flow empty_list empty_map double single colon hash literal strip keep folded int neg plus zero_led hex octal float exp big huge inf nan yes_bool no_bool yes_word null_word tilde blank date stamp quoted_date unicode emoji 1 tagged tags";
+    const GOLDEN_EXTRA_DEBUG: &str = "Mapping {\"zeta\": String(\"last-first\"), \"nested\": Mapping {\"inner\": Mapping {\"deep\": Sequence [Number(1), String(\"two\"), Mapping {\"k\": String(\"v\")}]}, \"b\": String(\"x\")}, \"list\": Sequence [String(\"one\"), Number(2), Mapping {\"k\": String(\"v\")}], \"flow\": Sequence [String(\"a\"), String(\"b c\"), String(\"d\")], \"empty_list\": Sequence [], \"empty_map\": Mapping {}, \"double\": String(\"say \\\"hi\\\"\\n\"), \"single\": String(\"it's\"), \"colon\": String(\"a: b\"), \"hash\": String(\"#x\"), \"literal\": String(\"line one\\nline two\\n\"), \"strip\": String(\"kept\\nno newline\"), \"keep\": String(\"extra\\n\\n\"), \"folded\": String(\"folded words\\n\"), \"int\": Number(42), \"neg\": Number(-7), \"plus\": Number(3), \"zero_led\": String(\"0123\"), \"hex\": Number(31), \"octal\": Number(15), \"float\": Number(1.5), \"exp\": Number(1000.0), \"big\": Number(12345678901234567890), \"huge\": String(\"1e400\"), \"inf\": Number(.inf), \"nan\": Number(.nan), \"yes_bool\": Bool(true), \"no_bool\": Bool(false), \"yes_word\": String(\"yes\"), \"null_word\": Null, \"tilde\": Null, \"blank\": Null, \"date\": String(\"2026-01-02\"), \"stamp\": String(\"2026-01-02T03:04:05Z\"), \"quoted_date\": String(\"2026-01-02\"), \"unicode\": String(\"Ünïcødé\"), \"emoji\": String(\"🦉 owl\"), 1: String(\"number key\"), \"tagged\": TaggedValue { tag: !thing, value: Number(5) }, \"tags\": Sequence [String(\"#exam\"), String(\"graphs\")]}";
+    const GOLDEN_UNKNOWN_SAVED: &str = "---\nid: 7d0c6a52-3b7e-4f61-9a2d-0e5b8c1f4a90\ntitle: Golden\ncreated_at: 2026-01-01T00:00:00Z\nupdated_at: 2026-01-02T00:00:00Z\nzeta: last-first\nnested:\n  inner:\n    deep:\n    - 1\n    - two\n    - k: v\n  b: x\nlist:\n- one\n- 2\n- k: v\nflow:\n- a\n- b c\n- d\nempty_list: []\nempty_map: {}\ndouble: |\n  say \"hi\"\nsingle: it's\ncolon: 'a: b'\nhash: '#x'\nliteral: |\n  line one\n  line two\nstrip: |-\n  kept\n  no newline\nkeep: |+\n  extra\n\nfolded: |\n  folded words\nint: 42\nneg: -7\nplus: 3\nzero_led: '0123'\nhex: 31\noctal: 15\nfloat: 1.5\nexp: 1000.0\nbig: 12345678901234567890\nhuge: 1e400\ninf: .inf\nnan: .nan\nyes_bool: true\nno_bool: false\nyes_word: yes\nnull_word: null\ntilde: null\nblank: null\ndate: 2026-01-02\nstamp: 2026-01-02T03:04:05Z\nquoted_date: 2026-01-02\nunicode: Ünïcødé\nemoji: 🦉 owl\n1: number key\ntagged: !thing 5\ntags:\n- '#exam'\n- graphs\n---\n\nedited\n";
+
+    #[test]
+    fn golden_odd_headers_read_as_before() {
+        let files = [
+            ("Empty.md", "---\n---\nbody\n"),
+            ("Blank.md", "---\n\n---\nbody\n"),
+            ("Only.md", "---\n---"),
+            ("Comment.md", "---\n# just a comment\n---\nbody\n"),
+            ("Null.md", "---\nnull\n---\nbody\n"),
+            ("List.md", "---\n- a\n- b\n---\nbody\n"),
+            ("Scalar.md", "---\njust text\n---\nbody\n"),
+            ("NumId.md", "---\nid: 0123\ntitle: NumId\n---\nbody\n"),
+            ("FloatId.md", "---\nid: 1.0\ntitle: FloatId\n---\nbody\n"),
+            ("BoolTitle.md", "---\ntitle: yes\n---\nbody\n"),
+            ("NumTitle.md", "---\ntitle: 1.0\n---\nbody\n"),
+            ("Pinned.md", "---\ntitle: Pinned\npinned: yes\n---\nbody\n"),
+            (
+                "DateOnly.md",
+                "---\ntitle: DateOnly\ncreated_at: 2026-03-04\n---\nbody\n",
+            ),
+            (
+                "Crlf.md",
+                "---\r\ntitle: Crlf\r\nkey: v\r\n---\r\n\r\nbody\r\n",
+            ),
+            ("Bom.md", "\u{feff}---\ntitle: Bom\n---\nbody\n"),
+            ("Unclosed.md", "---\ntitle: [unclosed\n---\nbody\n"),
+            ("Quote.md", "---\ntitle: \"unterminated\n---\nbody\n"),
+            ("Tab.md", "---\ntitle: A\n\tkey: v\n---\nbody\n"),
+            ("Indent.md", "---\ntitle: A\n  bad: indent\n---\nbody\n"),
+            ("Dup.md", "---\ntitle: A\ntitle: B\n---\nbody\n"),
+            ("DupExtra.md", "---\nk: 1\nk: 2\n---\nbody\n"),
+            ("Alias.md", "---\nk: *missing\n---\nbody\n"),
+            ("Directive.md", "---\n%YAML 1.2\n---\nbody\n"),
+            ("TwoDocs.md", "---\na: 1\n---\nb: 2\n---\nbody\n"),
+            ("BadKey.md", "---\n[a, b]: c\n---\nbody\n"),
+            ("Colon.md", "---\ntitle: a: b\n---\nbody\n"),
+            ("BigInt.md", "---\nk: 123456789012345678901234\n---\nbody\n"),
+            ("Crlf bad.md", "---\r\ntitle: [unclosed\r\n---\r\nbody\r\n"),
+        ];
+        let (store, _tmp) = temp_store();
+        for (name, text) in files {
+            fs::write(store.notes_dir.join(name), text).unwrap();
+        }
+        let store = Store::load_from(&store.notes_dir).unwrap();
+        let mut unreadable: Vec<String> = store
+            .unreadable
+            .iter()
+            .map(|(path, why)| format!("{} {why}", path.file_name().unwrap().to_string_lossy()))
+            .collect();
+        unreadable.sort();
+        let mut notes: Vec<String> = store
+            .notes
+            .iter()
+            .map(|n| {
+                format!(
+                    "{} id={} pinned={} created={} body={:?} extra={:?}",
+                    n.title,
+                    if n.id == stable_id(Path::new(&format!("{}.md", n.title))) {
+                        "stable"
+                    } else {
+                        n.id.as_str()
+                    },
+                    n.pinned,
+                    if n.created_at == n.updated_at {
+                        "mtime".to_string()
+                    } else {
+                        n.created_at.to_rfc3339()
+                    },
+                    n.body,
+                    n.extra
+                )
+            })
+            .collect();
+        notes.sort();
+        let mut errors = Vec::new();
+        for (name, text) in files {
+            if let Err(e) = split_front_matter(&normalised(text)) {
+                errors.push(format!("{name}: {e:#}"));
+            }
+        }
+        let got = format!(
+            "{}\n--\n{}\n--\n{}\n",
+            unreadable.join("\n"),
+            notes.join("\n"),
+            errors.join("\n")
+        );
+        assert_eq!(got, GOLDEN_ODD);
+    }
+
+    const GOLDEN_ODD: &str = "Alias.md failed to parse frontmatter\nBigInt.md failed to parse frontmatter\nColon.md failed to parse frontmatter\nCrlf bad.md failed to parse frontmatter\nDirective.md failed to parse frontmatter\nDup.md failed to parse frontmatter\nDupExtra.md failed to parse frontmatter\nIndent.md failed to parse frontmatter\nQuote.md failed to parse frontmatter\nTab.md failed to parse frontmatter\nUnclosed.md failed to parse frontmatter\n--\nBadKey id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {Sequence [String(\"a\"), String(\"b\")]: String(\"c\")}\nBlank id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nBom id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nBoolTitle id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nComment id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nCrlf id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {\"key\": String(\"v\")}\nDateOnly id=stable pinned=false created=2026-03-04T00:00:00+00:00 body=\"body\\n\" extra=Mapping {}\nEmpty id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nFloatId id=1.0 pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nList id=stable pinned=false created=mtime body=\"---\\n- a\\n- b\\n---\\nbody\\n\" extra=Mapping {}\nNull id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nNumId id=0123 pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nNumTitle id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nOnly id=stable pinned=false created=mtime body=\"\" extra=Mapping {}\nPinned id=stable pinned=false created=mtime body=\"body\\n\" extra=Mapping {}\nScalar id=stable pinned=false created=mtime body=\"---\\njust text\\n---\\nbody\\n\" extra=Mapping {}\nTwoDocs id=stable pinned=false created=mtime body=\"b: 2\\n---\\nbody\\n\" extra=Mapping {\"a\": Number(1)}\n--\nUnclosed.md: failed to parse frontmatter: did not find expected ',' or ']' at line 2 column 1, while parsing a flow sequence at line 1 column 8\nQuote.md: failed to parse frontmatter: found unexpected end of stream at line 2 column 1, while scanning a quoted scalar at line 1 column 8\nTab.md: failed to parse frontmatter: found a tab character that violates indentation at line 2 column 1, while scanning a plain scalar at line 1 column 8\nIndent.md: failed to parse frontmatter: mapping values are not allowed in this context at line 2 column 6\nDup.md: failed to parse frontmatter: duplicate entry with key \"title\"\nDupExtra.md: failed to parse frontmatter: duplicate entry with key \"k\"\nAlias.md: failed to parse frontmatter: unknown anchor at line 1 column 4\nDirective.md: failed to parse frontmatter: did not find expected <document start> at line 2 column 1\nColon.md: failed to parse frontmatter: mapping values are not allowed in this context at line 1 column 9\nBigInt.md: failed to parse frontmatter: k: invalid type: integer `123456789012345678901234` as u128, expected any YAML value at line 1 column 4\nCrlf bad.md: failed to parse frontmatter: did not find expected ',' or ']' at line 2 column 1, while parsing a flow sequence at line 1 column 8\n";
 }
