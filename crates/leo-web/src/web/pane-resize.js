@@ -28,6 +28,8 @@
     let preferred = null;
     let drag = null;
     let tap = null;
+    let wanted = null;
+    let frame = 0;
     try {
       storage ??= root.localStorage;
       const saved = Number(storage.getItem(key));
@@ -45,11 +47,14 @@
       if (!enabled()) return stop();
       const [min, max] = limits();
       apply(preferred === null ? null : Math.round(Math.min(max, Math.max(min, preferred))));
-      const width = measure();
-      if (width < min || width > max) apply(Math.round(Math.min(max, Math.max(min, width))));
+      let width = measure();
+      if (width < min || width > max) {
+        apply(Math.round(Math.min(max, Math.max(min, width))));
+        width = measure();
+      }
       handle.setAttribute('aria-valuemin', String(min));
       handle.setAttribute('aria-valuemax', String(max));
-      handle.setAttribute('aria-valuenow', String(Math.round(measure())));
+      handle.setAttribute('aria-valuenow', String(Math.round(width)));
     }
 
     function change(value) {
@@ -59,8 +64,19 @@
       onChange();
     }
 
+    function settle() {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      const value = wanted;
+      wanted = null;
+      if (value === null || !drag || !enabled()) return;
+      change(value);
+      if (drag) pull(value);
+    }
+
     function stop(event) {
       if (!drag || (event?.pointerId !== undefined && event.pointerId !== drag.id)) return;
+      settle();
       const id = drag.id;
       const back = drag.back;
       const tapped = event?.type === 'pointerup' && Math.abs(event.clientX - drag.x) < 4;
@@ -102,9 +118,12 @@
       if (!drag || event.pointerId !== drag.id) return;
       if (!enabled() || !(event.buttons & 1)) return stop(event);
       if (!handle.hasPointerCapture(event.pointerId)) return stop(event);
-      const wanted = drag.width + (docked === 'right' ? drag.x - event.clientX : event.clientX - drag.x);
-      change(wanted);
-      if (drag) pull(wanted);
+      wanted = drag.width + (docked === 'right' ? drag.x - event.clientX : event.clientX - drag.x);
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        if (enabled()) settle();
+        else stop();
+      });
     });
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(name, stop);
     root.addEventListener('blur', stop);

@@ -50,7 +50,23 @@ fn models(task: Task, provider: &str, local: &Local) -> Vec<Value> {
         (Task::Chat, "ollama") => local
             .ollama
             .iter()
-            .map(|m| json!({ "id": m, "price": "free" }))
+            .map(|m| {
+                json!({
+                    "id": m,
+                    "price": choice::find(task, provider).and_then(|c| c.price(m)),
+                    "cloud": choice::ollama_cloud(m),
+                })
+            })
+            .collect(),
+        (Task::Chat, "codex") if !local.codex.is_empty() => local
+            .codex
+            .iter()
+            .map(|id| {
+                json!({
+                    "id": id,
+                    "price": choice::find(task, provider).and_then(|c| c.price(id)).unwrap_or("included in your ChatGPT plan"),
+                })
+            })
             .collect(),
         _ => choice::find(task, provider)
             .map(|c| {
@@ -121,7 +137,7 @@ fn task_view(
     });
     let note = match (task, provider.as_str()) {
         (Task::Chat, "ollama") if !local.ollama_running => {
-            Some(if crate::health::on_path("ollama") {
+            Some(if crate::health::ollama_installed() {
                 "Ollama is not running: open the Ollama app on this computer."
             } else {
                 "Ollama is not installed on this computer."
@@ -139,7 +155,14 @@ fn task_view(
         .get(&provider)
         .filter(|_| agent.is_some())
         .map(|seen| crate::usage::label(seen, chrono::Utc::now()));
-    let model = selection.as_ref().and_then(|s| s.model.clone());
+    let mut model = selection.as_ref().and_then(|s| s.model.clone());
+    if task == Task::Chat
+        && provider == "ollama"
+        && local.ollama_running
+        && !local.ollama.is_empty()
+    {
+        model = choice::ollama_model(model.as_deref(), &local.ollama);
+    }
     let efforts = if task == Task::Chat {
         choice::efforts(&provider, model.as_deref().unwrap_or(""))
     } else {
@@ -153,7 +176,8 @@ fn task_view(
         "ready": selection.as_ref().is_some_and(|s| s.ready),
         "custom": chosen.is_none() && !provider.is_empty(),
         "choices": choice::choices(task).iter().map(|c| json!({ "id": c.provider, "label": c.label() })).collect::<Vec<_>>(),
-        "model": selection.as_ref().and_then(|s| s.model.clone()),
+        "model": model,
+        "cloud": provider == "ollama" && model.as_deref().is_some_and(choice::ollama_cloud),
         "models": models(task, &provider, local),
         "fixed_model": chosen.is_some_and(|c| c.local()) && task == Task::Transcribe,
         "key": key,
@@ -212,12 +236,17 @@ pub fn coding_plans(cfg: &Config, usage: &crate::usage::Seen) -> Vec<Value> {
         .into_iter()
         .map(|(choice, cli, installed, signed_in)| {
             let refused = installed && agent_cli::refused(cli.bin());
+            let method = (choice.provider == "claude_code" && signed_in == Some(true))
+                .then(|| agent_cli::auth_method(cli.bin()))
+                .flatten();
             json!({
                 "provider": choice.provider,
                 "name": choice.name,
                 "installed": installed,
                 "signed_in": if refused { Some(false) } else { signed_in },
                 "refused": refused,
+                "signed_in_with": method.as_deref().and_then(agent_cli::auth_words),
+                "plan_login": method.as_deref().map(|m| m == "claude.ai"),
                 "limits": usage.get(choice.provider),
             })
         })
@@ -233,7 +262,7 @@ pub fn candidates(cfg: &Config, local: &Local, probe: bool) -> Vec<Value> {
         .collect();
     found.push(json!({
         "id": "ollama",
-        "installed": local.ollama_running || crate::health::on_path("ollama"),
+        "installed": local.ollama_running || crate::health::ollama_installed(),
         "running": local.ollama_running,
         "models": local.ollama,
     }));
@@ -282,13 +311,13 @@ pub fn apply(
                 let set = Config::load_from(config_path)
                     .provider("ollama")
                     .and_then(|p| p.model.clone());
-                let model = match asked.filter(|m| installed(m)) {
-                    Some(model) => Some(model),
-                    None if set.as_deref().is_some_and(installed) => None,
-                    None => local.ollama.first().map(String::as_str),
-                };
+                let model = choice::ollama_model(
+                    asked.filter(|m| installed(m)).or(set.as_deref()),
+                    &local.ollama,
+                )
+                .filter(|m| !local.ollama.is_empty() && set.as_ref() != Some(m));
                 if let Some(model) = model {
-                    choice::write_model(&mut doc, "ollama", model);
+                    choice::write_model(&mut doc, "ollama", &model);
                 }
             }
             edit::save_document(config_path, &doc)?;
@@ -709,6 +738,81 @@ printf '%s\n' '{{"type":"turn.completed","usage":{{"input_tokens":3,"output_toke
     }
 
     #[test]
+    fn an_ollama_cloud_model_is_marked_as_leaving_the_computer() {
+        let (_d, path) = setup("[chat]\nchain = [\"ollama\"]\n[providers.ollama]\nmodel = \"gpt-oss:120b-cloud\"\n[transcribe]\nchain = []\n");
+        let local = Local {
+            ollama_running: true,
+            ollama: vec!["qwen3.5:9b".into(), "gpt-oss:120b-cloud".into()],
+            ..Local::default()
+        };
+        let page = describe(
+            &Config::load_from(&path),
+            &MemoryStore::default(),
+            &local,
+            &Default::default(),
+            None,
+        );
+        let writing = &page["tasks"][0];
+        assert_eq!(writing["cloud"], true);
+        assert_eq!(writing["models"][0]["price"], "free");
+        assert_eq!(writing["models"][0]["cloud"], false);
+        assert_eq!(writing["models"][1]["cloud"], true);
+        assert!(writing["models"][1]["price"]
+            .as_str()
+            .unwrap()
+            .contains("leaves this computer"));
+        let (_d, local_only) = setup("[chat]\nchain = [\"ollama\"]\n[providers.ollama]\nmodel = \"qwen3.5:9b\"\n[transcribe]\nchain = []\n");
+        let page = describe(
+            &Config::load_from(&local_only),
+            &MemoryStore::default(),
+            &local,
+            &Default::default(),
+            None,
+        );
+        assert_eq!(page["tasks"][0]["cloud"], false);
+    }
+
+    #[test]
+    fn codex_models_come_from_codex_when_it_answered_and_from_leo_when_it_did_not() {
+        let (_d, path) = setup("[chat]\nchain = [\"codex\"]\n[transcribe]\nchain = []\n");
+        let page = |codex: Vec<String>| {
+            describe(
+                &Config::load_from(&path),
+                &MemoryStore::default(),
+                &Local {
+                    codex,
+                    ..Local::default()
+                },
+                &Default::default(),
+                None,
+            )["tasks"][0]["models"]
+                .clone()
+        };
+        let ids = |models: Value| -> Vec<String> {
+            models
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(
+            ids(page(vec!["gpt-6.2-sol".into(), "gpt-7".into()])),
+            ["gpt-6.2-sol", "gpt-7"]
+        );
+        let fallback = ids(page(Vec::new()));
+        assert!(fallback.iter().any(|id| id == "gpt-6-sol"));
+        let local = Local {
+            codex: vec!["gpt-7".into()],
+            ..Local::default()
+        };
+        assert_eq!(
+            choice::model_options(Task::Chat, "codex", &local),
+            ["gpt-7"]
+        );
+    }
+
+    #[test]
     fn choosing_a_provider_and_model_writes_the_config() {
         let (_d, path) = setup("[chat]\nchain = [\"ollama\"]\n[providers.claude_code]\nbin = \"leo-no-such-claude\"\n[transcribe]\nchain = []\n");
         let store = MemoryStore::default();
@@ -788,7 +892,7 @@ printf '%s\n' '{{"type":"turn.completed","usage":{{"input_tokens":3,"output_toke
             let local = Local {
                 ollama_running: true,
                 ollama: models.iter().map(|m| m.to_string()).collect(),
-                speech_ready: false,
+                ..Local::default()
             };
             apply(&change, &path, &store, &local).unwrap();
         };

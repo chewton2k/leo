@@ -46,10 +46,18 @@ impl Choice {
 
     pub fn price(&self, model: &str) -> Option<&'static str> {
         if self.local() {
-            return Some("free");
+            return Some(if ollama_cloud(model) {
+                "Ollama cloud, leaves this computer"
+            } else {
+                "free"
+            });
         }
         self.models.iter().find(|m| m.id == model).map(|m| m.price)
     }
+}
+
+pub fn ollama_cloud(model: &str) -> bool {
+    model.to_ascii_lowercase().contains("cloud")
 }
 
 pub fn this_computer() -> &'static str {
@@ -162,6 +170,7 @@ pub fn find(task: Task, provider: &str) -> Option<Choice> {
 pub struct Local {
     pub ollama_running: bool,
     pub ollama: Vec<String>,
+    pub codex: Vec<String>,
     pub speech_ready: bool,
 }
 
@@ -178,8 +187,64 @@ pub fn local_models(cfg: &Config) -> Local {
     Local {
         ollama_running,
         ollama,
+        codex: Vec::new(),
         speech_ready: crate::speech::library::library().is_ok_and(|l| l.selected().is_ok()),
     }
+}
+
+pub fn settings_models(cfg: &Config) -> Local {
+    let mut local = local_models(cfg);
+    if cfg.chat.chain.first().is_some_and(|name| name == "codex") {
+        local.codex = codex_models(cfg);
+    }
+    local
+}
+
+const CODEX_MODELS_FRESH: std::time::Duration = std::time::Duration::from_secs(600);
+const CODEX_MODELS_RETRY: std::time::Duration = std::time::Duration::from_secs(120);
+static CODEX_MODELS: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> =
+    std::sync::Mutex::new(None);
+
+pub(crate) fn codex_ids(result: &serde_json::Value) -> Vec<String> {
+    result["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|model| model["hidden"] != true)
+        .filter_map(|model| model["id"].as_str().or(model["model"].as_str()))
+        .map(str::to_string)
+        .collect()
+}
+
+pub fn codex_models(cfg: &Config) -> Vec<String> {
+    let mut held = CODEX_MODELS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, found)) = held.as_ref() {
+        let fresh = if found.is_empty() {
+            CODEX_MODELS_RETRY
+        } else {
+            CODEX_MODELS_FRESH
+        };
+        if at.elapsed() < fresh {
+            return found.clone();
+        }
+    }
+    let found = crate::usage::codex_program(cfg)
+        .and_then(|program| {
+            crate::usage::ask_app_server(&program, "model/list", serde_json::json!({"limit": 200}))
+        })
+        .map(|result| codex_ids(&result))
+        .unwrap_or_default();
+    *held = Some((std::time::Instant::now(), found.clone()));
+    found
+}
+
+pub fn ollama_model(configured: Option<&str>, installed: &[String]) -> Option<String> {
+    let bare = |name: &str| name.strip_suffix(":latest").unwrap_or(name).to_string();
+    configured
+        .filter(|set| installed.iter().any(|name| bare(name) == bare(set)))
+        .map(str::to_string)
+        .or_else(|| installed.first().cloned())
+        .or_else(|| configured.map(str::to_string))
 }
 
 pub(crate) fn tags(base_url: &str) -> Vec<String> {
@@ -188,6 +253,7 @@ pub(crate) fn tags(base_url: &str) -> Vec<String> {
         std::sync::LazyLock::new(|| {
             crate::web::tls();
             reqwest::blocking::Client::builder()
+                .no_proxy()
                 .connect_timeout(std::time::Duration::from_millis(300))
                 .timeout(std::time::Duration::from_millis(1500))
                 .build()
@@ -266,6 +332,7 @@ pub fn selection(cfg: &Config, store: &dyn SecretStore, task: Task) -> Option<Se
 pub fn model_options(task: Task, provider: &str, local: &Local) -> Vec<String> {
     match (task, provider) {
         (Task::Chat, "ollama") => local.ollama.clone(),
+        (Task::Chat, "codex") if !local.codex.is_empty() => local.codex.clone(),
         _ => find(task, provider)
             .map(|c| c.models.iter().map(|m| m.id.to_string()).collect())
             .unwrap_or_default(),
@@ -357,6 +424,35 @@ fn implicit_table() -> Table {
 mod tests {
     use super::*;
     use crate::config::secret::MemoryStore;
+
+    #[test]
+    fn ollama_model_keeps_an_installed_one_and_falls_back_to_the_first() {
+        let list = ["llama3.2:latest".to_string(), "gemma3:4b".to_string()];
+        assert_eq!(
+            ollama_model(Some("gemma3:4b"), &list).as_deref(),
+            Some("gemma3:4b")
+        );
+        assert_eq!(
+            ollama_model(Some("llama3.2"), &list).as_deref(),
+            Some("llama3.2")
+        );
+        assert_eq!(
+            ollama_model(Some("llama3.2:latest"), &["llama3.2".to_string()]).as_deref(),
+            Some("llama3.2:latest")
+        );
+        assert_eq!(
+            ollama_model(Some("qwen3:8b"), &list).as_deref(),
+            Some("llama3.2:latest")
+        );
+        assert_eq!(
+            ollama_model(None, &list).as_deref(),
+            Some("llama3.2:latest")
+        );
+        assert_eq!(
+            ollama_model(Some("qwen3:8b"), &[]).as_deref(),
+            Some("qwen3:8b")
+        );
+    }
 
     #[test]
     fn effort_levels_follow_the_program_and_model_and_unset_means_medium() {
@@ -492,6 +588,21 @@ mod tests {
         assert_eq!(
             priced(Task::Transcribe, "openai_whisper", "gpt-transcribe"),
             "gpt-transcribe"
+        );
+    }
+
+    #[test]
+    fn ollama_cloud_models_are_not_priced_as_free_local_ones() {
+        assert!(ollama_cloud("gpt-oss:120b-cloud"));
+        assert!(ollama_cloud("qwen3-coder:480b:cloud"));
+        assert!(!ollama_cloud("qwen3.5:9b"));
+        assert_eq!(
+            priced(Task::Chat, "ollama", "gpt-oss:120b-cloud"),
+            "gpt-oss:120b-cloud (Ollama cloud, leaves this computer)"
+        );
+        assert_eq!(
+            priced(Task::Chat, "ollama", "qwen3.5:9b"),
+            "qwen3.5:9b (free)"
         );
     }
 
@@ -709,6 +820,7 @@ mod tests {
             ollama_running: true,
             ollama: vec!["qwen3:8b".to_string()],
             speech_ready: true,
+            ..Local::default()
         };
         assert_eq!(
             model_options(Task::Chat, "ollama", &local),

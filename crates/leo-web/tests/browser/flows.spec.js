@@ -3162,6 +3162,26 @@ test.describe('recording', () => {
     expect(seen.started.source).toBe('nativecall');
   });
 
+  test('a long folder list filters as you type, arrows skip hidden rows, and Enter takes the match', async ({ page }) => {
+    for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']) await page.request.post('/api/dirs', { data: { path: `filter-${n}` } });
+    await page.request.post('/api/dirs', { data: { path: 'filter-i/m117' } });
+    await page.goto('/#/record');
+    await page.locator('#rec-dir ~ .select-menu-button').click();
+    const find = page.locator('.select-menu-find');
+    await expect(find).toBeFocused();
+    await expect(find).toHaveAttribute('aria-autocomplete', 'list');
+    await page.keyboard.type('zzz');
+    await expect(page.locator('.select-menu-none')).toBeVisible();
+    await find.fill('');
+    await page.keyboard.type('m11');
+    await expect(page.locator('.select-menu-option:visible')).toHaveText(['m117 (filter-i/m117)']);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.select-menu-option.active')).toHaveText('m117 (filter-i/m117)');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#rec-dir')).toHaveValue('filter-i/m117');
+    await expect(find).toBeHidden();
+  });
+
   test('a call labels speakers on its own, microphone and screen never do, and Start sends it once the model is ready', async ({ page }) => {
     const seen = stubRecorder(page, { noteId: 'x', local: false });
     let model = { id: 'diar', size: 139310336, bytes: 0, verified: false, progress: null };

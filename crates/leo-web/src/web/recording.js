@@ -188,14 +188,16 @@
         continue;
       }
       if (row.point) {
-        if (!group || (!meeting && group.key !== Math.floor(row.at / 60))) open(row.at, '', meeting ? null : Math.floor(row.at / 60));
+        if (!group || (!meeting && row.at - group.at >= 60)) open(row.at, '', null);
         group.items.push({ point: row.point });
         continue;
       }
       const p = row.passage[1];
       const echo = p.echo === true;
-      const key = meeting ? p.speaker || '' : Math.floor(row.at / 60);
-      if (!group || (!echo && group.key !== key)) open(row.at, meeting ? p.speaker || '' : '', key);
+      const key = meeting ? p.speaker || '' : null;
+      const apart = meeting ? group && group.key !== key : group && ((group.end !== undefined && row.at - group.end >= 2) || row.at - group.at >= 60);
+      if (!group || (!echo && apart)) open(row.at, meeting ? p.speaker || '' : '', key);
+      group.end = p.end_secs ?? row.at;
       const last = group.items[group.items.length - 1];
       if (echo && last && last.echo) last.echo.push(row.passage);
       else group.items.push(echo ? { echo: [row.passage], who: p.speaker || '' } : { passage: row.passage });
@@ -561,7 +563,7 @@
           <div class="rec-start">
             <button class="rec-go" data-action="rec-start" ${ov.available === false ? 'disabled' : ''}>Start recording</button>
             <p class="hint rec-tip">${esc(tipWords(desktopNow()?.platform))}</p>
-            <div class="rec-ask" id="rec-ask" hidden><div class="chat-starters">${askChips('before', esc)}</div></div>
+            <div class="rec-ask" id="rec-ask" hidden><p class="source-label rec-ask-label">Ask Felix</p><div class="chat-starters">${askChips('before', esc)}</div></div>
           </div>
         </section>
       </div>`;
@@ -611,7 +613,7 @@
           <div class="rec-main">
             ${tabs}
             <section class="rec-panel rec-notepad" id="rec-points-panel" role="tabpanel" aria-labelledby="rec-tab-points"${tab === 'points' ? '' : ' hidden'}>
-              ${writing ? '' : '<p class="hint">Type points or paste screenshots; they go into the note as written and leo fills in the rest.</p>'}
+              ${writing ? '' : '<p class="hint">Type points or paste screenshots; leo works them into the note with what it hears.</p>'}
               ${points || (writing ? '<p class="hint">You typed no points.</p>' : '')}
               ${compose}
             </section>
@@ -703,6 +705,7 @@
       if (headset) headset.hidden = !picked || picked.value === 'microphone';
       const wants = box.querySelector('#rec-wants');
       if (fill && call && wants && !wants.value.trim()) wants.value = MEETING_WANTS;
+      else if (fill && !call && wants && s.event === null && wants.value === MEETING_WANTS) wants.value = '';
       const group = box.querySelector('.rec-kinds');
       if (group) syncChoiceCards(group);
       const line = box.querySelector('#rec-kind-line');
@@ -818,9 +821,16 @@
         });
       }
       const turns = s.view.turns || [];
-      const next = turns.length ? turns : s.view.transcript ? [{ n: 0, text: s.view.transcript }] : [];
       const anew = fresh || s.shownFor !== s.view.id;
-      if (anew) Object.assign(s, { shownFor: s.view.id, parts: new Map() });
+      if (anew) Object.assign(s, { shownFor: s.view.id, parts: new Map(), liveRaw: '', liveBreaks: [] });
+      const raw = turns.length ? '' : s.view.transcript || '';
+      const { drop, keep } = tailMerge(s.liveRaw || '', raw);
+      const breaks = (s.liveBreaks || []).map((at) => at - drop).filter((at) => at > 0 && at < keep);
+      const run = /(\S+)(\s+)/g;
+      run.lastIndex = breaks.length ? breaks[breaks.length - 1] + 1 : 0;
+      for (let m, words = 0; (m = run.exec(raw)); ) if (++words >= 45 && /[.?!…]["'”’)]*$/.test(m[1])) { breaks.push(m.index + m[1].length); words = 0; }
+      Object.assign(s, { liveRaw: raw, liveBreaks: breaks });
+      const next = turns.length ? turns : raw ? [{ n: 0, text: breaks.reduceRight((t, at) => `${t.slice(0, at)}\n\n${t.slice(at).trimStart()}`, raw) }] : [];
       const { parts } = s;
       text.className = `rec-transcript${turns.length ? ' transcript-flow' : ''}`;
       if (!next.length) {

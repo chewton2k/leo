@@ -1571,15 +1571,54 @@ pub fn refused(bin: &str) -> bool {
 const SIGN_IN_FRESH: Duration = Duration::from_secs(600);
 static SIGN_INS: Mutex<Vec<(String, bool, Instant)>> = Mutex::new(Vec::new());
 
+static AUTH_METHODS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+fn claude_method(text: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()?
+        .get("authMethod")?
+        .as_str()
+        .map(str::to_string)
+}
+
+pub fn auth_method(bin: &str) -> Option<String> {
+    AUTH_METHODS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(was, _)| was == bin)
+        .map(|(_, method)| method.clone())
+}
+
+pub fn auth_words(method: &str) -> Option<&'static str> {
+    match method {
+        "claude.ai" => Some("your Claude plan"),
+        "oauth_token" => Some("a Claude token"),
+        "api_key" | "api_key_helper" => Some("an API key"),
+        "third_party" => Some("a third-party provider"),
+        _ => None,
+    }
+}
+
 pub fn signed_in(agent: Agent, bin: &str) -> Option<bool> {
-    let found = auth_probe(agent, bin).and_then(|(success, text)| {
-        let evidence = sign_in_evidence(agent, &text);
-        if evidence == Some(true) && !success {
+    let probe = auth_probe(agent, bin);
+    let found = probe.as_ref().and_then(|(success, text)| {
+        let evidence = sign_in_evidence(agent, text);
+        if evidence == Some(true) && !*success {
             None
         } else {
             evidence
         }
     });
+    let method = probe
+        .filter(|_| agent == Agent::ClaudeCode && found == Some(true))
+        .and_then(|(_, text)| claude_method(&text));
+    let mut methods = AUTH_METHODS.lock().unwrap_or_else(|e| e.into_inner());
+    methods.retain(|(was, _)| was != bin);
+    if let Some(method) = method {
+        methods.push((bin.to_string(), method));
+    }
+    drop(methods);
     if found == Some(false) {
         answered(bin);
     }
@@ -1782,6 +1821,63 @@ mod tests {
             .any(|w| w == ["--model", "claude-sonnet-5-5"]));
         assert!(!args.iter().any(|a| a.contains("You write notes.")));
         assert_eq!(input, "<transcript>hello</transcript>");
+    }
+
+    #[test]
+    fn claude_code_never_runs_bare_so_a_plan_sign_in_keeps_working() {
+        let cfg = config(
+            ProviderKind::ClaudeCode,
+            "claude",
+            Some("claude-sonnet-5-5"),
+        );
+        let agent = AgentCli::new("claude_code".into(), Agent::of(&cfg).unwrap(), &cfg);
+        let tools = AgentCli::new(
+            "claude_code".into(),
+            Agent::ClaudeCode,
+            &ProviderConfig {
+                no_tools: true,
+                ..cfg.clone()
+            },
+        );
+        let (images, _) = agent.arguments(
+            &request(),
+            &[Image {
+                mime: "image/png".into(),
+                bytes: vec![1],
+            }],
+            &[],
+            &[],
+            &[],
+        );
+        let file = Path::new("system.md");
+        let runs = [
+            agent.arguments(&request(), &[], &[], &[], &[]).0,
+            tools.arguments(&request(), &[], &[], &[], &[]).0,
+            images,
+            agent.session_arguments_with(file, None),
+            agent.session_arguments_with(file, Some(Path::new("mcp.json"))),
+        ];
+        for args in runs {
+            assert!(args.iter().all(|a| !a.contains("bare")), "{args:?}");
+            assert!(
+                args.iter()
+                    .any(|a| a == "--safe-mode" || a == "--setting-sources"),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn how_claude_code_was_signed_in_is_read_from_its_own_status_and_named() {
+        assert_eq!(
+            claude_method(r#"{"loggedIn":true,"authMethod":"claude.ai"}"#).as_deref(),
+            Some("claude.ai")
+        );
+        assert_eq!(claude_method(r#"{"loggedIn":true}"#), None);
+        assert_eq!(claude_method("not json"), None);
+        assert_eq!(auth_words("claude.ai"), Some("your Claude plan"));
+        assert_eq!(auth_words("api_key_helper"), Some("an API key"));
+        assert_eq!(auth_words("none"), None);
     }
 
     #[test]
