@@ -201,7 +201,7 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: crates/leo-web/tests/browser/pnpm-lock.yaml
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('crates/leo-web/tests/browser/pnpm-lock.yaml') }}
@@ -233,7 +233,7 @@ jobs:
           retention-days: 14
 
   checks:
-    name: clippy, Rust 1.88, Intel Mac
+    name: clippy, Rust 1.95, Intel Mac
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     concurrency:
@@ -243,7 +243,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.88
+      - uses: dtolnay/rust-toolchain@1.95
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -253,9 +253,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy
         run: cargo clippy --workspace --exclude leo-desktop --all-targets --locked -- -D warnings
-      - name: Minimum Rust version (1.88)
+      - name: Minimum Rust version (1.95)
         if: ${{ !cancelled() }}
-        run: cargo +1.88 check --workspace --exclude leo-desktop --all-targets --locked
+        run: cargo +1.95 check --workspace --exclude leo-desktop --all-targets --locked
       - name: Compile for Intel Macs
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: cargo check --locked --target x86_64-apple-darwin

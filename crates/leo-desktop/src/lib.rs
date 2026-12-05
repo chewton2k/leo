@@ -284,6 +284,7 @@ fn set_up(
         .min_inner_size(480.0, 480.0)
         .visible(!hidden)
         .focused(!hidden)
+        .browser_accelerator_keys(false)
         .initialization_script(if hidden {
             "window.__LEO_VISIBLE__ = false;"
         } else {

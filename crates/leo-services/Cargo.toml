@@ -40,19 +40,20 @@ candle-transformers.workspace = true
 tokenizers.workspace = true
 libc.workspace = true
 zeroize.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 fs2 = "0.4"
 quick-xml = "0.42.0"
 log = "0.4"
 regex = "1"
 strsim = "0.11"
 whatlang = "0.18"
-earshot = "1.2.2"
+earshot = "2.0.0"
 rustfft = "6.4.0"
-transcribe-cpp = { version = "=0.5.1", default-features = false, features = ["serde"] }
-transcribe-cpp-sys = { version = "=0.5.1", default-features = false }
+transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["serde"] }
+transcribe-cpp-sys = { version = "=0.5.2", default-features = false }
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
-transcribe-cpp = { version = "=0.5.1", default-features = false, features = ["metal"] }
+transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["metal"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

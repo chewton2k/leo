@@ -3,7 +3,7 @@ name = "leo-desktop"
 description = "The leo app: its window and built-in engine"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.90"
+rust-version = "1.95"
 
 [[bin]]
 name = "leo-app"
@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [build-dependencies]
 leo-core.workspace = true
-tauri-build = { version = "2.7", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 leo-core.workspace = true
@@ -21,7 +21,7 @@ leo-web.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 url.workspace = true
-tauri = { version = "2.12", features = ["macos-private-api"] }
+tauri = { version = "2.13", features = ["macos-private-api"] }
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-autostart = "2.7"
 tauri-plugin-updater = "=2.14.1"
@@ -32,7 +32,7 @@ serde_json.workspace = true
 reqwest-updater = { package = "reqwest", version = "0.13", default-features = false }
 log = "0.4"
 enigo = "0.6.1"
-handy-keys = "0.3.4"
+handy-keys = "0.3.6"
 tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-global-shortcut = "2.3"
 tauri-plugin-notification = "2"
@@ -48,4 +48,4 @@ objc2-app-kit = "0.3"
 mac-usernotifications = "0.3.1"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61.3", features = ["Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_StationsAndDesktops", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_Security_Authentication_Identity", "Win32_Media_Audio", "Devices_Enumeration", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_System_Registry", "Win32_UI_Accessibility"] }
+windows = { version = "0.62.2", features = ["Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_StationsAndDesktops", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_Security_Authentication_Identity", "Win32_Media_Audio", "Devices_Enumeration", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_System_Registry", "Win32_UI_Accessibility"] }

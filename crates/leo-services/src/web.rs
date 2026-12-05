@@ -153,11 +153,19 @@ fn redirect_policy(https_only: bool) -> reqwest::redirect::Policy {
     })
 }
 
+#[allow(deprecated)]
+pub(crate) fn tls() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 fn protected_client(
     builder: reqwest::blocking::ClientBuilder,
     https_only: bool,
     timeout: Duration,
 ) -> Result<reqwest::blocking::Client> {
+    tls();
     Ok(builder
         .no_proxy()
         .https_only(https_only)
@@ -170,6 +178,7 @@ fn protected_client(
 
 #[cfg(not(test))]
 pub(crate) fn model_client() -> Result<reqwest::Client> {
+    tls();
     Ok(reqwest::Client::builder()
         .no_proxy()
         .https_only(true)
