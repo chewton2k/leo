@@ -613,7 +613,7 @@
           <div class="rec-main">
             ${tabs}
             <section class="rec-panel rec-notepad" id="rec-points-panel" role="tabpanel" aria-labelledby="rec-tab-points"${tab === 'points' ? '' : ' hidden'}>
-              ${writing ? '' : '<p class="hint">Type points or paste screenshots; they go into the note as written and leo fills in the rest.</p>'}
+              ${writing ? '' : '<p class="hint">Type points or paste screenshots; leo works them into the note with what it hears.</p>'}
               ${points || (writing ? '<p class="hint">You typed no points.</p>' : '')}
               ${compose}
             </section>

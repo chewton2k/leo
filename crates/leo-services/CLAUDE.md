@@ -50,10 +50,13 @@ Every chat prompt is `Prompt { system, user }`: rules in the system message,
 material in the user message inside `<transcript>`, `<existing_notes>`,
 `<typed_points>` or `<note>` tags, essentials restated after the transcript.
 Always keep: fixing clearly misheard terms, filling gaps from the model's own
-knowledge, and merging typed points. Typed points (`POINTS_RULE`) go into the
-sections they belong to in the user's exact words: no section of their own, no
-times. `long::points_kept` puts back any point the reply lost (85% of its words,
-or the whole point) under `## Your points, as you wrote them`; long recordings
+knowledge, and merging typed points. Typed points (`POINTS_RULE`) are woven into
+the sections they belong to, cleaned up and formatted like the note, said once
+when the recording says the same (2026-12-04, the user's call, replacing the
+exact-words rule): no section of their own, no times. `long::points_kept` puts
+back a point the reply lost (all its numbers, ordinals read as numbers, and half
+its words of four letters or more by their first four letters) under
+`## Your points, as you wrote them`; long recordings
 send each part only its own points (`long::points_for`, each point to exactly one
 part; only a fallback with no AI answer lists them, as `## Key points`). Replies go through `clean_reply` and `split_title_body`. A reply that hits
 `max_tokens` is kept and warned about; a provider's configured `max_tokens`
