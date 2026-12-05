@@ -48,6 +48,7 @@ const ELSEWHERE: &[(&str, &str)] = &[
     ("leo", "folder"),
     ("leo_session", "cookie"),
     ("credentials", "keychain"),
+    ("leo-mcp-token", "credentials file key"),
     ("combined:", "database"),
     ("deleting", "database"),
     ("deleting-shown", "database"),
