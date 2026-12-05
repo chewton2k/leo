@@ -904,8 +904,8 @@ test('the persona chip names Felix once and the mode chip follows it without a p
 test('note instructions show the saved text, save once on Enter and say so', async () => {
   const h = harness();
   const on = {};
-  const input = { value: '', addEventListener: (kind, fn) => { on[kind] = fn; }, focus() { h.context.document.activeElement = input; }, blur() { h.context.document.activeElement = null; on.blur(); } };
-  const box = { hidden: true, dataset: {} };
+  const input = { value: '', addEventListener: (kind, fn) => { on[kind] = fn; }, focus() { h.context.document.activeElement = input; }, blur() { h.context.document.activeElement = null; on.focusout({ relatedTarget: null }); } };
+  const box = { hidden: true, dataset: {}, addEventListener: (kind, fn) => { on[kind] = fn; }, contains: (el) => el === input, querySelectorAll: () => [] };
   h.context.$ = (sel) => (sel === '#margin-instructions' ? box : sel === 'input' ? input : null);
   const sent = [];
   h.context.api = async (url, options) => { sent.push(options.body); return { instructions: options.body.instructions }; };
@@ -921,7 +921,7 @@ test('note instructions show the saved text, save once on Enter and say so', asy
   assert.equal(h.state.instructions, 'Keep it short.');
   assert.equal(h.state.status, 'Instructions saved.');
   input.value = '';
-  on.blur();
+  on.focusout({ relatedTarget: null });
   await new Promise(setImmediate);
   assert.equal(box.hidden, true);
   assert.equal(h.state.status, 'Instructions removed.');

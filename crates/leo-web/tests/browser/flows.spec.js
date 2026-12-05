@@ -697,6 +697,40 @@ test.describe('diagrams', () => {
   });
 });
 
+test('flashcards Felix writes flip and grade in the chat, and due cards come back when asked', async ({ page }) => {
+  const made = 'Here are your cards.\n\n```flashcards\nQ: What does BFS use?\nA: A queue.\n\nQ: What does DFS use?\nA: A stack.\n```\n';
+  const due = 'Here are the ones that are due.\n\n```flashcards\ndue\n```\n';
+  const replies = [made, due];
+  await page.route('**/api/chat', (route) => route.fulfill({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: [{ sources: [] }, ...replies.shift().match(/[\s\S]{1,9}/g).map((t) => ({ t })), { done: true }].map((l) => JSON.stringify(l)).join('\n') + '\n' }));
+  const graded = [];
+  page.on('request', (r) => { if (r.url().endsWith('/api/cards/grade')) graded.push(r.postDataJSON()); });
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  await page.locator('#chat-input').fill('Make me flashcards on graph search');
+  await page.locator('#chat-input').press('Enter');
+  const card = page.locator('#chat .msg.leo .flash-card');
+  await expect(card.locator('.quiz-kind')).toHaveText('Flashcards · 1 of 2');
+  await expect(page.locator('#chat .msg.leo pre')).toHaveCount(0);
+  await expect(page.locator('#chat .msg.leo .prose').first()).toHaveText('Here are your cards.');
+  await card.getByRole('button', { name: 'What does BFS use?' }).click();
+  await expect(card.locator('.flash-back')).toHaveText('A queue.');
+  await card.getByRole('button', { name: 'Again' }).click();
+  await expect(card.locator('.quiz-kind')).toHaveText('Flashcards · 2 of 2');
+  await expect(card.getByRole('button', { name: 'What does DFS use?' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(card.locator('.flash-back')).toHaveText('A stack.');
+  await card.getByRole('button', { name: 'Easy' }).click();
+  await expect(card).toContainText('Done.');
+  expect(graded).toEqual([{ front: 'What does BFS use?', back: 'A queue.', grade: 'again' }, { front: 'What does DFS use?', back: 'A stack.', grade: 'easy' }]);
+  expect((await (await page.request.get('/api/cards/due')).json()).cards).toEqual([]);
+  await page.route('**/api/cards/due', (route) => route.fulfill({ json: { cards: [{ front: 'What does BFS use?', back: 'A queue.' }] } }));
+  await page.locator('#chat-input').fill('Review my due cards');
+  await page.locator('#chat-input').press('Enter');
+  const again = page.locator('#chat .msg.leo .flash-card').last();
+  await expect(again.locator('.quiz-kind')).toHaveText('Flashcards · 1 of 1');
+  await expect(again.getByRole('button', { name: 'What does BFS use?' })).toBeVisible();
+});
+
 test('a fresh launch reopens the last note, while reloads and the workspace stay put', async ({ page, context }) => {
   const note = await (await page.request.post('/api/notes', { data: { title: `Left off ${Date.now().toString(36)}`, body: 'Where I was.' } })).json();
   await page.goto('/');

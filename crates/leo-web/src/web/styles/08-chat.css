@@ -164,6 +164,10 @@ html.page-bar-on::-webkit-scrollbar { display: none; }
 .quiz-card.wrong .quiz-verdict { color: var(--chalk-bad); }
 .quiz-verdict { font-size: var(--fs-base); font-weight: 700; }
 .quiz-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.flash-face { display: block; min-height: 64px; line-height: 1.45; }
+.flash-back { padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--fs-base); line-height: 1.5; }
+.flash-back p { margin: 0 0 6px; }
+.flash-grades { margin-top: 2px; }
 @media (forced-colors: none) { .study-idea.now .study-ring { stroke: var(--felix); } }
 .chat :is(.prose pre, .prose .table, .diagram-art, .math-block, .file-cards) { overscroll-behavior-x: contain; }
 .chat :is(.proposal-body, .chat-main) { overscroll-behavior: contain; }

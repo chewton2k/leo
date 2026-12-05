@@ -8,6 +8,7 @@ mod store_refresh;
 pub const CALENDAR_BYTES: u64 = 1_000_000_000;
 pub mod app_settings;
 pub mod captions;
+mod cards;
 pub mod chat;
 pub mod chat_files;
 pub mod chats;

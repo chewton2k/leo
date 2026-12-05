@@ -3336,6 +3336,46 @@ async fn asks_and_replies_take_the_note_persona_and_only_a_real_question_is_told
 }
 
 #[tokio::test]
+async fn asking_one_reader_reads_toolless_in_its_voice_and_labels_the_question() {
+    let systems = Arc::new(Mutex::new(Vec::<String>::new()));
+    let kept = Arc::clone(&systems);
+    let writer: Writer = Arc::new(move |system, user, _| {
+        kept.lock().unwrap().push(system.to_string());
+        assert!(user.contains(margin::READER_QUESTION));
+        Ok("What would change your mind?".into())
+    });
+    let engine = Engine::with(Powers {
+        toolless: Some(writer),
+        ..Default::default()
+    })
+    .await;
+    let (id, version) = engine.note("Every reader", PASSAGE).await;
+    let path = format!("/api/notes/{id}/margin/threads");
+    let (status, asked) = engine
+        .post(
+            &path,
+            serde_json::json!({ "version": version, "quote": PASSAGE, "question": "", "reader": "critic" }),
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(asked["source"], "ask");
+    assert_eq!(asked["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(asked["messages"][0]["reader"], "Critic");
+    assert_eq!(asked["messages"][0]["text"], "What would change your mind?");
+    assert!(systems.lock().unwrap()[0].contains("demanding critic"));
+    let (status, gone) = engine
+        .post(
+            &path,
+            serde_json::json!({ "version": version, "quote": PASSAGE, "question": "", "reader": "nobody" }),
+        )
+        .await;
+    assert_eq!((status, gone["why"].as_str()), (400, Some("persona")));
+    let (_, view) = engine.get(&format!("/api/notes/{id}/margin")).await;
+    assert_eq!(view["threads"][0]["messages"][0]["reader"], "Critic");
+    engine.stop().await;
+}
+
+#[tokio::test]
 async fn custom_personas_are_listed_and_the_default_follows_the_list() {
     let (engine, _) = reading("{}").await;
     let (_, view) = engine.get("/api/margin").await;

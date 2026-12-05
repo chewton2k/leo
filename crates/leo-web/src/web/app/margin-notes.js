@@ -49,7 +49,7 @@ const CARD_TOP = 14;
 const CARD_GAP = 10;
 const CARD_TAIL = 4;
 function marginFresh(root) {
-  return { root, faded: new Map(), drafted: new Map(), resolved: [], revisits: new Map(), gone: [], adding: new Set(), reopening: new Set(), again: false, s: null, mode: 'ask', threads: [], layer: null, svg: null, els: new Map(), paths: new Map(), marks: new Map(), rects: new Map(), open: null, hover: null, focus: null, draft: null, thinking: new Map(), wanted: null, arriving: new Set(), timer: 0, reading: false, through: null, faceTimer: 0, status: '', brief: false, statusTimer: 0, statusToken: null, readingAt: null, readingSpan: null, readingEl: null, sides: {}, persona: 'reader', saved: null, instructions: '', personaToken: null, wantedPersona: null, personaSlide: null, slide: null, pointer: 0, changing: false, baseline: [], nextRead: 0, observer: null, watch: null, frame: 0, roomy: new Map(), tethers: new Map(), markers: new Map(), newest: null, folds: new Map(), unfolds: new Set(), unfold: null, moved: [], anchoring: new Set(), anchorTimer: 0, finds: new Map(), drawn: null, drawnAt: 0, settle: 0 };
+  return { root, faded: new Map(), drafted: new Map(), asking: new Map(), resolved: [], revisits: new Map(), gone: [], adding: new Set(), reopening: new Set(), again: false, s: null, mode: 'ask', threads: [], layer: null, svg: null, els: new Map(), paths: new Map(), marks: new Map(), rects: new Map(), open: null, hover: null, focus: null, draft: null, thinking: new Map(), wanted: null, arriving: new Set(), timer: 0, reading: false, through: null, faceTimer: 0, status: '', brief: false, statusTimer: 0, statusToken: null, readingAt: null, readingSpan: null, readingEl: null, sides: {}, persona: 'reader', saved: null, instructions: '', personaToken: null, wantedPersona: null, personaSlide: null, slide: null, pointer: 0, changing: false, baseline: [], nextRead: 0, observer: null, watch: null, frame: 0, roomy: new Map(), tethers: new Map(), markers: new Map(), newest: null, folds: new Map(), unfolds: new Set(), unfold: null, moved: [], anchoring: new Set(), anchorTimer: 0, finds: new Map(), drawn: null, drawnAt: 0, settle: 0 };
 }
 let marginPage = marginFresh(app);
 panes[0].margin = marginPage;
@@ -121,7 +121,7 @@ function marginLeave() {
   marginPage.watch = null;
   for (const slot of marginPage.layer?.parentElement?.querySelectorAll?.('.margin-slot') || []) slot.remove();
   marginPage.layer?.remove();
-  Object.assign(marginPage, { faded: new Map(), drafted: new Map(), loaded: false, s: null, mode: 'ask', threads: [], resolved: [], gone: [], layer: null, svg: null, open: null, hover: null, focus: null, draft: null, reading: false, through: null, status: '', brief: false, statusToken: null, readingAt: null, readingSpan: null, readingEl: null, sides: {}, persona: 'reader', saved: null, instructions: '', personaToken: null, wantedPersona: null, personaSlide: null, slide: null, pointer: 0, changing: false, baseline: [], roomy: new Map(), tethers: new Map(), folds: new Map(), unfolds: new Set(), unfold: null, moved: [], anchoring: new Set(), finds: new Map(), drawn: null, drawnAt: 0 });
+  Object.assign(marginPage, { faded: new Map(), drafted: new Map(), asking: new Map(), loaded: false, s: null, mode: 'ask', threads: [], resolved: [], gone: [], layer: null, svg: null, open: null, hover: null, focus: null, draft: null, reading: false, through: null, status: '', brief: false, statusToken: null, readingAt: null, readingSpan: null, readingEl: null, sides: {}, persona: 'reader', saved: null, instructions: '', personaToken: null, wantedPersona: null, personaSlide: null, slide: null, pointer: 0, changing: false, baseline: [], roomy: new Map(), tethers: new Map(), folds: new Map(), unfolds: new Set(), unfold: null, moved: [], anchoring: new Set(), finds: new Map(), drawn: null, drawnAt: 0 });
   marginPage.els.clear();
   marginPage.paths.clear();
   marginPage.revisits.clear();
@@ -444,13 +444,34 @@ function marginInstructions(open = false) {
       if (e.key === 'Escape') input.value = marginPage.instructions;
       input.blur();
     });
-    input.addEventListener('blur', () => marginSaveInstructions(s, box, input).catch(fail));
+    box.addEventListener('focusout', (e) => {
+      if (!box.contains(e.relatedTarget)) marginSaveInstructions(s, box, input).catch(fail);
+    });
+    box.addEventListener('mousedown', (e) => {
+      if (e.target.closest('[data-stance]')) e.preventDefault();
+    });
+    box.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-stance]');
+      if (!chip) return;
+      input.value = chip.getAttribute('aria-pressed') === 'true' ? '' : chip.dataset.stance;
+      updateReadHint(input);
+      marginSaveInstructions(s, box, input).catch(fail);
+    });
   }
-  if (document.activeElement === input) return;
+  marginStances(box);
+  if (box.contains(document.activeElement)) return;
   input.value = marginPage.instructions;
   updateReadHint(input);
   box.hidden = !open && !marginPage.instructions;
   if (open) input.focus({ preventScroll: true });
+}
+
+function marginStances(box) {
+  for (const chip of box.querySelectorAll('[data-stance]')) {
+    const on = chip.dataset.stance === marginPage.instructions;
+    chip.classList.toggle('on', on);
+    chip.setAttribute('aria-pressed', String(on));
+  }
 }
 
 async function marginSaveInstructions(s, box, input) {
@@ -461,6 +482,7 @@ async function marginSaveInstructions(s, box, input) {
       const done = await api(`/api/notes/${enc(s.note.id)}/margin`, { method: 'POST', body: { instructions: text } });
       if (marginPage.s !== s) return;
       marginPage.instructions = done.instructions ?? text;
+      marginStances(box);
       marginSetStatus(marginPage.instructions ? 'Instructions saved.' : 'Instructions removed.', true);
     } catch (e) {
       if (marginPage.s !== s) return;
@@ -468,7 +490,7 @@ async function marginSaveInstructions(s, box, input) {
       return marginSetStatus('Could not save these instructions. Try again.');
     }
   }
-  if (document.activeElement === input) return;
+  if (box.contains(document.activeElement)) return;
   input.value = marginPage.instructions;
   updateReadHint(input);
   box.hidden = !marginPage.instructions;
@@ -669,15 +691,19 @@ function marginFill(el, t, arriving, changed) {
   const said = $('.margin-said', el);
   const open = marginIsOpen(t);
   const resolved = marginPage.faded.has(t.id);
-  const key = `${open}:${resolved}:${(t.messages || []).length}:${el.dataset.all || ''}`;
+  const key = `${open}:${resolved}:${(t.messages || []).length}:${el.dataset.all || ''}:${t.problem || ''}`;
+  const reader = (m) => m.reader ? `<div class="margin-reader-label">${esc(m.reader)}</div>` : '';
   if (el.dataset.drawn !== key) {
     el.dataset.drawn = key;
     said.textContent = '';
     if (!open) {
       if (resolved) said.insertAdjacentHTML('beforeend', '<div class="margin-resolved-label">Resolved</div>');
+      const first = (t.messages || []).find((m) => m.from === 'felix');
+      said.insertAdjacentHTML('beforeend', reader(first || t));
       const line = document.createElement('div');
-      line.className = 'margin-felix';
-      marginAnswer(line, (t.messages || []).find((m) => m.from === 'felix')?.text || '', arriving);
+      line.className = t.problem ? 'margin-problem' : 'margin-felix';
+      if (t.problem) line.textContent = t.problem;
+      else marginAnswer(line, first?.text || '', arriving);
       said.append(line);
       const more = (t.messages || []).length - 1;
       if (more > 0) said.insertAdjacentHTML('beforeend', `<div class="margin-foot"><span>${more} ${more === 1 ? 'reply' : 'replies'}</span></div>`);
@@ -688,6 +714,7 @@ function marginFill(el, t, arriving, changed) {
       for (const message of all.slice(folded)) {
         const line = document.createElement('div');
         line.className = message.from === 'felix' ? 'margin-felix' : 'margin-you';
+        said.insertAdjacentHTML('beforeend', reader(message));
         if (message.from === 'felix') marginAnswer(line, message.text);
         else line.textContent = message.text;
         said.append(line);
@@ -714,7 +741,7 @@ function marginFill(el, t, arriving, changed) {
       pending.insertAdjacentHTML('beforeend', `<div class="margin-thinking" role="status" aria-label="${sketching ? 'Felix is sketching' : 'Felix is thinking'}">${sketching ? '<span class="margin-sketching" aria-hidden="true">Sketching it…</span>' : ''}<svg class="margin-drop" aria-hidden="true"><use href="#leo-mark"/></svg></div>`);
     }
   }
-  pending.hidden = !waiting || !open;
+  pending.hidden = !waiting || (!open && !t.reader);
   const more = $('.margin-more', el);
   if (open && !el.hasAttribute('data-open')) more.getBoundingClientRect();
   more.inert = !open;
@@ -727,7 +754,7 @@ function marginFill(el, t, arriving, changed) {
   toggle.setAttribute('aria-label', resolved ? `Reopen Felix’s resolved note on “${t.quote.slice(0, 80)}”` : `${open ? 'Close' : 'Open'} Felix’s note on “${t.quote.slice(0, 80)}”`);
   const pin = $('.margin-pin', el);
   pin.hidden = draft;
-  $('.margin-menu', el).hidden = draft || resolved || open || Boolean(waiting);
+  $('.margin-menu', el).hidden = draft || resolved || open || Boolean(waiting) || Boolean(t.reader);
   pin.setAttribute('aria-pressed', String(Boolean(t.pinned)));
   pin.setAttribute('aria-label', t.pinned ? 'Unpin' : 'Pin open');
   el.toggleAttribute('data-pinned', Boolean(t.pinned));
@@ -917,7 +944,7 @@ function marginDraw() {
   const columns = layer.parentElement;
   const source = s.doc.source();
   const faded = ['right', 'both'].includes(layer.parentElement.dataset.margin) ? [...marginPage.faded.values()] : [];
-  const threads = [...marginPage.threads, ...faded, ...(marginPage.draft ? [marginPage.draft] : [])];
+  const threads = [...marginPage.threads, ...faded, ...(marginPage.draft ? [marginPage.draft] : []), ...marginPage.asking.values()];
   const { placed, gone, edit } = marginPlaced(source, threads);
   marginPage.gone = gone;
   marginPage.moved = placed.filter(({ t, at }) => at.how === 'context' && marginPage.threads.includes(t) && marginKept(t));
@@ -1010,7 +1037,7 @@ function marginIdle(fn) {
 function marginSettle(s) {
   const source = marginPage.drawn;
   if (s !== marginPage.s || source === null) return;
-  const left = [...marginPage.resolved, ...marginPage.faded.values(), ...(marginPage.draft ? [marginPage.draft] : []), ...marginPage.threads];
+  const left = [...marginPage.resolved, ...marginPage.faded.values(), ...(marginPage.draft ? [marginPage.draft] : []), ...marginPage.asking.values(), ...marginPage.threads];
   const step = (deadline) => {
     if (s !== marginPage.s || marginPage.drawn !== source) return;
     do {
@@ -1427,6 +1454,11 @@ function marginClick(e) {
   const action = e.target.closest('[data-margin-act]');
   const id = e.target.closest('[data-id]')?.dataset.id;
   if (!id) return;
+  if (marginPage.asking.has(id)) {
+    if (marginPage.asking.get(id).problem) marginPage.asking.delete(id);
+    marginDraw();
+    return;
+  }
   if (action) {
     const t = marginThread(id);
     if (!t) return;
@@ -1940,6 +1972,52 @@ function marginAsk(s, picked, question = '') {
   if (!marginPage.els.get('draft')) return false;
   marginAskOn(s, draft, question).catch(fail);
   return true;
+}
+
+const READERS_AT_ONCE = 2;
+
+function marginAskReaders(s, picked) {
+  const beside = marginBeside(s, picked);
+  if (!beside) return false;
+  const readers = marginPrefs?.personas || [];
+  if (!readers.length) {
+    marginLoadPrefs();
+    toast('Readers did not load. Try again.');
+    return true;
+  }
+  const queue = readers.map((p) => ({ id: `asking-${requestId()}`, quote: picked.text, prefix: beside.prefix, suffix: beside.suffix, messages: [], reader: p.name, persona: p.id, request: requestId() }));
+  for (const t of queue) {
+    marginPage.asking.set(t.id, t);
+    marginPage.thinking.set(t.id, { text: '' });
+  }
+  marginDraw();
+  const next = async () => {
+    for (let t = queue.shift(); t; t = queue.shift()) await marginAskReader(s, t);
+  };
+  for (let n = 0; n < READERS_AT_ONCE; n++) next().catch(fail);
+  return true;
+}
+
+async function marginAskReader(s, t) {
+  const back = marginLater((fn) => fn());
+  let done = null;
+  try {
+    await flush(s);
+    done = await api(`/api/notes/${enc(s.note.id)}/margin/threads`, { method: 'POST', body: { version: s.note.version, quote: t.quote, prefix: t.prefix, suffix: t.suffix, question: '', reader: t.persona, gone: marginPage.gone, request: t.request } });
+  } catch (error) {
+    if (error instanceof Locked) throw error;
+    t.problem = error.message;
+  }
+  back(() => {
+    if (marginPage.s !== s) return;
+    marginPage.thinking.delete(t.id);
+    if (done) {
+      marginPage.asking.delete(t.id);
+      marginPage.threads.push(done);
+      marginPage.arriving.add(done.id);
+    }
+    marginDraw();
+  });
 }
 
 function marginPlain() {
