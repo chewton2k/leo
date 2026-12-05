@@ -193,5 +193,6 @@ pub fn powers() -> leo_web::Powers {
         converse: Some(crate::felix::converser()),
         seer: Some(crate::felix::seer(std::sync::Arc::clone(&usage))),
         meaning: Some(crate::felix::meaning()),
+        ocr: None,
     }
 }

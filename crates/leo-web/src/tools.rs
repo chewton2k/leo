@@ -2266,6 +2266,8 @@ pub struct Desk {
     documents: Vec<crate::chat_files::Named>,
     chat_docs: (std::path::PathBuf, String),
     captions: Option<std::sync::Arc<crate::captions::Captions>>,
+    picture_texts: Option<std::sync::Arc<crate::captions::Captions>>,
+    pictured: Option<Vec<std::path::PathBuf>>,
     pub asked: usize,
     pub session: Option<Session>,
     pub session_over: bool,
@@ -2298,6 +2300,8 @@ impl Desk {
             documents: Vec::new(),
             chat_docs: Default::default(),
             captions: None,
+            picture_texts: None,
+            pictured: None,
             asked: 0,
             session: None,
             session_over: false,
@@ -2327,7 +2331,20 @@ impl Desk {
             let query = call.text("query");
             self.close = Some(self.near(&query));
             self.indexed = self.index.as_ref().and_then(|i| i.for_query(&query));
+            self.pictured = Some(self.pictured_by(&query));
         }
+    }
+
+    fn pictured_by(&self, query: &str) -> Vec<std::path::PathBuf> {
+        self.picture_texts
+            .as_ref()
+            .map(|texts| texts.found(&crate::search::words_of(query)))
+            .unwrap_or_default()
+    }
+
+    pub fn with_picture_texts(mut self, texts: std::sync::Arc<crate::captions::Captions>) -> Desk {
+        self.picture_texts = Some(texts);
+        self
     }
 
     pub fn with_index(mut self, index: std::sync::Arc<crate::search_index::SearchIndex>) -> Desk {
@@ -2941,13 +2958,21 @@ impl Desk {
                 let words: Vec<String> =
                     query.split_whitespace().map(|w| w.to_lowercase()).collect();
                 let close = self.close.take().unwrap_or_else(|| self.near(&query));
+                let pictured = self
+                    .pictured
+                    .take()
+                    .unwrap_or_else(|| self.pictured_by(&query));
                 let hits = crate::search::with_meaning(
                     store,
-                    crate::search::search_with(
+                    crate::search::with_pictures(
                         store,
-                        cache,
-                        &query,
-                        self.indexed.take().as_ref().filter(|c| c.usable(store)),
+                        crate::search::search_with(
+                            store,
+                            cache,
+                            &query,
+                            self.indexed.take().as_ref().filter(|c| c.usable(store)),
+                        ),
+                        &pictured,
                     ),
                     &close,
                 );
@@ -2969,6 +2994,9 @@ impl Desk {
                             format!(" (through the idea \"{idea}\")")
                         }
                         Some(crate::search::Why::Summary) => " (through its summary)".into(),
+                        Some(crate::search::Why::Picture) => {
+                            " (through text in one of its pictures)".into()
+                        }
                         Some(crate::search::Why::Meaning) => {
                             " (close in meaning, not in words)".into()
                         }

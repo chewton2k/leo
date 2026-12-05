@@ -256,6 +256,10 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
   existing models directory. Platform installers and release bundles are
   described by their scripts and workflow, and uninstall retains the existing
   data-removal controls.
+- Text in pictures (2026-12-04, the user's call): the OS's own text recognition (macOS Vision,
+  Windows `Windows.Media.Ocr`; nothing downloaded, nothing leaves the computer) reads a note's
+  pictures when the note shows them, one at a time, and search finds the note by that text.
+  `leo-desktop/src/ocr.rs` hands it down as `Powers.ocr`; see crates/leo-web/CLAUDE.md.
 - Note connections (cache code still says `graph`): see crates/leo-web/CLAUDE.md.
 - Tasks (`<notes>/.leo/tasks/`), boards and cards (`.leo/boards/`, `.leo/cards/`)
   are one-JSON-line-per-save files (newest line wins, tombstone deletes); boards

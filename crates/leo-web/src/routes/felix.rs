@@ -1546,6 +1546,7 @@ fn answer(
     .with_access(access)
     .with_documents(chats, chat, documents)
     .with_captions(Arc::clone(&state.captions))
+    .with_picture_texts(Arc::clone(&state.picture_texts))
     .with_meaning(state.meaning.clone(), Arc::clone(&state.vectors))
     .with_index(Arc::clone(&state.search_index))
     .with_reply(tx.clone())

@@ -91,7 +91,7 @@
     return menu;
   }
 
-  function mount(container, { source, onChange, placeholder, dir = '', onPictures = null, onSelection = null, outline = null, noteTools = false, menu = null, foldKey = '', active = () => true, scroller = root }) {
+  function mount(container, { source, onChange, placeholder, dir = '', onPictures = null, onSelection = null, outline = null, noteTools = false, menu = null, foldKey = '', pictureText = null, active = () => true, scroller = root }) {
     let lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
     let blocks = [];
     let rendered = [];
@@ -345,7 +345,10 @@
         if (level > 0) el.style.marginLeft = `${level * 1.5}em`;
         const html = renderBlock(block, before, levels, starts);
         el.innerHTML = html;
-        if (html.includes('note-img')) wrapBesidePictures(el);
+        if (html.includes('note-img')) {
+          wrapBesidePictures(el);
+          if (pictureText) readPictures(el);
+        }
         if (old && old.el.parentNode === container) old.el.replaceWith(el);
         else container.insertBefore(el, tail);
         return { key, el };
@@ -934,6 +937,19 @@
       }
     }
 
+    const COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>';
+
+    function readPictures(el) {
+      for (const img of el.querySelectorAll('img.note-img:not(.drawing-img)')) {
+        pictureText(img.getAttribute('src')).then((text) => {
+          const node = img.closest('.note-fig') || img;
+          if (!text || !img.isConnected || node.nextElementSibling?.classList.contains('pic-text')) return;
+          const said = md.escape(text);
+          node.insertAdjacentHTML('afterend', `<span class="pic-text" contenteditable="false"><span class="pic-text-row"><button type="button" class="pic-text-open" aria-expanded="false" aria-label="Text found"></button><button type="button" class="pic-text-copy" aria-label="Copy text" title="Copy text">${COPY_ICON}</button></span><span class="pic-text-said" role="note" aria-label="${said}" data-text="${said}" hidden></span></span>`);
+        }, () => {});
+      }
+    }
+
     function keptPictures(el, raw) {
       const host = el.querySelector('.task > span') || el.querySelector('li, p');
       const shown = [...el.querySelectorAll('img.note-img')];
@@ -1236,7 +1252,7 @@
 
     function onDocumentKey(e) {
       if (!container.isConnected || e.isComposing || e.defaultPrevented) return;
-      if (e.target.closest?.('.code-copy, .code-lang')) return;
+      if (e.target.closest?.('.code-copy, .code-lang, .pic-text')) return;
       if (editing && document.activeElement === editing.area) return;
       const focus = document.activeElement;
       const mine = ((!focus || focus === document.body) && active()) || container.contains(focus);
@@ -2008,15 +2024,14 @@
       return said;
     }
 
-    function copyCode(button) {
-      const code = button.parentNode.querySelector('pre code');
+    function copyCode(button, text = button.parentNode.querySelector('pre code')?.textContent || '', idle = 'Copy code') {
       const said = copySaid(button.ownerDocument);
       const shown = (label) => {
         button.setAttribute('aria-label', label);
         button.title = label;
-        said.textContent = label === 'Copy code' ? '' : label;
+        said.textContent = label === idle ? '' : label;
       };
-      Promise.resolve().then(() => root.navigator.clipboard.writeText(code ? code.textContent : '')).then(() => {
+      Promise.resolve().then(() => root.navigator.clipboard.writeText(text)).then(() => {
         button.classList.add('copied');
         button.querySelector('.pencil-tick') || button.insertAdjacentHTML('beforeend', '<span class="pencil-tick writing" aria-hidden="true"></span>');
         shown('Copied');
@@ -2025,7 +2040,7 @@
         button.copyTimer = setTimeout(() => {
           button.classList.remove('copied');
           button.querySelector('.pencil-tick')?.remove();
-          shown('Copy code');
+          shown(idle);
         }, 1200);
       });
     }
@@ -2272,6 +2287,17 @@
         return;
       }
       if (e.target.closest('.pic-frame')) return;
+      const found = e.target.closest('.pic-text');
+      if (found) {
+        const said = found.querySelector('.pic-text-said');
+        const open = found.querySelector('.pic-text-open');
+        if (e.target.closest('.pic-text-copy')) copyCode(e.target.closest('.pic-text-copy'), said.dataset.text, 'Copy text');
+        else if (e.target.closest('.pic-text-open')) {
+          said.hidden = !said.hidden;
+          open.setAttribute('aria-expanded', String(!said.hidden));
+        }
+        return;
+      }
       const copy = e.target.closest('.code-copy');
       if (copy) {
         copyCode(copy);
