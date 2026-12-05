@@ -235,6 +235,7 @@ fn set_up(
         powers.usage.clone(),
         call_names::names(),
     ));
+    powers.calls = call_names::titles();
     let _ = dictation.usage.set(powers.usage.clone());
     powers.dictation = Some(dictation.clone());
     powers.app_settings = Some(app_settings.clone());

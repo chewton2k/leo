@@ -1370,6 +1370,15 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   the newest live note with that `event` (`{id, title, updated_at, open, open_total}`, `open` the
   first 8 unchecked `- [ ]` / `* [ ]` lines) or 204. The Record page's chip and the event peek
   show it as "Last time" (`lastTime`, `lastTimeHtml` in `app/core.js`); late answers are ignored.
+- Meeting brief (2026-12-04, the user's call; local, no AI call): `last` also answers `summary`
+  (the first sentence of the first prose line, `**` and backticks dropped, 160 characters) and
+  `questions` (up to 3 lines ending in "?", not in code fences, callouts, headings or under
+  "Check yourself"). The brief's tasks are `open`: the unchecked boxes of last time's note.
+  The peek shows the summary, the first question ("You asked: …") and "Open: <first> and N more";
+  the Record page shows them all. The peek's Record this meeting (events within 15 min) links
+  `recordHref`, so Record opens with the event chosen. The event-starting notification's body is
+  `calendar::brief_line` ("Last time: …", "You asked: …", "Open: …"; `EventStarting.brief`, read
+  through `store_access` on the 60 s tick), or the old click hint when there is no last note.
 - Event mentions (2026-11-30, the user's call): `GET /api/calendar/mentions?series=` answers
   `[{id, title, updated_at}]`, newest first, for the notes whose text has a `#/calendar?` link
   whose decoded `event=` id, less its calendar prefix, belongs to the series; `calendar::mentions_of` scans bodies
@@ -1377,6 +1386,20 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   them as "In your notes" (`eventNotes`; late answers are ignored). `#/calendar?day=&event=`
   opens that day and the event's peek (`showCalendar` reads `location.hash`), or toasts "That
   event is no longer on your calendar."
+- Offer to record calls (2026-12-04, the user's call): `call_offer::offer_calls` (only with
+  `Powers.calls`, the desktop's window-title lister `call_names::Titles`, and
+  `Powers.app_settings`) lists window titles every 8 s while nothing records and `calls` in
+  calendars.json is not false (absent = on; Settings → Calendar "Offer to record calls",
+  PATCHed and kept like `offer`). It never reads the accessibility tree (2026-12-05: that would
+  keep Chromium's accessibility mode on all day); the tree stays for speaker names while
+  recording. `call_names::titled_call` tells a call from titles alone: Zoom's call window,
+  Teams' "meeting"/"call" before the first `|`, a browser tab "Meet – …" or with
+  `meet.google.com`. A call (the seat's pid and app) is offered once through `AppApi::notify` ("Record this call?", "A Zoom call started. If you record
+  it, let everyone on it know first.", route `#/record?kind=call&offer=call`); no title list (neither Screen
+  Recording nor Accessibility) changes nothing, three lists without a call end it, and a call already on
+  when a recording or the switch ends is not offered. The route opens Record on Call with a
+  "Record this call?" card (consent line, Record = Start recording, Not now = `#/record`); leo
+  never starts without that click.
 - Offer to record: `calendar::offer_to_record`, a 60 s task (only with
   `Powers.app_settings`) over cached expansions after `catch_up` (same `Busy`
   guard): a timed event once when start−lead ≤ now < start+10 min and nothing

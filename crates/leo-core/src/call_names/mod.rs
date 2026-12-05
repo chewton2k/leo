@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub use apps::{
-    app_kind, call_window, is_call_tree, kind_of, pick, same_call, Kind, Seat, Seen, BROWSERS,
-    TEAMS_APPS, ZOOM_APPS,
+    app_kind, call_window, is_call_tree, kind_of, pick, same_call, titled_call, Kind, Seat, Seen,
+    BROWSERS, TEAMS_APPS, ZOOM_APPS,
 };
 pub use parse::read_windows;
 
@@ -142,6 +142,7 @@ pub trait Reader {
 }
 
 pub type Readers = std::sync::Arc<dyn Fn() -> Box<dyn Reader> + Send + Sync>;
+pub type Titles = std::sync::Arc<dyn Fn() -> Option<Vec<Seen>> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Names {

@@ -145,7 +145,7 @@ function briefingRows(b) {
 
 document.addEventListener('change', async (e) => {
   const field = e.target;
-  const key = field.matches?.('[data-cal-offer]') ? 'offer' : field.matches?.('[data-cal-tasks]') ? 'tasks_remind' : field.matches?.('[data-cal-lead]') ? 'lead' : '';
+  const key = field.matches?.('[data-cal-offer]') ? 'offer' : field.matches?.('[data-cal-calls]') ? 'calls' : field.matches?.('[data-cal-tasks]') ? 'tasks_remind' : field.matches?.('[data-cal-lead]') ? 'lead' : '';
   if (!key) return;
   try {
     state.calendar = await api('/api/calendar', { method: 'PATCH', body: { [key]: key === 'lead' ? Number(field.value) : field.checked } });
@@ -245,6 +245,7 @@ function calendarCard(cal) {
     <p class="hint">Recordings are named after the class or meeting you are in, and the AI gets its description and who was invited. leo only reads your calendar.</p>
     ${rows}
     ${count ? `<label class="set-row" data-find="calendar-offer"><span class="grow">Offer to record when an event starts<span class="set-desc">Ask whether to record when a connected calendar event begins.</span></span>${settingsSwitch('data-cal-offer', cal.offer !== false)}</label>` : ''}
+    <label class="set-row" data-find="calendar-calls"><span class="grow">Offer to record calls<span class="set-desc">When a Zoom, Teams or Meet call starts and nothing is recording, ask once whether to record it. leo only reads window titles on this computer.</span></span>${settingsSwitch('data-cal-calls', cal.calls !== false)}</label>
     <div class="set-row" data-find="calendar-remind"><span class="grow">Remind me<span class="set-desc">How long before an event or a task with a time.</span></span>${segmented({ label: 'Remind me', field: 'data-cal-lead', current: cal.lead ?? 2, choices: [[0, 'At start'], [2, '2 min'], [5, '5 min'], [10, '10 min'], [15, '15 min']] })}</div>
     <label class="set-row" data-find="calendar-task-remind"><span class="grow">Remind me about tasks with a time<span class="set-desc">A notification when a task with a time is due, even with no calendar connected.</span></span>${settingsSwitch('data-cal-tasks', cal.tasks_remind !== false)}</label>
     ${zoneRow()}

@@ -76,6 +76,7 @@
 
   const live = (view) => Boolean(view) && ['starting', 'recording', 'paused'].includes(view.state);
 
+  const CALL_CONSENT = 'Let everyone on the call know they are being recorded before you start.';
   const MEETING_WANTS = 'Meeting notes: what was discussed, the decisions made, open questions, and action items with owners and due dates when they were said.';
   const SOON_MS = 15 * 60 * 1000;
 
@@ -288,6 +289,7 @@
       poll: 0,
       container: null,
       follow: true,
+      offer: false,
     };
 
     const desktopNow = () => (deps.desktop && deps.desktop()) || null;
@@ -351,6 +353,7 @@
       s.view = { id: made.id, source, title, directory, state: 'starting', secs: 0, step: 'Starting', steps: null, transcript: '', warnings: [], points: [], points_total: 0, note: null, error: null };
       s.liveEvent = event ? { id: made.id, event } : null;
       s.last = null;
+      s.offer = false;
       s.tab = 'points';
       s.earlier = [];
       s.wantsDraft = null;
@@ -542,7 +545,9 @@
       const recover = pending.length
         ? `<div class="rec-recover">${pending.map((p) => `<div class="rec-recover-item"><div class="rec-recover-row">${icons.restore}<span class="grow">${esc(p.title || 'Interrupted recording')}<span class="sub">${esc(pendingLine(p))}</span></span></div><button type="button" class="btn plain sm" data-action="rec-recover" data-id="${esc(p.id)}">Recover</button><button type="button" class="btn plain sm" data-action="rec-discard" data-id="${esc(p.id)}" aria-label="Delete ${esc(p.title || 'interrupted recording')}">Delete</button></div>`).join('')}${ov.more ? '<button type="button" class="btn plain sm" data-action="rec-older">Show older</button>' : ''}</div>`
         : '';
+      const offer = s.offer ? `<section class="set-card rec-offer" aria-labelledby="rec-offer-title"><header><h3 id="rec-offer-title">Record this call?</h3></header><p class="hint">${esc(CALL_CONSENT)}</p><div class="buttons"><button type="button" class="btn primary sm" data-action="rec-start">Record</button><a class="btn plain sm" href="#/record">Not now</a></div></section>` : '';
       return `<div class="rec rec-idle">
+        ${offer}
         ${recover ? `<section class="set-card"><header><h3>Not saved yet</h3></header>${recover}</section>` : ''}
         <header class="rec-head note-head"><div class="rec-head-text">
           <input id="rec-title" class="rec-title" placeholder="Untitled recording" aria-label="Title (optional)" autocomplete="off" spellcheck="true">
@@ -1142,6 +1147,7 @@
     return {
       async show(container, options) {
         s.container = container;
+        s.offer = options.offer === 'call';
         folders = options.folders || [];
         here = options.dir || '';
         draw();
