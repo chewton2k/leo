@@ -104,7 +104,7 @@ mod tests {
         let text = "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='120'><rect width='600' height='120' fill='white'/><text x='20' y='75' font-size='48' font-family='Helvetica'>Bellman Ford relaxes</text></svg>";
         let svg = dir.path().join("words.svg");
         std::fs::write(&svg, text).unwrap();
-        let converted = std::process::Command::new("/usr/bin/qlmanage")
+        let converted = leo_core::children::quiet_command("/usr/bin/qlmanage")
             .args(["-t", "-s", "600", "-o"])
             .arg(dir.path())
             .arg(&svg)
