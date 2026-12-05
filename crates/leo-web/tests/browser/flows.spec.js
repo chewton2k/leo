@@ -7271,7 +7271,7 @@ test.describe('round 2 redesign', () => {
     await expect(page.locator('#rec-title'), 'Record opens on the event it was pressed for').toHaveValue('Lab meeting');
   });
 
-  test("home's Today shows five rows across events and tasks, counts hidden events in more, and shows Record only on the event now", async ({ page }) => {
+  test("home's Today shows five rows across events and tasks, keeps two tasks on a busy day, counts hidden rows in more, and shows Record only on the event now", async ({ page }) => {
     const now = new Date();
     now.setHours(12, 0, 0, 0);
     await page.clock.setFixedTime(now);
@@ -7287,16 +7287,16 @@ test.describe('round 2 redesign', () => {
     await page.reload();
     const rows = page.locator('#home-today .tasks-row');
     await expect(rows).toHaveCount(5);
-    await expect(rows.locator('.tasks-title')).toHaveText(events.slice(0, 5).map((e) => e.title));
-    await expect(page.locator('#home-today .home-more'), 'the two hidden events and three tasks are all counted').toHaveText('5 more in Calendar');
+    await expect(rows.locator('.tasks-title')).toHaveText([...events.slice(0, 3).map((e) => e.title), ...tasks.slice(0, 2).map((t) => t.title)]);
+    await expect(page.locator('#home-today .home-more'), 'the four hidden events and one task are all counted').toHaveText('5 more in Calendar');
     const shown = () => page.locator('.home-event-rec').evaluateAll((links) => links.map((a) => getComputedStyle(a).opacity));
-    expect(await shown(), 'only the event happening now shows Record').toEqual(['1', '0', '0', '0', '0']);
+    expect(await shown(), 'only the event happening now shows Record').toEqual(['1', '0', '0']);
     await expect(page.locator('.home-event-rec').nth(1)).toHaveAttribute('href', '#/record?event=e1&kind=microphone');
     await rows.nth(1).hover();
-    expect(await shown(), 'hovering a row shows its Record').toEqual(['1', '1', '0', '0', '0']);
+    expect(await shown(), 'hovering a row shows its Record').toEqual(['1', '1', '0']);
     await page.mouse.move(0, 0);
     await page.locator('.home-event-rec').nth(2).focus();
-    expect(await shown(), 'so does keyboard focus').toEqual(['1', '0', '1', '0', '0']);
+    expect(await shown(), 'so does keyboard focus').toEqual(['1', '0', '1']);
     const boxes = await page.locator('.home-event-rec').evaluateAll((links) => links.map((a) => Math.round(a.getBoundingClientRect().right)));
     expect(new Set(boxes).size, 'Record sits in one right-aligned column').toBe(1);
     expect(await page.locator('.home-event-rec').first().evaluate((a) => getComputedStyle(a, '::after').content), 'it is underlined in pencil like a marked word').not.toBe('none');
