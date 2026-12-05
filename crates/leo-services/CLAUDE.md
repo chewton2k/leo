@@ -79,7 +79,7 @@ never gives up while recording, gives up after `attempts_after_stop` (writes
 fail. `Session::finish` deletes the folder unless a segment failed. Unfinished
 sessions are resumed by the app (`recorder::resume`). `session/stress.rs`
 simulates 3 h and (ignored) 24 h.
-Call tracks (`Manifest.turns`) keep the start and end times of each line (a segment is cut at sentence ends and 0.7 s pauses by the model's word times, a word counted at most 1 s, so one long segment never holds several speakers; or the segment's own times without word times; or, for a model without times or an echo-filtered piece, the piece's first and last speech) in `seg-NNNNN.turns.json` as `[from_ms, to_ms, text]` rows (older `[from_ms, text]` rows still load); `archive` gives one passage per entry, each stamped with its `Passage.turns` id (track, part, start ms on the track's own clock); the call merge keeps one passage per turn (2026-11-22, the orchestrator's call: joining is a display concern; the page groups a speaker's lines and leo-host's `Parts` joins a side's consecutive call turns within 300 s for the writing AI), so the two sides interleave turn by turn.
+Call tracks and Microphone and Screen recordings (`Manifest.turns`, every new recording since 2026-12-04) keep the start and end times of each line (a segment is cut at sentence ends and 0.7 s pauses by the model's word times, a word counted at most 1 s, so one long segment never holds several speakers; or the segment's own times without word times; or, for a model without times or an echo-filtered piece, the piece's first and last speech) in `seg-NNNNN.turns.json` as `[from_ms, to_ms, text]` rows (older `[from_ms, text]` rows still load); `archive` gives one passage per entry (ending at its spoken end, at most the next line's start; a part's last line ends with the part), each stamped with its `Passage.turns` id (track, part, start ms on the track's own clock); the call merge keeps one passage per turn (2026-11-22, the orchestrator's call: joining is a display concern; the page groups a speaker's lines and leo-host's `Parts` joins a speaker's consecutive lines within 300 s for the writing AI, in every recording), so the two sides interleave turn by turn.
 
 Call names (2026-11-22): `Request.names` (the Others track only; `None` in
 `powers()`, the test server and tests) starts `session/call_watch.rs`: a reader
@@ -297,7 +297,9 @@ not ABI-compatible). Filesystem/native work stays outside application mutexes.
 ### Ollama (`ollama.rs`)
 
 leo helps download a model the user picks; it never picks or pulls one by
-itself. `ollama_models.json` is the vendored catalog. `machine()` reads total
+itself. A set model Ollama does not have falls back to the first installed one
+(`choice::ollama_model`: at request time after Ollama's 404 in `openai.rs`, and in
+Settings); loopback clients skip proxies; `health::ollama_installed` also finds the app. `ollama_models.json` is the vendored catalog. `machine()` reads total
 memory and free home-folder disk. `fit` is TooBig when memory needed exceeds
 total by more than 10% or size + 2 GB exceeds free disk; unknown values never
 block; no `recommended` while memory is unknown. `pull` streams loopback

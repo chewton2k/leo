@@ -78,7 +78,7 @@ fn listen(
             screen,
             input,
             draft: draft_fn(usage),
-            turns: false,
+            turns: true,
             names: None,
         },
         &controls,
@@ -197,16 +197,15 @@ impl Parts {
         }
         let start_secs = self.offset + p.start_secs;
         let end_secs = self.offset + p.end_secs;
-        let call = p.turns.first().is_some_and(|t| !t.track.is_empty());
         if let Some(last) = self.parts.last_mut().filter(|last| {
-            call && self.joins.as_ref() == Some(&p.speaker)
+            self.joins.as_ref() == Some(&p.speaker)
                 && end_secs.saturating_sub(last.start_secs) <= leo_services::session::SEGMENT_SECS
         }) {
             last.end_secs = last.end_secs.max(end_secs);
             last.text = leo_services::speech::chunking::join_transcripts(&[&last.text, &p.text]);
             return;
         }
-        self.joins = call.then(|| p.speaker.clone());
+        self.joins = Some(p.speaker.clone());
         self.parts.push(leo_services::session::Part {
             index: self.parts.len() as u32,
             start_secs,
@@ -1146,11 +1145,48 @@ mod tests {
         for p in &mut source.passages {
             p.turns[0].track.clear();
         }
+        assert_eq!(super::parts_of_archive(&source).parts.len(), 3);
+    }
+
+    #[test]
+    fn the_writing_ai_reads_microphone_lines_as_parts_and_old_parts_apart() {
+        let line = |at: u64, end: u64| leo_core::recording::Passage {
+            start_secs: at,
+            end_secs: end,
+            text: format!("At {at}."),
+            speaker: "Microphone".into(),
+            echo: false,
+            turns: Vec::new(),
+        };
+        let source = |passages| leo_core::recording::Archive {
+            id: "rec-0006".into(),
+            started: chrono::Utc::now(),
+            passages,
+            points: vec![],
+            context: String::new(),
+            wants: String::new(),
+            warnings: vec![],
+            trace: vec![],
+            from: String::new(),
+        };
+        let lines = super::parts_of_archive(&source(vec![
+            line(0, 4),
+            line(5, 9),
+            line(200, 290),
+            line(296, 310),
+        ]));
+        let read: Vec<(u64, u64, &str)> = lines
+            .parts
+            .iter()
+            .map(|p| (p.start_secs, p.end_secs, p.text.as_str()))
+            .collect();
         assert_eq!(
-            super::parts_of_archive(&source).parts.len(),
-            5,
-            "rows that are not call turns stay apart"
+            read,
+            [(0, 290, "At 0. At 5. At 200."), (296, 310, "At 296.")]
         );
+        let old =
+            super::parts_of_archive(&source(vec![line(0, 300), line(300, 600), line(600, 700)]));
+        assert_eq!(old.parts.len(), 3);
     }
 
     #[test]
