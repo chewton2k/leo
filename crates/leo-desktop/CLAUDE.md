@@ -350,7 +350,11 @@ Failed installation removes the marker and releases the opening restriction.
 Automatic updater checks run at release startup, then every 30 minutes by the
 wall clock (`due`, looked at once a minute, so time asleep counts and a laptop
 checks within a minute of waking), and 5 minutes after a failed check
-(2026-11-28, the user's call: updates went unnoticed for long stretches). Installation replaces the running bundle; the staged previous
+(2026-11-28, the user's call: updates went unnoticed for long stretches). A finished
+download posts "leo <version> is ready" through `notify::remind` (route
+`#/settings/updates`) once per version in memory (`announce`), never while the window is
+focused or with `LEO_NO_UPDATE_CHECK`, and on macOS only when notifications are already
+allowed, so it never asks (2026-12-05, the user's call). Installation replaces the running bundle; the staged previous
 bundle is removed, and unrelated application copies are never deleted.
 Foreground requests run on the main thread, move the main window to the active
 macOS Space and explicitly make it the main/key window. Initial activation runs

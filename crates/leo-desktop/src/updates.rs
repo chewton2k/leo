@@ -8,7 +8,7 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 const CHECK_GAP: Duration = Duration::from_secs(30 * 60);
 const RETRY_GAP: Duration = Duration::from_secs(5 * 60);
@@ -50,6 +50,7 @@ pub struct Updates {
     quit_install: AtomicBool,
     leaving: AtomicBool,
     installed_lease: Mutex<Option<leo_core::activity::Lease>>,
+    announced: Mutex<Option<String>>,
 }
 impl Updates {
     pub fn start(app: AppHandle, preferences: &Arc<AppSettings>) -> Arc<Self> {
@@ -65,6 +66,7 @@ impl Updates {
             quit_install: AtomicBool::new(false),
             leaving: AtomicBool::new(false),
             installed_lease: Mutex::new(None),
+            announced: Mutex::new(None),
         });
         let worker = this.clone();
         std::thread::spawn(move || worker.run(rx));
@@ -324,9 +326,38 @@ impl Updates {
             }
         });
         match result {
-            Ok(bytes)=> { pending.bytes=Some(bytes); self.ready.store(true,Ordering::Release); self.set("state","ready"); }
+            Ok(bytes)=> { pending.bytes=Some(bytes); self.ready.store(true,Ordering::Release); self.set("state","ready"); self.announce(&pending.update.version); }
             Err(_)=>self.failed("The update download could not be verified or completed. Check your connection and try Download again."),
         }
+    }
+    fn announce(&self, version: &str) {
+        let focused = self
+            .app
+            .get_webview_window(crate::MAIN)
+            .and_then(|window| window.is_focused().ok())
+            .unwrap_or(false);
+        let mut announced = self.announced.lock().unwrap_or_else(|e| e.into_inner());
+        if !announce(
+            version,
+            announced.as_deref(),
+            focused,
+            std::env::var_os("LEO_NO_UPDATE_CHECK").is_some(),
+        ) {
+            return;
+        }
+        *announced = Some(version.to_owned());
+        drop(announced);
+        if cfg!(target_os = "macos") && crate::permissions::notifications() != Some("allowed") {
+            return;
+        }
+        crate::notify::remind(
+            &self.app,
+            leo_web::app_settings::Reminder {
+                title: format!("leo {version} is ready"),
+                body: "Restart leo to use it.".into(),
+                route: "#/settings/updates".into(),
+            },
+        );
     }
 }
 impl UpdateApi for Updates {
@@ -349,6 +380,9 @@ fn due(last: Option<(SystemTime, bool)>, now: SystemTime) -> bool {
         now.duration_since(at).unwrap_or(Duration::MAX)
             >= if worked { CHECK_GAP } else { RETRY_GAP }
     })
+}
+fn announce(version: &str, announced: Option<&str>, focused: bool, disabled: bool) -> bool {
+    !disabled && !focused && announced != Some(version)
 }
 fn hold_quit(installed: bool, gate: &leo_core::activity::Gate) -> bool {
     !installed && gate.installing()
@@ -448,6 +482,14 @@ mod tests {
             super::due(Some((at, true)), at - Duration::from_secs(60)),
             "a clock set back checks again"
         );
+    }
+    #[test]
+    fn a_ready_update_is_announced_once_per_version_only_when_away_and_enabled() {
+        assert!(super::announce("0.5.0", None, false, false));
+        assert!(!super::announce("0.5.0", Some("0.5.0"), false, false));
+        assert!(super::announce("0.5.1", Some("0.5.0"), false, false));
+        assert!(!super::announce("0.5.0", None, true, false));
+        assert!(!super::announce("0.5.0", None, false, true));
     }
     #[test]
     fn repeated_quit_waits_for_an_installation_but_recording_can_quit_normally() {
