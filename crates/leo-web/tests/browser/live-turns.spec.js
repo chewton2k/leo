@@ -183,3 +183,70 @@ test('a microphone recording and a call nobody has spoken in look as before', as
     await expect(page.locator('#rec-transcript .hint')).toHaveCount(0);
   }, { turns: [] });
 });
+
+test('a call offer opens Record on a Call with the consent line, and Record starts it with the event filled in', async ({ browser }) => {
+  const read = (name) => fs.readFileSync(path.join(web, name), 'utf8');
+  const core = read('app/core.js');
+  const nav = read('app/settings-navigation.js');
+  const script = `
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const enc = encodeURIComponent, $ = (s, r = document) => r.querySelector(s);
+    ${core.slice(core.indexOf('const svg ='), core.indexOf('const recorder ='))}
+    const md = window.leoMarkdown, noteHash = (id) => '#/n/' + id;
+    ${nav.slice(nav.indexOf('let choiceCardsMade'), nav.indexOf('function syncChoiceCards'))}
+    const syncChoiceCards = (box) => { for (const p of box.querySelectorAll('.choice-pick')) p.classList.toggle('on', p.querySelector('input').checked); };
+    const soon = { id: 'e-cs163', series: 'cs163', title: 'CS163 lecture', start: new Date(Date.now() + 10 * 60000).toISOString(), end: new Date(Date.now() + 70 * 60000).toISOString(), all_day: false, context: '', location: 'https://zoom.us/j/1' };
+    const last = { id: 'n-graphs', title: 'Graphs, week 6', updated_at: '2026-10-27T12:00:00Z', summary: 'We covered shortest paths.', questions: ['Why do negative edges break Dijkstra?'], open: ['Problem set 4'], open_total: 1 };
+    const view = { id: 'rec-2', session: 'rec-2', source: 'nativecall', title: 'CS163 lecture', directory: '', state: 'recording', secs: 1, step: '', steps: null, warnings: [], points: [], points_total: 0, wants: '', levels: [], levels_start: 0, note: null, error: null, transcript: '' };
+    window.posts = [];
+    const api = async (url, { method = 'GET', body } = {}) => {
+      if (method === 'POST' && url === '/api/record') { window.posts.push(body); return { id: 'rec-2' }; }
+      if (url === '/api/record') return { available: true, local: true, job: null, pending: [], checks: { speech: true, writing: true } };
+      if (url === '/api/record/rec-2') return structuredClone(view);
+      if (url === '/api/calendar') return { connected: true, events: [soon] };
+      if (url.startsWith('/api/calendar/last')) return structuredClone(last);
+      return {};
+    };
+    ${core.slice(core.indexOf('async function lastTime('), core.indexOf('const asideHash'))}
+    const recorder = leoRecording.create({ api, esc, toast() {}, go() {}, noteHash, felix: { felix: () => '' }, icons: ICON, encodePicture() {}, choiceCards, syncChoiceCards, folderOptions: () => '<option value="">Top level</option>', bytes: String, lastTime, lastTimeHtml, chat: () => ({ isBusy: () => false, askNew() {} }) });
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-action="rec-start"]')) recorder.begin(); });
+    recorder.show(document.querySelector('#rec-box'), { dir: '', folders: [], kind: 'call', offer: 'call' });`;
+  const server = http.createServer((req, res) => {
+    const js = req.url === '/fixture.js' ? script : ['/recording.js', '/markdown.js'].includes(req.url) ? read(req.url.slice(1)) : null;
+    if (js !== null) { res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); return res.end(js); }
+    if (req.url === '/style.css') { res.setHeader('Content-Type', 'text/css; charset=utf-8'); return res.end(pageCss()); }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body><main style="padding: 24px; max-width: 760px"><div id="rec-box"></div></main><script src="/markdown.js"></script><script src="/recording.js"></script><script src="/fixture.js"></script></body></html>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browserContext = await browser.newContext({ viewport: { width: 900, height: 1000 } });
+  try {
+    const page = await browserContext.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    const offer = page.getByRole('region', { name: 'Record this call?' });
+    await expect(offer).toContainText('Let everyone on the call know they are being recorded before you start.');
+    await expect(offer.getByRole('link', { name: 'Not now' })).toHaveAttribute('href', '#/record');
+    await expect(page.locator('input[name="rec-kind"][value="call"]')).toBeChecked();
+    await expect(page.locator('#rec-last')).toContainText('You asked: Why do negative edges break Dijkstra?');
+    if (process.env.LEO_SHOTS) {
+      for (const scheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.locator('#rec-box').screenshot({ path: path.join(process.env.LEO_SHOTS, `call-offer-${scheme}.png`) });
+      }
+    }
+    await offer.getByRole('button', { name: 'Record' }).click();
+    await expect.poll(() => page.evaluate(() => window.posts.length)).toBe(1);
+    const sent = await page.evaluate(() => window.posts[0]);
+    expect(sent.source).toBe('nativecall');
+    expect(sent.title).toBe('CS163 lecture');
+    expect(sent.profile.event).toBe('cs163');
+    await expect(offer).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await browserContext.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

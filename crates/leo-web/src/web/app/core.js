@@ -711,10 +711,12 @@ function lastTimeHtml(last, compact) {
   if (!last) return '';
   const link = `<a href="${noteHash(last.id)}">${esc(last.title || 'Untitled')}</a>`;
   const label = '<div class="source-label">Last time</div>';
-  if (compact) return `<div class="last-time">${label}<p>${link}${last.open_total ? ` · ${last.open_total} open` : ''}</p></div>`;
+  const said = last.summary ? `<p>${esc(last.summary)}</p>` : '';
+  const asked = (last.questions || []).slice(0, compact ? 1 : 3).map((q) => `<p class="hint">You asked: ${esc(q)}</p>`).join('');
+  if (compact) return `<div class="last-time">${label}<p>${link}</p>${said}${asked}${last.open_total ? `<p class="hint">Open: ${esc(last.open[0])}${last.open_total > 1 ? ` and ${last.open_total - 1} more` : ''}</p>` : ''}</div>`;
   const more = last.open_total - last.open.length;
   const items = last.open.length ? `<div class="prose">${md.render(last.open.map((t) => `- [ ] ${t}`).join('\n'), { interactive: false })}</div>` : '';
-  return `<div class="last-time">${label}<p>${link}</p>${items}${more > 0 ? `<p class="hint">${more} more</p>` : ''}</div>`;
+  return `<div class="last-time">${label}<p>${link}</p>${said}${asked}${items}${more > 0 ? `<p class="hint">${more} more</p>` : ''}</div>`;
 }
 
 const asideHash = (hash) => /^#\/(settings|trash)(\/|$)/.test(hash || '');
@@ -1170,7 +1172,7 @@ async function showRecord(arg) {
     if (e instanceof Locked) throw e;
   }
   if (mine !== seq) return;
-  await recorder.show($('#rec-box'), { dir, folders: folders.map((f) => f.name).filter(Boolean), event: asked.get('event'), kind: asked.get('kind') });
+  await recorder.show($('#rec-box'), { dir, folders: folders.map((f) => f.name).filter(Boolean), event: asked.get('event'), kind: asked.get('kind'), offer: asked.get('offer') });
 }
 
 window.addEventListener('beforeprint', () => {

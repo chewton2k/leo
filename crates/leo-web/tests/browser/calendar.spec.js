@@ -71,7 +71,7 @@ async function calendarFixture(browser, run, { width = 1360, height = 900, view 
       if(url.startsWith('/api/schedule')&&window.failSchedule){window.failSchedule=false;throw new Error('offline');}
       if(url.startsWith('/api/schedule'))return {connected:true,calendars:[{id:'c1',name:'School'}],synced:new Date().toISOString(),refreshing:false,events:structuredClone(db.events),tasks:structuredClone(db.tasks),window:[],total:db.tasks.length};
       if(url==='/api/calendar/refresh')return null;
-      if(url.startsWith('/api/calendar/last'))return null;
+      if(url.startsWith('/api/calendar/last'))return window.lastNote||null;
       if(url==='/api/tasks'&&method==='POST'){const t={id:'task-made'+(++made),source:'leo',title:body.title,description:'',kind:body.kind||'other',done:false,date:body.date||null,time:hms(body.time),end:body.time?hms(body.end):null,note:null,found:true,promoted:false};db.tasks.push(t);return structuredClone(t);}
       if((m=url.match(/^\\/api\\/tasks\\/([^/]+)$/))){
         const t=db.tasks.find(x=>x.id===m[1]);
@@ -1512,5 +1512,33 @@ test('the task tray filters by words, source, kind and time, says what is hidden
     await field('words').fill('rent');
     expect(await rows()).toEqual(['Pay rent']);
     await expect(hidden).toHaveText('1 task hidden by this view');
+  });
+});
+
+test('an event about to start shows last time\'s brief and records with the event filled in', async ({ browser }) => {
+  await calendarFixture(browser, async page => {
+    await page.evaluate(async () => {
+      window.db.events.push({ id: 'e-cs163', series: 'cs163', title: 'CS163 lecture', start: new Date(2026, 10, 3, 11, 50).toISOString(), end: new Date(2026, 10, 3, 12, 50).toISOString(), all_day: false, calendar: 'School', context: '', location: 'https://zoom.us/j/1' });
+      window.lastNote = { id: 'n-graphs', title: 'Graphs, week 6', updated_at: '2026-10-27T12:00:00Z', summary: 'We covered shortest paths.', questions: ['Why do negative edges break Dijkstra?'], open: ['Problem set 4', 'Read 24.3'], open_total: 2 };
+      await showCalendar();
+    });
+    await settled(page);
+    await page.locator('.cal-item[data-id="e-cs163"] .cal-open').click();
+    const side = page.locator('#cal-side');
+    await expect(side.locator('.cal-peek-title')).toHaveText('CS163 lecture');
+    const brief = side.locator('.last-time');
+    await expect(brief).toContainText('Last time');
+    await expect(brief.locator('a')).toHaveAttribute('href', '#/n/n-graphs');
+    await expect(brief).toContainText('We covered shortest paths.');
+    await expect(brief).toContainText('You asked: Why do negative edges break Dijkstra?');
+    await expect(brief).toContainText('Open: Problem set 4 and 1 more');
+    await expect(side.getByRole('link', { name: 'Record this meeting' })).toHaveAttribute('href', '#/record?event=e-cs163&kind=call');
+    expect(await page.evaluate(() => window.calls.filter(c => c.url === '/api/calendar/last').length)).toBe(1);
+    if (process.env.LEO_SHOTS) {
+      for (const scheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await side.screenshot({ path: path.join(process.env.LEO_SHOTS, `brief-peek-${scheme}.png`) });
+      }
+    }
   });
 });

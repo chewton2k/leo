@@ -1124,3 +1124,58 @@ fn overlapping_rows_count_their_time_once_and_a_long_run_across_the_start_is_fou
     assert_eq!(long.name(20.0, 25.0).as_deref(), Some("Rowan Ellery"));
     assert_eq!(long.name(22.0, 22.0).as_deref(), Some("Rowan Ellery"));
 }
+
+#[test]
+fn a_call_is_told_from_window_titles_alone() {
+    let seen = |pid: u32, app: &str, title: &str| Seen {
+        pid,
+        app: app.into(),
+        title: title.into(),
+        ..Seen::default()
+    };
+    let call = |list: &[Seen]| titled_call(list).map(|(seat, kind)| (seat.pid, kind));
+    let quiet = [
+        seen(1, "us.zoom.xos", "Zoom Workplace"),
+        seen(
+            2,
+            "com.microsoft.teams2",
+            "Chat | Contoso | Microsoft Teams",
+        ),
+        seen(2, "com.microsoft.teams2", "Calls | Microsoft Teams"),
+        seen(3, "com.google.Chrome", "Google Meet"),
+        seen(3, "com.google.Chrome", "Inbox - Gmail"),
+        seen(4, "com.apple.TextEdit", "Meet - notes"),
+    ];
+    assert_eq!(call(&quiet), None);
+    for (window, kind) in [
+        (seen(1, "us.zoom.xos", "Zoom Meeting"), Kind::Zoom),
+        (
+            seen(
+                2,
+                "com.microsoft.teams2",
+                "Meeting with Ana | Microsoft Teams",
+            ),
+            Kind::Teams,
+        ),
+        (
+            seen(3, "com.google.Chrome", "Meet – abc-defg-hij"),
+            Kind::Meet,
+        ),
+        (
+            seen(
+                3,
+                "org.mozilla.firefox",
+                "https://meet.google.com/abc-defg-hij",
+            ),
+            Kind::Meet,
+        ),
+        (
+            seen(5, "msedge.exe", "Call with Ana | Microsoft Teams"),
+            Kind::Teams,
+        ),
+    ] {
+        let mut list = quiet.to_vec();
+        list.push(window.clone());
+        assert_eq!(call(&list), Some((window.pid, kind)), "{}", window.title);
+    }
+}

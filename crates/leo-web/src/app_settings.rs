@@ -18,6 +18,7 @@ pub struct EventStarting {
     pub start: chrono::DateTime<chrono::Utc>,
     pub online: bool,
     pub lead: u8,
+    pub brief: String,
 }
 pub struct Reminder {
     pub title: String,

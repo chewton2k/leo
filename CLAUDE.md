@@ -227,6 +227,13 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
   marked `echo` (leo-services CLAUDE.md "Call echo"). App Nap is held while recording. Missing models
   leave audio pending and recoverable; the app can resume native sessions.
   Screenshots are pasted into the Record page with their timestamp.
+- Offer to record calls (2026-12-04): while nothing records, leo-web reads only window
+  titles every 8 s (never the accessibility tree, so no browser's accessibility mode is turned
+  on) and offers once per call ("Record this call?", a reminder to tell everyone
+  on it); the click opens Record on Call, and only Record there starts it. Settings → Calendar
+  "Offer to record calls" (on by default). A brief of last time's note of the event's series
+  (summary, questions, open boxes; no AI) shows in the event peek, on Record and in the
+  event-starting notification. See crates/leo-web/CLAUDE.md.
 - Call speaker names (2026-11-22): while a Call records, the Others track reads
   the call app's window every 400 ms (`leo_core::call_names`: Zoom, Teams, Meet
   in a browser; macOS Accessibility, Windows UI Automation, in-process readers in

@@ -44,20 +44,25 @@ pub fn starting(app: &AppHandle, event: leo_web::app_settings::EventStarting) {
     } else {
         format!("{} is starting", event.title)
     };
+    let body = if event.brief.is_empty() {
+        BODY.to_string()
+    } else {
+        event.brief
+    };
     #[cfg(target_os = "macos")]
     {
         let app = app.clone();
         let page = format!("{kind}:{}", event.uid);
         let until =
             UNIX_EPOCH + Duration::from_secs(event.start.timestamp().max(0) as u64) + OFFER_FOR;
-        std::thread::spawn(move || post(&app, title, BODY.into(), ("event", page), until));
+        std::thread::spawn(move || post(&app, title, body, ("event", page), until));
     }
     #[cfg(not(target_os = "macos"))]
     let _ = app
         .notification()
         .builder()
         .title(title)
-        .body(BODY)
+        .body(body)
         .extra("uid", &event.uid)
         .extra("kind", kind)
         .show();
