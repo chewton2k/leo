@@ -164,7 +164,7 @@ chain = ["whisper_cpp", "groq", "hf"]
 [providers.ollama]
 kind = "openai"
 base_url = "http://localhost:11434/v1"
-model = "qwen3:8b"
+model = "qwen3.5:9b"
 max_tokens = 4096
 
 [providers.openrouter]

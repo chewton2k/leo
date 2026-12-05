@@ -14,7 +14,8 @@ would glue half of one reply to all of another. OpenAI-compatible streams have
 the agent CLIs' caps (`process::MOST_LINE` per line, `process::MOST_OUTPUT` in
 total). OpenAI-compatible streams, plain and tool, are read by one `read_round`
 (an `error` object fails the round; reasoning is the answer only when no content
-came; every line checks for a stop).
+came, never for Ollama, whose thinking is never a note: 2026-12-04, the user's
+call; every line checks for a stop).
 
 ### AI pipeline
 
@@ -310,6 +311,19 @@ block; no `recommended` while memory is unknown. `pull` streams loopback
 (a blocking timeout covers the whole body) and the `stop` flag, and says disk and
 memory errors in one sentence (`plain_error`).
 
+Writing calls to a loopback Ollama go to its native `POST /api/chat`
+(`OpenAiChat::native`, 2026-12-04, the user's call): `think: false`, `num_ctx`
+(request characters ÷ 3 + `max_tokens` + 512, rounded up to a power of two, at
+least 8,192, so the model reloads rarely), `num_predict`, `temperature`, the same
+client, timeouts, 404 model swap and error wording; `read_native` reads the NDJSON
+and drops `message.thinking`, so a reply that is only thinking fails as an empty
+response instead of becoming the note. The OpenAI-compatible path (Felix's tool
+rounds, images, a remote Ollama) sends `reasoning_effort: "none"` and never uses
+reasoning as the answer for Ollama; it cannot set `num_ctx`. A model name containing
+`cloud` (`choice::ollama_cloud`) is Ollama cloud: Settings labels it as leaving the
+computer, `reads_stay_here` is false and spend does not call it free.
+`choice::WRITING`'s suggested default is `qwen3.5:9b`; a saved model is kept.
+
 ### Agent CLIs (`ai/provider/agent_cli.rs`)
 
 `claude_code` and `codex` write through the user's own signed-in CLI and plan:
@@ -320,7 +334,7 @@ and `codex exec --ephemeral --ignore-user-config --ignore-rules --sandbox
 read-only -`, material on stdin, in a fresh private `leo-writing-*` temp dir
 (0700, deleted after). Claude Code streams (`--output-format stream-json
 --include-partial-messages --verbose`; a `result` with `is_error` fails); Codex's
-stdout is the answer in one piece. Never `--bare` (it skips the OAuth login).
+stdout is the answer in one piece. Never `--bare` (it skips the OAuth login; a test fails if any Claude Code argument list says it). Settings says how Claude Code was signed in (`authMethod` from the last `claude auth status --json`, `agent_cli::auth_method`; `plan_login` is false for anything but `claude.ai`; 2026-12-04, the user's call).
 
 Every launch, native session, probe and usage poll clears inherited credentials,
 provider/routing overrides and startup hooks, keeping only the signed-in HOME,
@@ -339,6 +353,15 @@ more. `Process::stop` reaps children after killing the group. A caller's stop
 (`leo_core::children::with_stop`: a flag and/or deadline, re-entered on the
 long-recording and import worker threads) reaches every launch; the margin read
 runs under `READ_LIMIT`.
+
+Codex's model list is asked of Codex (2026-12-04, the user's call): when Codex is
+the chosen writer, Settings reads `model/list` from a bare `app-server`
+(`choice::settings_models` → `codex_models` over `usage::ask_app_server`, hidden
+models left out, cached ten minutes, two after a failure) into `Local.codex`; Health
+and the recording checks use `local_models`, which never starts Codex, so retired models are
+not offered; when that fails `choice::WRITING` is the list. A JSON-RPC `-32001`
+(overloaded) answer to a request or `turn/start` is sent again after 250, 500,
+1,000 and 2,000 ms, then reported as refused.
 
 Usable = `locate`: program on the PATH leo knows (`.cmd` on Windows; a PATH
 refreshed in the background counts from the next launch), else, for the plain
@@ -370,7 +393,7 @@ check, except `refresh_claude` on an explicit Refresh (`POST /api/settings/usage
 with `{ "claude": true }`; `{}` reads Codex only): one tiny request on the first
 Claude model with `--safe-mode` (never drop it: 184k tokens without, 3k with), no
 tools, 20 s, plan logins only. Codex's come from a bare `codex app-server`
-`account/rateLimits/read` (`ask_codex`, no thread, no tools, no model call);
+`account/rateLimits/read` (`ask_codex` over `ask_app_server`, no thread, no tools, no model call);
 failure falls back to bounded reads of recent local `token_count` events (links
 rejected, no conversation text; older never replaces newer). Settings' writing
 row shows `label` (age past `STALE_AFTER`; a window past its reset reads 0%).
@@ -404,7 +427,7 @@ and are removed after.
 
 `writing_budget(cfg)` takes the tightest budget over the chat chain (agents three
 parts at once, Ollama one); context/output limits bound actual part sizes. `window_of`: Claude Code 200k, Codex 256k,
-Ollama/local 8k (a valid `context` overrides; leo never sends `num_ctx`, so this assumes the server runs at least 8k, decided 2026-11-10). `note_tokens` reserves 45% (≤120k
+Ollama/local 8k (a valid `context` overrides; Ollama's chat is sent `num_ctx` sized to the request, never under 8,192, so 8k holds, 2026-12-04, the user's call; other local servers are assumed to run at least 8k, decided 2026-11-10). `note_tokens` reserves 45% (≤120k
 for plan providers). `felix_room` caps Felix's notes at 32,000 characters after
 `FELIX_PROMPT_TOKENS` (4,200); `felix_context` caps warm retention at 480,000.
 Effort is passed only in the provider's own format (`--effort`,

@@ -604,7 +604,7 @@ mod tests {
         let local = |running: bool, models: &[&str]| crate::config::choice::Local {
             ollama_running: running,
             ollama: models.iter().map(|m| m.to_string()).collect(),
-            speech_ready: false,
+            ..Default::default()
         };
 
         assert_eq!(writing(&config, &store(), None).state, WritingState::Ready);

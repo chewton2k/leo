@@ -296,3 +296,13 @@ test('setup shows an Ollama pull and its cancel at once, and Use saves the pulle
   assert.deepEqual(calls.filter((c) => c[0] === '/api/settings'), [['/api/settings', { set: 'provider', task: 'writing', value: 'ollama', model: 'gemma3:4b' }]]);
   assert.deepEqual(calls.at(-1), ['app', 3]);
 });
+
+test('an Ollama cloud model is never described as on this computer, and a Claude sign-in names how it was made', () => {
+  const { context } = setup([]);
+  context.esc = (text) => String(text);
+  assert.equal(context.providerCard({ id: 'ollama' })[2], 'On this Mac');
+  assert.match(context.providerCard({ id: 'ollama' }, true)[2], /cloud, off this computer/);
+  assert.equal(context.signedInWith(null), '');
+  assert.equal(context.signedInWith({ signed_in_with: 'your Claude plan', plan_login: true }), ' Signed in with your Claude plan.');
+  assert.match(context.signedInWith({ signed_in_with: 'an API key', plan_login: false }), /Signed in with an API key\. leo reads plan limits only/);
+});
