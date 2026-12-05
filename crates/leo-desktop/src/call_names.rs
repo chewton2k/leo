@@ -1,4 +1,19 @@
-use leo_core::call_names::Names;
+use leo_core::call_names::{Names, Titles};
+
+pub fn titles() -> Option<Titles> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(std::sync::Arc::new(mac::titles))
+    }
+    #[cfg(windows)]
+    {
+        Some(std::sync::Arc::new(win::titles))
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        None
+    }
+}
 
 pub fn names() -> Option<Names> {
     #[cfg(target_os = "macos")]
@@ -113,9 +128,11 @@ mod mac {
         fn CGGetActiveDisplayList(most: u32, displays: *mut u32, count: *mut u32) -> i32;
         fn CGDisplayBounds(display: u32) -> Rect;
         fn CGSessionCopyCurrentDictionary() -> Ref;
+        fn CGPreflightScreenCaptureAccess() -> bool;
     }
 
     const ON_SCREEN: u32 = 1 | 1 << 4;
+    const ALL_WINDOWS: u32 = 1 << 4;
     const SYSTEM_BARS: std::ops::RangeInclusive<f64> = 20.0..=25.0;
     const NUMBER_F64: isize = 13;
     const AX_POINT: i32 = 1;
@@ -255,6 +272,60 @@ mod mac {
                         && number(window, "kCGWindowAlpha") == Some(1.0),
                     area,
                 })
+            })
+            .collect()
+    }
+
+    pub fn titles() -> Option<Vec<Seen>> {
+        let screen = unsafe { CGPreflightScreenCaptureAccess() };
+        if !screen && !crate::permissions::accessibility() {
+            return None;
+        }
+        let apps = Mac::running(None);
+        if apps.is_empty() {
+            return Some(Vec::new());
+        }
+        if !screen {
+            return Some(window_titles(&apps));
+        }
+        let list = Owned(unsafe { CGWindowListCopyWindowInfo(ALL_WINDOWS, 0) });
+        let name = cf_string("kCGWindowName");
+        let windows = items(list.0)
+            .into_iter()
+            .filter_map(|window| {
+                let pid = number(window, "kCGWindowOwnerPID")? as i32;
+                let (_, app) = apps.iter().find(|(running, _)| *running == pid)?;
+                if number(window, "kCGWindowLayer")? != 0.0 {
+                    return None;
+                }
+                Some(Seen {
+                    pid: pid as u32,
+                    app: (*app).to_owned(),
+                    title: text_of(unsafe { CFDictionaryGetValue(window, name.0) })?,
+                    ..Seen::default()
+                })
+            })
+            .collect();
+        Some(windows)
+    }
+
+    fn window_titles(apps: &[(i32, &'static str)]) -> Vec<Seen> {
+        apps.iter()
+            .flat_map(|&(pid, app)| {
+                let element = Owned(unsafe { AXUIElementCreateApplication(pid) });
+                if element.0.is_null() {
+                    return Vec::new();
+                }
+                let windows = attribute(element.0, "AXWindows");
+                items(windows.0)
+                    .into_iter()
+                    .map(|window| Seen {
+                        pid: pid as u32,
+                        app: app.to_owned(),
+                        title: text_of(attribute(window, "AXTitle").0).unwrap_or_default(),
+                        ..Seen::default()
+                    })
+                    .collect()
             })
             .collect()
     }
@@ -887,6 +958,38 @@ mod win {
                 .file_name()
                 .map(|name| name.to_string_lossy().to_lowercase())
         }
+    }
+
+    pub fn titles() -> Option<Vec<Seen>> {
+        let mut list: Vec<HWND> = Vec::new();
+        unsafe { EnumWindows(Some(collect), LPARAM(&mut list as *mut Vec<HWND> as isize)) }.ok()?;
+        let mut programs: Vec<(u32, Option<String>)> = Vec::new();
+        let windows = list
+            .into_iter()
+            .filter_map(|hwnd| {
+                let mut pid = 0;
+                unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+                if pid == 0 || pid == std::process::id() {
+                    return None;
+                }
+                let program = match programs.iter().find(|(p, _)| *p == pid) {
+                    Some((_, program)) => program.clone(),
+                    None => {
+                        let program = exe(pid);
+                        programs.push((pid, program.clone()));
+                        program
+                    }
+                }?;
+                names::app_kind(&program)?;
+                Some(Seen {
+                    pid,
+                    app: program,
+                    title: title(hwnd),
+                    ..Seen::default()
+                })
+            })
+            .collect();
+        Some(windows)
     }
 
     fn title(hwnd: HWND) -> String {

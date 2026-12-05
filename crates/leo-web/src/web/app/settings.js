@@ -3,6 +3,7 @@ const WRITING_PRIVACY = {
   codex: 'Notes and transcripts you send go to OpenAI through Codex.',
   ollama: 'Ollama runs on this computer; nothing leaves it.',
 };
+const OLLAMA_CLOUD = 'This model runs on Ollama’s cloud: notes and transcripts you send leave this computer.';
 const TASK_TITLE = { writing: 'AI for writing', speech: 'AI for speech' };
 const TASK_USE = {
   writing: 'Turns recordings into notes, powers Felix and note connections.',
@@ -145,7 +146,7 @@ function briefingRows(b) {
 
 document.addEventListener('change', async (e) => {
   const field = e.target;
-  const key = field.matches?.('[data-cal-offer]') ? 'offer' : field.matches?.('[data-cal-tasks]') ? 'tasks_remind' : field.matches?.('[data-cal-lead]') ? 'lead' : '';
+  const key = field.matches?.('[data-cal-offer]') ? 'offer' : field.matches?.('[data-cal-calls]') ? 'calls' : field.matches?.('[data-cal-tasks]') ? 'tasks_remind' : field.matches?.('[data-cal-lead]') ? 'lead' : '';
   if (!key) return;
   try {
     state.calendar = await api('/api/calendar', { method: 'PATCH', body: { [key]: key === 'lead' ? Number(field.value) : field.checked } });
@@ -245,6 +246,7 @@ function calendarCard(cal) {
     <p class="hint">Recordings are named after the class or meeting you are in, and the AI gets its description and who was invited. leo only reads your calendar.</p>
     ${rows}
     ${count ? `<label class="set-row" data-find="calendar-offer"><span class="grow">Offer to record when an event starts<span class="set-desc">Ask whether to record when a connected calendar event begins.</span></span>${settingsSwitch('data-cal-offer', cal.offer !== false)}</label>` : ''}
+    <label class="set-row" data-find="calendar-calls"><span class="grow">Offer to record calls<span class="set-desc">When a Zoom, Teams or Meet call starts and nothing is recording, ask once whether to record it. leo only reads window titles on this computer.</span></span>${settingsSwitch('data-cal-calls', cal.calls !== false)}</label>
     <div class="set-row" data-find="calendar-remind"><span class="grow">Remind me<span class="set-desc">How long before an event or a task with a time.</span></span>${segmented({ label: 'Remind me', field: 'data-cal-lead', current: cal.lead ?? 2, choices: [[0, 'At start'], [2, '2 min'], [5, '5 min'], [10, '10 min'], [15, '15 min']] })}</div>
     <label class="set-row" data-find="calendar-task-remind"><span class="grow">Remind me about tasks with a time<span class="set-desc">A notification when a task with a time is due, even with no calendar connected.</span></span>${settingsSwitch('data-cal-tasks', cal.tasks_remind !== false)}</label>
     ${zoneRow()}
@@ -436,9 +438,9 @@ document.addEventListener('keydown', (e) => {
   }
 }, true);
 
-function providerCard(c) {
+function providerCard(c, cloud = false) {
   const cards = {
-    ollama: ['Ollama', ON_MAC ? 'On this Mac' : 'On this computer', ICON.logoOllama],
+    ollama: ['Ollama', cloud ? 'Ollama cloud, off this computer' : ON_MAC ? 'On this Mac' : 'On this computer', ICON.logoOllama],
     codex: ['Codex', 'ChatGPT plan', ICON.logoOpenai],
     claude_code: ['Claude Code', 'Claude plan', ICON.logoClaude],
   };
@@ -500,6 +502,11 @@ function writingSignIn(el) {
   });
 }
 
+function signedInWith(plan) {
+  if (!plan?.signed_in_with) return '';
+  return ` Signed in with ${esc(plan.signed_in_with)}.${plan.plan_login === false ? ' leo reads plan limits only for a Claude plan sign-in.' : ''}`;
+}
+
 function taskCard(t) {
   const plan = state.settings?.plans?.find(plan => plan.provider === t.provider);
   const status = plan && plan.installed && plan.signed_in !== true
@@ -518,18 +525,18 @@ function taskCard(t) {
     const form = `<div class="set-key-form"><input type="password" autocomplete="off" spellcheck="false"${has ? ` class="has-key" placeholder="${esc(t.key.hint || '••••••••')}" aria-label="${esc(t.key.name)} key is stored; type a new one to replace it"` : ` placeholder="Paste your ${esc(t.key.name)} API key" aria-label="${esc(t.key.name)} key"`} data-key-input="${esc(t.key.account)}"><button class="btn primary sm" data-action="set-key" data-account="${esc(t.key.account)}">${has ? 'Replace key' : 'Save key'}</button></div>`;
     key = `<div class="set-row column" data-find="writing-key"><div class="set-line"><span class="set-label">${esc(t.key.name)} key</span><span class="set-value">${has ? '' : '<span class="set-status missing">Not added</span>'}${has ? `<button class="btn plain sm" data-action="remove-key" data-account="${esc(t.key.account)}" data-name="${esc(t.key.name)}">Remove</button>` : ''}</span></div>${form}${t.key.ignored ? `<p class="hint">leo does not read $${esc(t.key.ignored)}; add the key here instead.</p>` : ''}</div>`;
   }
-  const signin = t.signin ? `<p class="set-note${t.signin.installed ? '' : ' warn'}">${esc(t.signin.text).replace(/`([^`]+)`/g, '<code>$1</code>')}${t.signin.missing ? inApp(t.provider) : ''}</p>` : '';
+  const signin = t.signin ? `<p class="set-note${t.signin.installed ? '' : ' warn'}">${esc(t.signin.text).replace(/`([^`]+)`/g, '<code>$1</code>')}${t.signin.missing ? inApp(t.provider) : ''}${signedInWith(plan)}</p>` : '';
   const signInRow = plan && plan.signed_in !== true && INSTALL_URL[plan.provider] ? `<div class="set-row"><span class="grow hint">${plan.refused ? SIGN_IN_REFUSED : signInLate(plan.provider) ? SIGN_IN_LATE : ''}</span>${signInControl({ id: plan.provider, installed: plan.installed, refused: plan.refused }, 'writing-sign-in')}</div>` : '';
   const usage = t.usage && !plan ? `<p class="set-note">Plan used: ${esc(t.usage)}</p>` : '';
   const ollama = t.task === 'writing' && t.provider === 'ollama';
   const note = t.note && !(ollama && state.ollama && !state.ollama.installed) ? `<p class="set-note warn">${esc(t.note)}</p>` : '';
-  const privacy = t.task === 'writing' && WRITING_PRIVACY[t.provider] ? `<p class="set-note">${WRITING_PRIVACY[t.provider]}</p>` : '';
+  const privacy = t.task === 'writing' && WRITING_PRIVACY[t.provider] ? `<p class="set-note${t.cloud ? ' warn' : ''}">${t.cloud ? OLLAMA_CLOUD : WRITING_PRIVACY[t.provider]}</p>` : '';
   return `<section class="set-card" data-task-card="${t.task}" data-find="writing-provider">
     <header><h3>${TASK_TITLE[t.task]}</h3>${status}</header>
     <p class="hint">${TASK_USE[t.task]}</p>
     ${t.custom || t.choices.length > 4
       ? `<label class="set-row"><span class="set-label">Provider</span><span class="select-control"><select data-set="provider" data-task="${t.task}">${providers}</select>${ICON.chevron}</span></label>`
-      : `<div class="set-row column"><span class="set-label">Provider</span>${choiceCards({ label: 'Provider', choices: t.choices.map((c) => providerCard(c)), current: t.provider, field: `data-set="provider" data-task="${t.task}"`, className: 'providers' })}</div>`}
+      : `<div class="set-row column"><span class="set-label">Provider</span>${choiceCards({ label: 'Provider', choices: t.choices.map((c) => providerCard(c, t.cloud && c.id === 'ollama')), current: t.provider, field: `data-set="provider" data-task="${t.task}"`, className: 'providers' })}</div>`}
     ${privacy}${model}${key}${signin}${signInRow}${usage}${note}${ollama ? `<div id="ollama-setup">${ollamaSetup(state.ollama, t.model)}</div>` : ''}
     <div class="set-test" data-find="writing-test"><button class="btn plain sm" data-action="test-ai" data-task="${t.task}">Test connection</button><span class="set-result" id="test-${t.task}"></span></div>
   </section>`;

@@ -185,6 +185,16 @@ CREATE TABLE IF NOT EXISTS felix_memory (
     line TEXT NOT NULL,
     made INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS felix_cards (
+    id TEXT PRIMARY KEY,
+    front TEXT NOT NULL,
+    back TEXT NOT NULL,
+    days REAL NOT NULL,
+    ease REAL NOT NULL,
+    lapses INTEGER NOT NULL,
+    due INTEGER NOT NULL,
+    made INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS writeup_pending (
     note TEXT PRIMARY KEY
 );

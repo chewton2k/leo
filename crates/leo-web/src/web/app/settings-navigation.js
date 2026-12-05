@@ -59,6 +59,7 @@ const SETTINGS_INDEX = [
   { section: 'felix', id: 'felix-cap', label: 'Reads a day', keywords: 'felix margin often daily limit cap budget' },
   { section: 'memory', id: 'felix-memory', label: 'What Felix remembers', keywords: 'memory remember felix about me preferences facts lines every chat forget' },
   { section: 'calendar', id: 'calendar-connect', label: 'Connect a calendar', keywords: 'google ical ics outlook apple link secret address meetings classes' },
+  { section: 'calendar', id: 'calendar-calls', label: 'Offer to record calls', keywords: 'zoom teams meet call record ask notification consent' },
   { section: 'calendar', id: 'calendar-remind', label: 'Remind me', keywords: 'calendar reminder lead time minutes before notification event start' },
   { section: 'calendar', id: 'calendar-task-remind', label: 'Remind me about tasks with a time', keywords: 'calendar tasks reminder due notification' },
   { section: 'calendar', id: 'calendar-zone', label: 'Second time zone', keywords: 'calendar time zone timezone world clock london abroad' },

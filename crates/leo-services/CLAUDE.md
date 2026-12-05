@@ -14,7 +14,8 @@ would glue half of one reply to all of another. OpenAI-compatible streams have
 the agent CLIs' caps (`process::MOST_LINE` per line, `process::MOST_OUTPUT` in
 total). OpenAI-compatible streams, plain and tool, are read by one `read_round`
 (an `error` object fails the round; reasoning is the answer only when no content
-came; every line checks for a stop).
+came, never for Ollama, whose thinking is never a note: 2026-12-04, the user's
+call; every line checks for a stop).
 
 ### AI pipeline
 
@@ -50,10 +51,13 @@ Every chat prompt is `Prompt { system, user }`: rules in the system message,
 material in the user message inside `<transcript>`, `<existing_notes>`,
 `<typed_points>` or `<note>` tags, essentials restated after the transcript.
 Always keep: fixing clearly misheard terms, filling gaps from the model's own
-knowledge, and merging typed points. Typed points (`POINTS_RULE`) go into the
-sections they belong to in the user's exact words: no section of their own, no
-times. `long::points_kept` puts back any point the reply lost (85% of its words,
-or the whole point) under `## Your points, as you wrote them`; long recordings
+knowledge, and merging typed points. Typed points (`POINTS_RULE`) are woven into
+the sections they belong to, cleaned up and formatted like the note, said once
+when the recording says the same (2026-12-04, the user's call, replacing the
+exact-words rule): no section of their own, no times. `long::points_kept` puts
+back a point the reply lost (all its numbers, ordinals read as numbers, and half
+its words of four letters or more by their first four letters) under
+`## Your points, as you wrote them`; long recordings
 send each part only its own points (`long::points_for`, each point to exactly one
 part; only a fallback with no AI answer lists them, as `## Key points`). Replies go through `clean_reply` and `split_title_body`. A reply that hits
 `max_tokens` is kept and warned about; a provider's configured `max_tokens`
@@ -79,7 +83,7 @@ never gives up while recording, gives up after `attempts_after_stop` (writes
 fail. `Session::finish` deletes the folder unless a segment failed. Unfinished
 sessions are resumed by the app (`recorder::resume`). `session/stress.rs`
 simulates 3 h and (ignored) 24 h.
-Call tracks (`Manifest.turns`) keep the start and end times of each line (a segment is cut at sentence ends and 0.7 s pauses by the model's word times, a word counted at most 1 s, so one long segment never holds several speakers; or the segment's own times without word times; or, for a model without times or an echo-filtered piece, the piece's first and last speech) in `seg-NNNNN.turns.json` as `[from_ms, to_ms, text]` rows (older `[from_ms, text]` rows still load); `archive` gives one passage per entry, each stamped with its `Passage.turns` id (track, part, start ms on the track's own clock); the call merge keeps one passage per turn (2026-11-22, the orchestrator's call: joining is a display concern; the page groups a speaker's lines and leo-host's `Parts` joins a side's consecutive call turns within 300 s for the writing AI), so the two sides interleave turn by turn.
+Call tracks and Microphone and Screen recordings (`Manifest.turns`, every new recording since 2026-12-04) keep the start and end times of each line (a segment is cut at sentence ends and 0.7 s pauses by the model's word times, a word counted at most 1 s, so one long segment never holds several speakers; or the segment's own times without word times; or, for a model without times or an echo-filtered piece, the piece's first and last speech) in `seg-NNNNN.turns.json` as `[from_ms, to_ms, text]` rows (older `[from_ms, text]` rows still load); `archive` gives one passage per entry (ending at its spoken end, at most the next line's start; a part's last line ends with the part), each stamped with its `Passage.turns` id (track, part, start ms on the track's own clock); the call merge keeps one passage per turn (2026-11-22, the orchestrator's call: joining is a display concern; the page groups a speaker's lines and leo-host's `Parts` joins a speaker's consecutive lines within 300 s for the writing AI, in every recording), so the two sides interleave turn by turn.
 
 Call names (2026-11-22): `Request.names` (the Others track only; `None` in
 `powers()`, the test server and tests) starts `session/call_watch.rs`: a reader
@@ -297,13 +301,28 @@ not ABI-compatible). Filesystem/native work stays outside application mutexes.
 ### Ollama (`ollama.rs`)
 
 leo helps download a model the user picks; it never picks or pulls one by
-itself. `ollama_models.json` is the vendored catalog. `machine()` reads total
+itself. A set model Ollama does not have falls back to the first installed one
+(`choice::ollama_model`: at request time after Ollama's 404 in `openai.rs`, and in
+Settings); loopback clients skip proxies; `health::ollama_installed` also finds the app. `ollama_models.json` is the vendored catalog. `machine()` reads total
 memory and free home-folder disk. `fit` is TooBig when memory needed exceeds
 total by more than 10% or size + 2 GB exceeds free disk; unknown values never
 block; no `recommended` while memory is unknown. `pull` streams loopback
 `POST /api/pull` NDJSON with a 300 ms connect timeout, a six-hour total bound
 (a blocking timeout covers the whole body) and the `stop` flag, and says disk and
 memory errors in one sentence (`plain_error`).
+
+Writing calls to a loopback Ollama go to its native `POST /api/chat`
+(`OpenAiChat::native`, 2026-12-04, the user's call): `think: false`, `num_ctx`
+(request characters ÷ 3 + `max_tokens` + 512, rounded up to a power of two, at
+least 8,192, so the model reloads rarely), `num_predict`, `temperature`, the same
+client, timeouts, 404 model swap and error wording; `read_native` reads the NDJSON
+and drops `message.thinking`, so a reply that is only thinking fails as an empty
+response instead of becoming the note. The OpenAI-compatible path (Felix's tool
+rounds, images, a remote Ollama) sends `reasoning_effort: "none"` and never uses
+reasoning as the answer for Ollama; it cannot set `num_ctx`. A model name containing
+`cloud` (`choice::ollama_cloud`) is Ollama cloud: Settings labels it as leaving the
+computer, `reads_stay_here` is false and spend does not call it free.
+`choice::WRITING`'s suggested default is `qwen3.5:9b`; a saved model is kept.
 
 ### Agent CLIs (`ai/provider/agent_cli.rs`)
 
@@ -315,7 +334,7 @@ and `codex exec --ephemeral --ignore-user-config --ignore-rules --sandbox
 read-only -`, material on stdin, in a fresh private `leo-writing-*` temp dir
 (0700, deleted after). Claude Code streams (`--output-format stream-json
 --include-partial-messages --verbose`; a `result` with `is_error` fails); Codex's
-stdout is the answer in one piece. Never `--bare` (it skips the OAuth login).
+stdout is the answer in one piece. Never `--bare` (it skips the OAuth login; a test fails if any Claude Code argument list says it). Settings says how Claude Code was signed in (`authMethod` from the last `claude auth status --json`, `agent_cli::auth_method`; `plan_login` is false for anything but `claude.ai`; 2026-12-04, the user's call).
 
 Every launch, native session, probe and usage poll clears inherited credentials,
 provider/routing overrides and startup hooks, keeping only the signed-in HOME,
@@ -334,6 +353,15 @@ more. `Process::stop` reaps children after killing the group. A caller's stop
 (`leo_core::children::with_stop`: a flag and/or deadline, re-entered on the
 long-recording and import worker threads) reaches every launch; the margin read
 runs under `READ_LIMIT`.
+
+Codex's model list is asked of Codex (2026-12-04, the user's call): when Codex is
+the chosen writer, Settings reads `model/list` from a bare `app-server`
+(`choice::settings_models` → `codex_models` over `usage::ask_app_server`, hidden
+models left out, cached ten minutes, two after a failure) into `Local.codex`; Health
+and the recording checks use `local_models`, which never starts Codex, so retired models are
+not offered; when that fails `choice::WRITING` is the list. A JSON-RPC `-32001`
+(overloaded) answer to a request or `turn/start` is sent again after 250, 500,
+1,000 and 2,000 ms, then reported as refused.
 
 Usable = `locate`: program on the PATH leo knows (`.cmd` on Windows; a PATH
 refreshed in the background counts from the next launch), else, for the plain
@@ -365,7 +393,7 @@ check, except `refresh_claude` on an explicit Refresh (`POST /api/settings/usage
 with `{ "claude": true }`; `{}` reads Codex only): one tiny request on the first
 Claude model with `--safe-mode` (never drop it: 184k tokens without, 3k with), no
 tools, 20 s, plan logins only. Codex's come from a bare `codex app-server`
-`account/rateLimits/read` (`ask_codex`, no thread, no tools, no model call);
+`account/rateLimits/read` (`ask_codex` over `ask_app_server`, no thread, no tools, no model call);
 failure falls back to bounded reads of recent local `token_count` events (links
 rejected, no conversation text; older never replaces newer). Settings' writing
 row shows `label` (age past `STALE_AFTER`; a window past its reset reads 0%).
@@ -399,7 +427,7 @@ and are removed after.
 
 `writing_budget(cfg)` takes the tightest budget over the chat chain (agents three
 parts at once, Ollama one); context/output limits bound actual part sizes. `window_of`: Claude Code 200k, Codex 256k,
-Ollama/local 8k (a valid `context` overrides; leo never sends `num_ctx`, so this assumes the server runs at least 8k, decided 2026-11-10). `note_tokens` reserves 45% (≤120k
+Ollama/local 8k (a valid `context` overrides; Ollama's chat is sent `num_ctx` sized to the request, never under 8,192, so 8k holds, 2026-12-04, the user's call; other local servers are assumed to run at least 8k, decided 2026-11-10). `note_tokens` reserves 45% (≤120k
 for plan providers). `felix_room` caps Felix's notes at 32,000 characters after
 `FELIX_PROMPT_TOKENS` (4,200); `felix_context` caps warm retention at 480,000.
 Effort is passed only in the provider's own format (`--effort`,
@@ -576,7 +604,7 @@ guards (hyphens, plurals/possessives, casing); quoted text, code and URLs are
 kept; `meaningful()` rejects text with no letter or digit. A vocabulary echo
 (the model reciting the custom words) is stripped in `speech/engine.rs`, only
 from runs that were given vocabulary; a whole-list drop needs at least eight
-words, and text with any word outside the list is never dropped.
+words, and text with any word outside the list is never dropped. A transcript that empties this way sets `speech::engine::take_echo_dropped`, so the popup says why nothing was pasted (2026-12-04, the user's call). "Ha Long Bay" and a lone "no" are golden-tested through `clean`.
 
 `polish.rs` is the optional AI step (`Writing`: off by default, `quick` 12 s,
 `selected` 30 s). It is told only the frontmost app's name (never window titles
@@ -605,7 +633,7 @@ waits on disk. A capture that stalls 5 s
 after first audio ends and transcribes what was heard, and `Mic::heard_signal`
 tells a silent microphone from a quiet room. Dictation input takes the loudest
 channel instead of the average (recordings keep their downmix); Windows opens a
-500 ms buffer, retrying with the default config. `Mic::open_named` opens only the selected input; `microphones`
+500 ms buffer, retrying with the default config. `Mic::open_named` opens the selected input, or the system default when its exact name is gone (`pick_input`, `Mic::fell_back`; 2026-12-04, the user's call; no default either keeps "The chosen microphone is unavailable"); `microphones`
 enumerates without opening. `AudioGate` makes lecture capture wait for a playing
 feedback sound and blocks new ones until the recording ends (no I/O under its
 mutex). Streaming dictation falls back to the retained batch PCM; queued live

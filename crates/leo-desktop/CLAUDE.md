@@ -57,7 +57,7 @@ a test, or leave it unset to see the user's own data.
   the default browser.
 - Calendar events (2026-11-09, `notify.rs`): `AppApi::event_starting` posts
   "<title> is starting", or "<title> starts in N min" when `lead` > 0 and the start is
-  still ahead (2026-11-27); `AppApi::notify` (`notify::remind`) posts a task reminder
+  still ahead (2026-11-27), with `EventStarting.brief` as the body when set (2026-12-04); `AppApi::notify` (`notify::remind`) posts a task reminder
   the same way (title, body) and a tap opens its `route` through `leoFromApp('go', route)`
   (the page follows only `#/` routes); a tap (Windows: the plugin's `on_action` with uid and kind in
   `extra`; macOS: `post`) shows the window and navigates to
@@ -106,7 +106,12 @@ Call names (`call_names.rs`, 2026-11-22): `names()` (the readers and, on macOS,
 `NSFullUserName`, on Windows `GetUserNameExW(NameDisplay)`, or the user part of
 `NameSamCompatible` when an account has no display name, else none, as the user's
 own name, a veto only) is handed to
-`leo_host::listener`. Each read lists the running call apps' call-titled windows;
+`leo_host::listener`. `call_names::titles()` is `Powers.calls`, leo-web's idle call offer
+(2026-12-05): titles only, never the accessibility tree. macOS lists the running call apps'
+layer-0 windows' `kCGWindowName` from `CGWindowListCopyWindowInfo`, which needs Screen
+Recording; without it (`CGPreflightScreenCaptureAccess`) it reads each running call app's
+`AXWindows` and their `AXTitle` only (never children, focus or Chromium's accessibility
+switches), and with neither permission it answers nothing and no call is offered. Windows lists `EnumWindows` + `GetWindowTextW` for call-app processes. Each read lists the running call apps' call-titled windows;
 until a call is bound it copies them all and `call_names::pick` binds the one app
 (or browser window) that shows a call (`call_names::shows_call`: a call control,
 or for Zoom a named tile or roster row, for Meet a speaking tile; Teams needs the
@@ -166,7 +171,7 @@ first audio arrives, silence included; only then does it say Listening and
 play the start chime (Handy's readiness cue). No audio at all in 8 s is an error (a
 Bluetooth headset can take seconds to switch). A microphone that stalls after
 audio, goes silent or stops transcribes what was heard and says why; empty or
-meaningless text also says why. Notices carry a title and engine errors are
+meaningless text also says why. A dictation that was only the custom words read back says so, and one that used the default microphone because the chosen one was gone says that after pasting (2026-12-04, the user's call; recording always uses the default input). Notices carry a title and engine errors are
 worded and logged. Errors and notices show as Minimal when the popup is Off.
 At launch the app warms CoreAudio, checks the model stamp and, on Apple Silicon
 once per app version (`<config>/speech-shaders-ready`), has a throwaway worker

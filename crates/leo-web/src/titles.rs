@@ -1,13 +1,58 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use leo_core::notes::Note;
-use leo_core::store::Store;
+use leo_core::store::{Changed, Store};
 
 pub(crate) type Table = Arc<HashMap<String, Vec<usize>>>;
 
 #[derive(Default)]
-pub(crate) struct Titles(Mutex<Option<(u64, usize, Table)>>);
+pub(crate) struct Titles(Mutex<Option<(u64, usize, Table)>>, Mutex<Links>);
+
+#[derive(Default)]
+struct Links {
+    looked: u64,
+    from: HashMap<String, Vec<String>>,
+    to: HashMap<String, BTreeSet<String>>,
+}
+
+impl Links {
+    fn put(&mut self, id: &str, targets: Vec<String>) {
+        for title in self.from.remove(id).unwrap_or_default() {
+            if let Some(ids) = self.to.get_mut(&title) {
+                ids.remove(id);
+                if ids.is_empty() {
+                    self.to.remove(&title);
+                }
+            }
+        }
+        for title in &targets {
+            self.to
+                .entry(title.clone())
+                .or_default()
+                .insert(id.to_string());
+        }
+        if !targets.is_empty() {
+            self.from.insert(id.to_string(), targets);
+        }
+    }
+}
+
+pub(crate) fn linked_titles(body: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = body;
+    while let Some(start) = rest.find("[[") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("]]") else { break };
+        let inner = &after[..end];
+        let title = inner.split(['|', '#']).next().unwrap_or("").trim();
+        if !title.is_empty() && !inner.contains('\n') {
+            out.push(title.to_lowercase());
+        }
+        rest = &after[end + 2..];
+    }
+    out
+}
 
 impl Titles {
     pub(crate) fn of(&self, store: &Store) -> Table {
@@ -33,6 +78,38 @@ impl Titles {
         let lower = title.to_lowercase();
         exact_in(store, &self.of(store), &lower)
             .unwrap_or_else(|| exact_in(store, &self.rebuilt(store), &lower).flatten())
+    }
+
+    pub(crate) fn linking<'a>(&self, store: &'a Store, title: &str) -> Vec<&'a Note> {
+        let mut links = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        let (now, changed) = store.changes_since(links.looked);
+        match changed {
+            Changed::Everything => {
+                *links = Links::default();
+                for note in &store.notes {
+                    links.put(&note.id, linked_titles(&note.body));
+                }
+            }
+            Changed::Ids(ids) if !ids.is_empty() => {
+                let mut gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
+                for note in &store.notes {
+                    if gone.remove(note.id.as_str()) {
+                        links.put(&note.id, linked_titles(&note.body));
+                    }
+                }
+                for id in gone {
+                    links.put(id, Vec::new());
+                }
+            }
+            Changed::Ids(_) => {}
+        }
+        links.looked = now;
+        let Some(ids) = links.to.get(&title.to_lowercase()) else {
+            return Vec::new();
+        };
+        let mut found: Vec<&Note> = store.notes.iter().filter(|n| ids.contains(&n.id)).collect();
+        found.sort_by_cached_key(|n| (n.title.to_lowercase(), n.id.clone()));
+        found
     }
 }
 
@@ -115,6 +192,49 @@ mod tests {
         assert_eq!(
             Titles::default().exact(&store, "Week One").unwrap().id,
             scanned
+        );
+    }
+
+    #[test]
+    fn linking_notes_follow_edits_renames_and_deletes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::load_from(&dir.path().join("notes")).unwrap();
+        store.create_note("Heaps", "", "").unwrap();
+        let b = store
+            .create_note("Bins", "See [[heaps]].", "")
+            .unwrap()
+            .id
+            .clone();
+        let c = store
+            .create_note("Cups", "[[Heaps#top|the heap]] and [[Heaps]]", "x")
+            .unwrap()
+            .id
+            .clone();
+        store
+            .create_note("Dots", "[[Heap]] [[Heaps\nno]]", "")
+            .unwrap();
+        store.save().unwrap();
+        let titles = Titles::default();
+        let ids = |found: Vec<&Note>| found.into_iter().map(|n| n.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(titles.linking(&store, "Heaps")), [b.clone(), c.clone()]);
+        store.find_note_mut(&b).unwrap().body = "No link now.".into();
+        store.save().unwrap();
+        assert_eq!(
+            ids(titles.linking(&store, "HEAPS")),
+            std::slice::from_ref(&c)
+        );
+        store.find_note_mut(&c).unwrap().title = "Aces".into();
+        store.save().unwrap();
+        assert_eq!(
+            ids(titles.linking(&store, "heaps")),
+            std::slice::from_ref(&c)
+        );
+        store.delete_notes(std::slice::from_ref(&c));
+        store.save().unwrap();
+        assert!(titles.linking(&store, "Heaps").is_empty());
+        assert_eq!(
+            ids(Titles::default().linking(&store, "Heaps")),
+            Vec::<String>::new()
         );
     }
 

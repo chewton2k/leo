@@ -117,11 +117,39 @@ fn creating_a_note_in_a_new_directory_registers_it() {
         body: None,
         directory: Some("cs162".to_string()),
         request: None,
+        reuse: false,
     };
     run(create_note(State(state.clone()), Json(body)))
         .ok()
         .unwrap();
     assert!(state.fresh().dir_exists("cs162"));
+}
+
+#[test]
+fn reusing_a_title_opens_the_note_already_there() {
+    let (state, _d, _ids) = state_with(&[]);
+    let daily = |dir: &str| CreateBody {
+        title: "2026-12-04".to_string(),
+        body: None,
+        directory: Some(dir.to_string()),
+        request: None,
+        reuse: true,
+    };
+    let id = |dir: &str| {
+        let made = run(create_note(State(state.clone()), Json(daily(dir))))
+            .ok()
+            .unwrap();
+        let reply = axum::response::IntoResponse::into_response(made);
+        let bytes = run(axum::body::to_bytes(reply.into_body(), usize::MAX)).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let moved = id("Daily");
+    let again = id("");
+    assert_eq!(moved, again);
+    assert_eq!(state.fresh().notes.len(), 1);
 }
 
 #[test]
@@ -274,6 +302,7 @@ fn web_note_creation_directory_creation_and_moves_reject_traversal() {
                 body: None,
                 directory: Some(path.into()),
                 request: None,
+                reuse: false,
             }),
         ));
         assert_eq!(created.err(), Some(StatusCode::BAD_REQUEST));
@@ -590,6 +619,7 @@ fn a_new_folder_that_windows_cannot_hold_is_refused() {
                 body: None,
                 directory: Some(bad.into()),
                 request: None,
+                reuse: false,
             }),
         ));
         assert_eq!(made.err(), Some(StatusCode::BAD_REQUEST), "{bad}");
@@ -603,6 +633,7 @@ fn a_new_folder_that_windows_cannot_hold_is_refused() {
             body: None,
             directory: Some("Week 1".into()),
             request: None,
+            reuse: false,
         }),
     ));
     assert!(fine.is_ok());

@@ -14,7 +14,7 @@ impl leo_web::SettingsApi for WebSettings {
     fn describe(&self, notes_dir: &Path) -> Value {
         let cfg = Config::load();
         let store = default_store();
-        let local = choice::local_models(&cfg);
+        let local = choice::settings_models(&cfg);
         let usage = leo_services::usage::load();
         let mut page = leo_services::web_settings::describe(
             &cfg,
@@ -50,7 +50,7 @@ impl leo_web::SettingsApi for WebSettings {
         let path = Config::config_path()?;
         let cfg = Config::load();
         let store = default_store();
-        let local = choice::local_models(&cfg);
+        let local = choice::settings_models(&cfg);
         leo_services::web_settings::apply(change, &path, store.as_ref(), &local)
     }
 

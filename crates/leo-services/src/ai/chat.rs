@@ -87,7 +87,7 @@ How to shape the notes so they are understood and remembered:
 
 /// What to do with points the listener typed while recording.
 const POINTS_RULE: &str = "\
-The listener typed points while recording; they show what mattered most to them. Put each one in the section where its topic belongs, in the listener's exact words: copy it as written, as a bullet or a sentence of that section, and build your explanation from the recording around it. Never reword, shorten, merge or drop a typed point. Do not give them a section of their own, do not mark them out, and do not add times. If the transcript never mentions one, put it with the closest topic and explain it from your own knowledge.";
+The listener typed points while recording; they show what mattered most to them. Work each one into the section where its topic belongs, as part of that section's own bullets and sentences, and build the explanation from the recording around it. When the recording says the same thing, write it once, keeping every detail from both: dates, numbers, names and anything only the point says. Fix the point's spelling, capitals and wording, and format it like the rest of the note; never drop what it says. Do not give typed points a section of their own, do not mark them out, and do not add times. If the transcript never mentions one, put it with the closest topic and explain it from your own knowledge.";
 
 fn points_rule(points: &[Jotted]) -> String {
     if points.is_empty() {
@@ -641,7 +641,8 @@ mod tests {
         let transcript = vec!["word"; 900].join(" ");
         let p = build_structure_prompt_with(&transcript, &points());
         assert!(
-            p.system.contains("in the listener's exact words"),
+            p.system
+                .contains("When the recording says the same thing, write it once"),
             "{}",
             p.system
         );
@@ -666,9 +667,7 @@ mod tests {
             "{}",
             p.user
         );
-        assert!(p
-            .system
-            .contains("Never reword, shorten, merge or drop a typed point"));
+        assert!(p.system.contains("never drop what it says"));
     }
 
     #[test]

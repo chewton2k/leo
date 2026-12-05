@@ -237,6 +237,7 @@ fn set_up(
         call_names::names(),
     ));
     powers.ocr = ocr::reader();
+    powers.calls = call_names::titles();
     let _ = dictation.usage.set(powers.usage.clone());
     powers.dictation = Some(dictation.clone());
     powers.app_settings = Some(app_settings.clone());

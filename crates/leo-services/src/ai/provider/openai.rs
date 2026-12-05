@@ -8,15 +8,18 @@ use crate::config::secret::Secret;
 
 type Http = std::sync::LazyLock<reqwest::Result<reqwest::blocking::Client>>;
 
-fn http(secs: u64) -> reqwest::Result<reqwest::blocking::Client> {
-    reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(secs))
-        .build()
+fn http(secs: u64, local: bool) -> reqwest::Result<reqwest::blocking::Client> {
+    let builder =
+        reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(secs));
+    if local { builder.no_proxy() } else { builder }.build()
 }
 
-static CLIENT_120: Http = std::sync::LazyLock::new(|| http(120));
-static CLIENT_300: Http = std::sync::LazyLock::new(|| http(300));
-static CLIENT_600: Http = std::sync::LazyLock::new(|| http(600));
+static CLIENT_120: Http = std::sync::LazyLock::new(|| http(120, false));
+static CLIENT_300: Http = std::sync::LazyLock::new(|| http(300, false));
+static CLIENT_600: Http = std::sync::LazyLock::new(|| http(600, false));
+static LOCAL_120: Http = std::sync::LazyLock::new(|| http(120, true));
+static LOCAL_300: Http = std::sync::LazyLock::new(|| http(300, true));
+static LOCAL_600: Http = std::sync::LazyLock::new(|| http(600, true));
 
 fn capped_lines(
     mut reader: impl std::io::BufRead,
@@ -52,6 +55,7 @@ pub struct OpenAiChat {
     reasoning: bool,
     effort: Option<String>,
     spent: std::sync::Mutex<Option<Spent>>,
+    installed: std::sync::OnceLock<String>,
 }
 
 impl OpenAiChat {
@@ -78,7 +82,12 @@ impl OpenAiChat {
             reasoning: cfg.reasoning.unwrap_or(false),
             effort,
             spent: std::sync::Mutex::new(None),
+            installed: std::sync::OnceLock::new(),
         }
+    }
+
+    fn current(&self) -> &str {
+        self.installed.get().unwrap_or(&self.model)
     }
 
     fn reports_streamed_usage(&self) -> bool {
@@ -88,7 +97,7 @@ impl OpenAiChat {
     }
 
     fn note_spent(&self, req: &ChatRequest, answer: &str, usage: Option<(u64, u64, u64)>) {
-        let mut spent = Spent::guessed(Some(self.model.clone()), req, answer);
+        let mut spent = Spent::guessed(Some(self.current().to_string()), req, answer);
         spent.effort = self.effort.clone();
         if let Some((input, output, cached)) = usage {
             spent.input = input;
@@ -209,15 +218,66 @@ pub fn read_round(
 }
 
 impl OpenAiChat {
-    fn client(&self, client: &'static Http) -> ProviderResult<&'static reqwest::blocking::Client> {
+    fn client(&self, secs: u64) -> ProviderResult<&'static reqwest::blocking::Client> {
+        let local = crate::ai::loopback(&self.base_url);
+        let client = match secs {
+            600 if local => &LOCAL_600,
+            600 => &CLIENT_600,
+            120 if local => &LOCAL_120,
+            120 => &CLIENT_120,
+            _ if local => &LOCAL_300,
+            _ => &CLIENT_300,
+        };
         client
             .as_ref()
             .map_err(|e| ProviderError::Fatal(format!("{}: {e}", self.name)))
     }
 
+    fn post(
+        &self,
+        client: &reqwest::blocking::Client,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> ProviderResult<reqwest::blocking::Response> {
+        let send = |body: &serde_json::Value| {
+            self.authorized(client.post(url))
+                .json(body)
+                .send()
+                .map_err(|e| classify_reqwest(&self.name, &e))
+        };
+        let resp = send(body)?;
+        if resp.status().as_u16() != 404 || self.needs_key || !crate::ai::loopback(&self.base_url) {
+            return Ok(resp);
+        }
+        let text = resp.text().unwrap_or_default();
+        let current = self.current();
+        let found = (text.contains("model") && text.contains("not found"))
+            .then(|| {
+                crate::config::choice::ollama_model(
+                    Some(current),
+                    &crate::config::choice::tags(&self.base_url),
+                )
+            })
+            .flatten()
+            .filter(|found| found != current);
+        let Some(found) = found else {
+            return Err(self.refused_with(404, text));
+        };
+        let mut body = body.clone();
+        body["model"] = serde_json::json!(found);
+        let resp = send(&body)?;
+        if resp.status().is_success() {
+            let _ = self.installed.set(found);
+        }
+        Ok(resp)
+    }
+
     fn refused(&self, resp: reqwest::blocking::Response) -> ProviderError {
         let status = resp.status().as_u16();
-        let text = resp.text().unwrap_or_default();
+        self.refused_with(status, resp.text().unwrap_or_default())
+    }
+
+    fn refused_with(&self, status: u16, text: String) -> ProviderError {
         let text = scrub_secret(&text, self.key.as_ref().map(Secret::as_str));
         match self.key {
             Some(_) => classify_status_with_key(status, &self.name, &text),
@@ -226,7 +286,7 @@ impl OpenAiChat {
     }
 
     pub fn model(&self) -> &str {
-        &self.model
+        self.current()
     }
 
     pub fn effort(&self) -> Option<&str> {
@@ -256,17 +316,63 @@ impl OpenAiChat {
         sink: Sink<'_>,
         stopped: &dyn Fn() -> bool,
     ) -> ProviderResult<Round> {
-        let client = self.client(&CLIENT_600)?;
-        let resp = self
-            .authorized(client.post(self.endpoint()))
-            .json(body)
-            .send()
-            .map_err(|e| classify_reqwest(&self.name, &e))?;
+        let client = self.client(600)?;
+        let resp = self.post(client, &self.endpoint(), body)?;
         if !resp.status().is_success() {
             return Err(self.refused(resp));
         }
         read_round(std::io::BufReader::new(resp), &self.name, sink, stopped)
     }
+}
+
+const LEAST_CONTEXT: usize = 8192;
+
+fn messages_of(req: &ChatRequest) -> Vec<serde_json::Value> {
+    let mut messages = Vec::new();
+    if let Some(system) = &req.system {
+        messages.push(serde_json::json!({"role": "system", "content": system}));
+    }
+    messages.push(serde_json::json!({"role": "user", "content": req.prompt}));
+    messages
+}
+
+pub fn read_native(
+    reader: impl std::io::BufRead,
+    name: &str,
+    sink: Sink<'_>,
+    stopped: &dyn Fn() -> bool,
+) -> ProviderResult<Round> {
+    let mut round = Round::default();
+    for line in capped_lines(reader) {
+        if stopped() {
+            return Err(ProviderError::Fatal("The answer was stopped.".into()));
+        }
+        let line =
+            line.map_err(|e| ProviderError::Retryable(format!("{name}: stream ended early: {e}")))?;
+        let Ok(json) = serde_json::from_str::<serde_json::Value>(line.trim()) else {
+            continue;
+        };
+        if let Some(error) = json["error"].as_str() {
+            return Err(ProviderError::Retryable(format!("{name}: {error}")));
+        }
+        if let Some(text) = json["message"]["content"]
+            .as_str()
+            .filter(|t| !t.is_empty())
+        {
+            round.text.push_str(text);
+            sink(text);
+        }
+        if json["done"] == true {
+            round.finish = json["done_reason"].as_str().unwrap_or_default().to_string();
+            if let (Some(input), Some(output)) = (
+                json["prompt_eval_count"].as_u64(),
+                json["eval_count"].as_u64(),
+            ) {
+                round.usage = Some((input, output, 0));
+            }
+        }
+    }
+    Ok(round)
 }
 
 fn usage_of(json: &serde_json::Value) -> Option<(u64, u64)> {
@@ -284,12 +390,38 @@ impl OpenAiChat {
     /// The request body, shared by the streaming and non-streaming paths so they
     /// cannot drift apart on model or temperature.
     fn body(&self, req: &ChatRequest, stream: bool) -> serde_json::Value {
-        let mut messages = Vec::new();
-        if let Some(system) = &req.system {
-            messages.push(serde_json::json!({"role": "system", "content": system}));
-        }
-        messages.push(serde_json::json!({"role": "user", "content": req.prompt}));
-        self.body_of(messages, req.max_tokens, req.temperature, stream)
+        self.body_of(messages_of(req), req.max_tokens, req.temperature, stream)
+    }
+
+    fn ollama(&self) -> bool {
+        self.name == "ollama" && !self.needs_key
+    }
+
+    fn native(&self) -> bool {
+        self.ollama() && crate::ai::loopback(&self.base_url)
+    }
+
+    fn native_url(&self) -> String {
+        format!("{}/api/chat", crate::ollama::root(&self.base_url))
+    }
+
+    fn native_body(&self, req: &ChatRequest) -> serde_json::Value {
+        let asked =
+            req.system.as_deref().map_or(0, |s| s.chars().count()) + req.prompt.chars().count();
+        let context = (asked / 3 + req.max_tokens as usize + 512)
+            .next_power_of_two()
+            .max(LEAST_CONTEXT);
+        serde_json::json!({
+            "model": self.current(),
+            "messages": messages_of(req),
+            "stream": true,
+            "think": false,
+            "options": {
+                "num_ctx": context,
+                "num_predict": req.max_tokens,
+                "temperature": req.temperature,
+            },
+        })
     }
 
     fn body_of(
@@ -301,14 +433,14 @@ impl OpenAiChat {
     ) -> serde_json::Value {
         let mut body = if self.reasoning {
             serde_json::json!({
-                "model": self.model,
+                "model": self.current(),
                 "messages": messages,
                 "max_completion_tokens": max_tokens,
                 "stream": stream,
             })
         } else {
             serde_json::json!({
-                "model": self.model,
+                "model": self.current(),
                 "messages": messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
@@ -317,6 +449,8 @@ impl OpenAiChat {
         };
         if let Some(effort) = &self.effort {
             body["reasoning_effort"] = serde_json::json!(effort);
+        } else if self.ollama() {
+            body["reasoning_effort"] = serde_json::json!("none");
         }
         if stream && self.reports_streamed_usage() {
             body["stream_options"] = serde_json::json!({ "include_usage": true });
@@ -361,15 +495,11 @@ impl OpenAiChat {
         &self,
         req: &ChatRequest,
         body: serde_json::Value,
-        client: &'static Http,
+        secs: u64,
     ) -> ProviderResult<String> {
-        let client = self.client(client)?;
+        let client = self.client(secs)?;
 
-        let resp = self
-            .authorized(client.post(self.endpoint()))
-            .json(&body)
-            .send()
-            .map_err(|e| classify_reqwest(&self.name, &e))?;
+        let resp = self.post(client, &self.endpoint(), &body)?;
 
         if !resp.status().is_success() {
             return Err(self.refused(resp));
@@ -395,7 +525,7 @@ impl OpenAiChat {
             .or_else(|| {
                 message["reasoning"]
                     .as_str()
-                    .filter(|s| !s.trim().is_empty())
+                    .filter(|s| !s.trim().is_empty() && !self.ollama())
             });
 
         match text {
@@ -433,19 +563,25 @@ impl OpenAiChat {
         sink: Sink<'_>,
         stopped: &dyn Fn() -> bool,
     ) -> ProviderResult<String> {
-        let client = self.client(&CLIENT_300)?;
+        let client = self.client(300)?;
 
-        let resp = self
-            .authorized(client.post(self.endpoint()))
-            .json(&self.body(req, true))
-            .send()
-            .map_err(|e| classify_reqwest(&self.name, &e))?;
+        let native = self.native();
+        let resp = if native {
+            self.post(client, &self.native_url(), &self.native_body(req))?
+        } else {
+            self.post(client, &self.endpoint(), &self.body(req, true))?
+        };
 
         if !resp.status().is_success() {
             return Err(self.refused(resp));
         }
 
-        let round = read_round(std::io::BufReader::new(resp), &self.name, sink, stopped)?;
+        let reader = std::io::BufReader::new(resp);
+        let round = if native {
+            read_native(reader, &self.name, sink, stopped)?
+        } else {
+            read_round(reader, &self.name, sink, stopped)?
+        };
         if !round.text.trim().is_empty() {
             if let Some(note) = cut_off_warning(&self.name, &round.finish, req.max_tokens) {
                 leo_core::diag::warn(note);
@@ -453,7 +589,7 @@ impl OpenAiChat {
             self.note_spent(req, &round.text, round.usage);
             return Ok(round.text);
         }
-        if !round.reasoning.trim().is_empty() {
+        if !self.ollama() && !round.reasoning.trim().is_empty() {
             sink(&round.reasoning);
             self.note_spent(req, &round.reasoning, round.usage);
             return Ok(round.reasoning);
@@ -491,7 +627,7 @@ impl ChatProvider for OpenAiChat {
         if crate::ai::loopback(&self.base_url) {
             self.complete_streaming(req, &mut |_| {})
         } else {
-            self.send(req, self.body(req, false), &CLIENT_120)
+            self.send(req, self.body(req, false), 120)
         }
     }
 
@@ -510,7 +646,7 @@ impl ChatProvider for OpenAiChat {
         if let Some(last) = body["messages"].as_array_mut().and_then(|m| m.last_mut()) {
             last["content"] = serde_json::Value::Array(parts);
         }
-        self.send(req, body, &CLIENT_300)
+        self.send(req, body, 300)
     }
 
     fn available(&self) -> bool {
@@ -663,7 +799,140 @@ mod tests {
             model: Some("qwen3:8b".to_string()),
             ..Default::default()
         };
+        OpenAiChat::new("local".to_string(), &cfg, None)
+    }
+
+    fn ollama_at(base_url: String) -> OpenAiChat {
+        let cfg = ProviderConfig {
+            base_url: Some(base_url),
+            model: Some("qwen3.5:9b".to_string()),
+            ..Default::default()
+        };
         OpenAiChat::new("ollama".to_string(), &cfg, None)
+    }
+
+    fn serve_native(body: &'static str) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(300)));
+                let mut request = Vec::new();
+                let mut buffer = [0u8; 65536];
+                while let Ok(n) = stream.read(&mut buffer) {
+                    request.extend_from_slice(&buffer[..n]);
+                    let text = String::from_utf8_lossy(&request).to_string();
+                    let length = text
+                        .to_ascii_lowercase()
+                        .split("content-length: ")
+                        .nth(1)
+                        .and_then(|rest| rest.split("\r\n").next()?.trim().parse::<usize>().ok());
+                    let have = text.split("\r\n\r\n").nth(1).map_or(0, str::len);
+                    if n == 0 || length.is_some_and(|length| have >= length) {
+                        break;
+                    }
+                }
+                log.lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&request).to_string());
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (format!("http://127.0.0.1:{port}/v1"), seen)
+    }
+
+    const THINKING_THEN_ANSWER: &str = concat!(
+        "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"thinking\":\"The minimum sits at the root.\"},\"done\":false}\n",
+        "{\"message\":{\"role\":\"assistant\",\"content\":\"Heaps keep\"},\"done\":false}\n",
+        "{\"message\":{\"role\":\"assistant\",\"content\":\" the minimum.\"},\"done\":false}\n",
+        "{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true,\"done_reason\":\"stop\",\"prompt_eval_count\":40,\"eval_count\":7}\n",
+    );
+
+    const THINKING_ONLY: &str = concat!(
+        "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"thinking\":\"The minimum sits at the root.\"},\"done\":false}\n",
+        "{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true,\"done_reason\":\"length\"}\n",
+    );
+
+    #[test]
+    fn ollama_writes_through_its_own_chat_with_thinking_off_and_never_notes_the_thinking() {
+        let (url, seen) = serve_native(THINKING_THEN_ANSWER);
+        let provider = ollama_at(url);
+        let mut shown = String::new();
+        let answer = provider
+            .stream_until(&ask(), &mut |t| shown.push_str(t), &|| false)
+            .unwrap();
+        assert_eq!(answer, "Heaps keep the minimum.");
+        assert_eq!(shown, answer);
+        let spent = provider.spent().unwrap();
+        assert_eq!((spent.input, spent.output), (40, 7));
+        assert!(!spent.estimated);
+        let seen = seen.lock().unwrap();
+        assert!(seen[0].starts_with("POST /api/chat "), "{}", seen[0]);
+        let body: serde_json::Value =
+            serde_json::from_str(seen[0].split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body["think"], false);
+        assert_eq!(body["stream"], true);
+        assert_eq!(body["options"]["num_ctx"], 8192);
+        assert_eq!(body["options"]["num_predict"], 16);
+        assert_eq!(body["messages"][0]["content"], "hi");
+        assert!(body.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn an_answer_that_is_only_thinking_is_a_failure_not_the_note() {
+        let (url, _) = serve_native(THINKING_ONLY);
+        let provider = ollama_at(url);
+        match provider.complete(&ask()) {
+            Err(ProviderError::Retryable(message)) => {
+                assert!(message.contains("empty response"), "{message}")
+            }
+            other => panic!("expected a retryable failure, got {other:?}"),
+        }
+        let remote = ollama_at(refuse_once(
+            "200 OK",
+            r#"{"choices":[{"message":{"content":"","reasoning":"thinking"},"finish_reason":"stop"}]}"#,
+        ));
+        let req = ask();
+        assert!(remote.send(&req, remote.body(&req, false), 300).is_err());
+    }
+
+    #[test]
+    fn a_long_request_asks_ollama_for_a_context_that_holds_it() {
+        let provider = ollama_at("http://127.0.0.1:11434/v1".to_string());
+        let long = ChatRequest {
+            system: Some("rules".into()),
+            prompt: "word ".repeat(30_000),
+            temperature: 0.2,
+            max_tokens: 4096,
+        };
+        let context = provider.native_body(&long)["options"]["num_ctx"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(context, 65536);
+        assert!(context as usize > long.prompt.chars().count() / 3 + 4096);
+        assert!(context.is_power_of_two());
+    }
+
+    #[test]
+    fn only_ollama_asks_the_compatible_endpoint_to_think_less() {
+        let ollama = ollama_at("http://127.0.0.1:11434/v1".to_string());
+        let other = local("http://127.0.0.1:1/v1".to_string());
+        for stream in [false, true] {
+            assert_eq!(ollama.body(&ask(), stream)["reasoning_effort"], "none");
+            assert!(other.body(&ask(), stream).get("reasoning_effort").is_none());
+        }
+        assert_eq!(
+            ollama.tool_body(&[], &[], 100, false)["reasoning_effort"],
+            "none"
+        );
     }
 
     fn ask() -> ChatRequest {
@@ -799,12 +1068,58 @@ mod tests {
         });
         let provider = local(format!("http://127.0.0.1:{port}/v1"));
         let req = ask();
-        match provider.send(&req, provider.body(&req, false), &CLIENT_300) {
+        match provider.send(&req, provider.body(&req, false), 300) {
             Err(ProviderError::Retryable(message)) => {
                 assert!(message.contains("stopped arriving"), "{message}")
             }
             other => panic!("expected a retryable failure, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_missing_model_is_swapped_for_an_installed_one_after_one_404() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut buffer = [0u8; 65536];
+                let n = stream.read(&mut buffer).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..n]).to_string();
+                let (status, body) = if request.starts_with("GET /api/tags") {
+                    (
+                        "200 OK",
+                        r#"{"models":[{"name":"llama3.2:latest","size":1}]}"#.to_string(),
+                    )
+                } else if request.contains("\"model\":\"llama3.2:latest\"") {
+                    ("200 OK", "data: {\"choices\":[{\"delta\":{\"content\":\"from llama\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string())
+                } else {
+                    ("404 Not Found", r#"{"error":{"message":"model \"qwen3:8b\" not found, try pulling it first"}}"#.to_string())
+                };
+                log.lock()
+                    .unwrap()
+                    .push(request.lines().next().unwrap_or("").to_string());
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let provider = local(format!("http://127.0.0.1:{port}/v1"));
+        let req = ask();
+        assert_eq!(provider.complete(&req).unwrap(), "from llama");
+        assert_eq!(provider.model(), "llama3.2:latest");
+        assert_eq!(
+            provider.spent().unwrap().model.as_deref(),
+            Some("llama3.2:latest")
+        );
+        let seen = seen.lock().unwrap();
+        let posts = seen.iter().filter(|l| l.starts_with("POST")).count();
+        assert_eq!(posts, 2, "{seen:?}");
     }
 
     /// Instructions travel as a system message and the material as the user's,

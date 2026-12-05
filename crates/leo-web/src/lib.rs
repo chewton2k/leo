@@ -4,10 +4,12 @@ mod briefing;
 mod browse;
 pub mod calc;
 mod calendar;
+mod call_offer;
 mod store_refresh;
 pub const CALENDAR_BYTES: u64 = 1_000_000_000;
 pub mod app_settings;
 pub mod captions;
+mod cards;
 pub mod chat;
 pub mod chat_files;
 pub mod chats;
@@ -232,6 +234,7 @@ pub struct Powers {
     pub seer: Option<captions::Seer>,
     pub ocr: Option<captions::Ocr>,
     pub meaning: Option<vectors::Meaning>,
+    pub calls: Option<leo_core::call_names::Titles>,
 }
 
 pub(crate) fn stop_when_dropped() -> (leo_core::children::StopOnDrop, leo_core::children::Stop) {
@@ -757,6 +760,7 @@ struct Background {
     expiry: tokio::task::JoinHandle<()>,
     dependents: tokio::task::JoinHandle<()>,
     calendar: tokio::task::JoinHandle<()>,
+    calls: tokio::task::JoinHandle<()>,
     give_back: tokio::task::JoinHandle<()>,
     search: tokio::task::JoinHandle<()>,
 }
@@ -768,6 +772,7 @@ impl Background {
         self.expiry.abort();
         self.dependents.abort();
         self.calendar.abort();
+        self.calls.abort();
         self.give_back.abort();
         self.search.abort();
     }
@@ -966,6 +971,7 @@ pub(crate) async fn start_in(
         expiry,
         dependents: tokio::spawn(keep_dependents_current(state.clone())),
         calendar: tokio::spawn(calendar::offer_to_record(state.clone())),
+        calls: tokio::spawn(call_offer::offer_calls(state.clone())),
         give_back: tokio::spawn(give_back_when_idle(state.clone())),
         search: tokio::spawn(keep_search_current(state.clone())),
     };

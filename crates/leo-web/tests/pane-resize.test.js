@@ -25,17 +25,21 @@ function fixture(saved = null, broken = false, docked = 'left') {
   const root = new EventTarget();
   Object.defineProperty(root,'localStorage',{get() { if (broken) throw new Error('Storage unavailable'); return storage; }});
   const body = { classList: { add: key=>classes.add(key), remove: key=>classes.delete(key) } };
-  vm.runInNewContext(fs.readFileSync(file,'utf8'),{ window:root, document:{body} },{filename:file});
+  let queue=new Map(),next=0;
+  const flush=()=>{const run=[...queue.values()];queue=new Map();for(const fn of run)fn(0);};
+  const frames={requestAnimationFrame:fn=>{queue.set(++next,fn);return next;},cancelAnimationFrame:id=>{queue.delete(id);}};
+  vm.runInNewContext(fs.readFileSync(file,'utf8'),{ window:root, document:{body}, ...frames },{filename:file});
   const handle = new Handle();
   let width=280, max=520, enabled=true, changes=0;
   const options = {handle,key:'width',measure:()=>width,limits:()=>[220,max],apply:value=>{width=value??280;},enabled:()=>enabled,docked,onChange:()=>{changes++;}};
   const control=root.leoPaneResize.create(options);
   const emit=(type,values={},target=handle)=>{const event=new Event(type,{cancelable:true});Object.assign(event,values);target.dispatchEvent(event);return event;};
-  return {root,handle,control,classes,values,emit,options,width:()=>width,changes:()=>changes,limit:value=>{max=value;},enable:value=>{enabled=value;}};
+  return {root,handle,control,classes,values,emit,options,flush,pending:()=>queue.size,width:()=>width,changes:()=>changes,limit:value=>{max=value;},enable:value=>{enabled=value;}};
 }
 
 const down = f=>f.emit('pointerdown',{button:0,pointerId:1,clientX:280});
 const move = (f,extra={})=>f.emit('pointermove',{buttons:1,pointerId:1,clientX:350,...extra});
+const step = (f,extra={})=>{const event=move(f,extra);f.flush();return event;};
 
 test('saved widths clamp to the current room without overwriting the preference',()=>{
   const f=fixture('480');
@@ -77,7 +81,7 @@ test('keyboard steps, maximum, reset and unrelated keys have predictable effects
 
 test('drag termination releases capture, removes the cursor and saves the width',()=>{
   for(const ending of ['pointerup','pointercancel','lostpointercapture','blur','buttons','hidden','capture']) {
-    const f=fixture();down(f);move(f);
+    const f=fixture();down(f);step(f);
     assert.equal(f.width(),350);
     assert.equal(f.classes.has('pane-resizing'),true);
     if(ending==='blur')f.emit('blur',{},f.root);
@@ -88,7 +92,7 @@ test('drag termination releases capture, removes the cursor and saves the width'
     assert.equal(f.classes.has('pane-resizing'),false,ending);
     assert.equal(f.handle.hasPointerCapture(1),false,ending);
     assert.equal(f.values.get('width'),'350',ending);
-    move(f,{clientX:400});assert.equal(f.width(),350,ending);
+    step(f,{clientX:400});assert.equal(f.width(),350,ending);
   }
 });
 
@@ -98,7 +102,7 @@ test('unrelated pointers and mouse buttons cannot start or finish a drag',()=>{
   f.enable(false);down(f);assert.equal(f.classes.size,0);f.enable(true);
   down(f);move(f,{pointerId:2});assert.equal(f.width(),280);
   f.emit('pointerup',{pointerId:2,clientX:280});assert.equal(f.classes.has('pane-resizing'),true);
-  move(f);assert.equal(f.changes(),1);f.control.stop();f.control.stop();
+  step(f);assert.equal(f.changes(),1);f.control.stop();f.control.stop();
 });
 
 test('double tapping a handle resets its saved width',()=>{
@@ -126,7 +130,7 @@ test('blocked storage does not prevent resizing or resetting',()=>{
 
 test('a right-docked pane grows when dragged left and with ArrowLeft',()=>{
   const f=fixture(null,false,'right');
-  down(f);move(f,{clientX:230});assert.equal(f.width(),330);
+  down(f);step(f,{clientX:230});assert.equal(f.width(),330);
   f.emit('pointerup',{pointerId:1,clientX:230});
   assert.equal(f.values.get('width'),'330');
   f.emit('keydown',{key:'ArrowLeft'});assert.equal(f.width(),362);
@@ -140,4 +144,36 @@ test('a pane that is hidden at start still takes its saved width, so it does not
   let applied=null;
   f.root.leoPaneResize.create({...f.options,enabled:()=>false,apply:value=>{applied=value;}});
   assert.equal(applied,400);
+});
+
+test('moves before a frame make one change with the last width',()=>{
+  const f=fixture();down(f);
+  for(const clientX of [300,340,390,350])move(f,{clientX});
+  assert.equal(f.changes(),0);assert.equal(f.width(),280);assert.equal(f.pending(),1);
+  f.flush();
+  assert.equal(f.changes(),1);assert.equal(f.width(),350);assert.equal(f.pending(),0);
+  assert.equal(f.handle.attributes.get('aria-valuenow'),'350');
+  assert.equal(f.values.has('width'),false);
+  move(f,{clientX:360});f.flush();assert.equal(f.changes(),2);assert.equal(f.width(),360);
+});
+
+test('ending a drag applies the pending width once and drops the frame',()=>{
+  for(const ending of ['pointerup','pointercancel','lostpointercapture','blur']){
+    const f=fixture();down(f);move(f,{clientX:330});
+    if(ending==='blur')f.emit('blur',{},f.root);else f.emit(ending,{pointerId:1,clientX:330});
+    assert.equal(f.width(),330,ending);assert.equal(f.changes(),1,ending);
+    assert.equal(f.pending(),0,ending);assert.equal(f.values.get('width'),'330',ending);
+    f.flush();assert.equal(f.changes(),1,ending);
+  }
+});
+
+test('a pending width is dropped when the pane is hidden before the frame',()=>{
+  const f=fixture();down(f);move(f);f.enable(false);f.flush();
+  assert.equal(f.changes(),0);assert.equal(f.width(),280);assert.equal(f.classes.has('pane-resizing'),false);
+});
+
+test('a width is measured once when it is already in bounds',()=>{
+  const f=fixture();let reads=0;
+  f.root.leoPaneResize.create({...f.options,measure:()=>{reads++;return f.width();}});
+  assert.equal(reads,1);
 });

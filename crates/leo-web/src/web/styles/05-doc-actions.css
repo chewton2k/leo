@@ -250,6 +250,7 @@ label.trash-row { cursor: pointer; }
   :root:root {
     --bg: #fff; --surface: #fff; --surface-2: #f0efec; --text: #1c1c1a; --muted: #555; --faint: #888;
     --line: #ddd; --accent: #1c1c1a; --accent-text: #fff; --accent-soft: rgba(28, 28, 26, .09); --code-bg: #f3f2ef; --shadow: none;
+    --code-comment: #6b6862; --code-string: #3a6e34; --code-number: #8a5410; --code-keyword: #8f3550; --code-name: #2f6a63;
   }
   @page { margin: 22mm 24mm 24mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; color: #888; } }
   html { scrollbar-gutter: auto !important; }
