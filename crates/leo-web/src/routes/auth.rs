@@ -2,7 +2,6 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use std::net::SocketAddr;
 
 use crate::{sessions, AppState};
 
@@ -13,14 +12,11 @@ pub(crate) struct Peer {
     pub(crate) loopback: bool,
 }
 
-pub(crate) fn peer_of(connected: Option<&ConnectInfo<SocketAddr>>) -> Peer {
-    Peer {
-        loopback: connected.is_some_and(|ConnectInfo(addr)| addr.ip().is_loopback()),
-    }
-}
-
 pub(crate) async fn note_peer(mut request: Request, next: Next) -> Response {
-    let peer = peer_of(request.extensions().get::<ConnectInfo<SocketAddr>>());
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<Peer>>()
+        .map_or(Peer { loopback: false }, |ConnectInfo(peer)| *peer);
     request.extensions_mut().insert(peer);
     next.run(request).await
 }

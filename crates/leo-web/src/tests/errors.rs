@@ -73,13 +73,19 @@ async fn http(
         body.len()
     );
     let writer = tokio::spawn(async move {
-        let _ = write.write_all(head.as_bytes()).await;
-        let _ = write.write_all(&body).await;
-        write
+        let mut sent = write.write_all(head.as_bytes()).await;
+        if sent.is_ok() {
+            sent = write.write_all(&body).await;
+        }
+        (write, sent)
     });
     let mut reply = Vec::new();
     let _ = read.read_to_end(&mut reply).await;
-    let _ = writer.await;
+    let (_write, sent) = writer.await.unwrap();
+    assert!(
+        sent.is_ok(),
+        "{method} {path}: the connection was reset while the request was sent: {sent:?}"
+    );
     let split = reply
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -252,10 +258,10 @@ async fn every_refusal_has_a_worded_error() {
         )
         .await,
     ));
-    let big = "a".repeat(3 * 1024 * 1024);
+    let big = "a".repeat(16 * 1024 * 1024);
     all.push((
         "oversize",
-        "POST /api/notes/{id}/move 3 MB",
+        "POST /api/notes/{id}/move 16 MB",
         http(
             port,
             "POST",
