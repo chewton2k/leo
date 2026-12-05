@@ -117,6 +117,8 @@ const actions = {
   'toggle-search': () => toggleQuickLeo(),
   menu,
   'memory-add': () => memoryAdd().catch(fail),
+  'mcp-copy': (el) => toolsCopy(el),
+  'mcp-renew': () => toolsChange({ on: true, renew: true }, 'New token made. The old one no longer works.').catch(fail),
   'memory-suggest': (el) => memorySuggest(el).catch(fail),
   'memory-edit': (el) => {
     state.memoryEditing = Number(el.dataset.id);

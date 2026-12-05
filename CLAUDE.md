@@ -46,7 +46,10 @@ Leo is one app (2026-10-31, the user's call: "a normal app users click"). The
 window shows the website, served by leo-web's engine started inside the app on
 127.0.0.1 (`leo_web::start`, a remembered port, a per-launch token the window
 signs in with). Nothing else can reach it: a Host check refuses any other host
-(421) and the cookie is `SameSite=Strict`. There is no `leo serve`, no tunnel,
+(421) and the cookie is `SameSite=Strict`. One exception (2026-12-05, the user's
+call): when the user turns on Settings → Other AI tools, the same engine also
+answers `POST /mcp` for other local tools (Claude Code, Codex), read only, with a
+token the user copies (`Authorization: Bearer`); off, `/mcp` is a 404. There is no `leo serve`, no tunnel,
 no phone or other-browser access, and no terminal interface; the terminal keeps
 `leo` (opens the app), `leo uninstall` and `--version`; `leo update` was removed
 on 2026-11-17 (the user's call: "get rid of leo update terminal commands only

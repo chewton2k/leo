@@ -15,6 +15,7 @@ const SETTINGS_SECTIONS = [
   { group: 'Data', items: [
     ['keeping', 'Keeping', 'storage', 'How long leo keeps each kind of data on this computer.'],
     ['trash', 'Trash', 'trash', 'Deleted notes wait here, so a mistake can be undone.'],
+    ['tools', 'Other AI tools', 'lock', 'Let tools like Claude Code read your notes.'],
   ] },
   { group: 'This app', items: [
     ['health', 'Health', 'pulse', 'Check that recording, dictation and AI are ready.'],
@@ -72,6 +73,7 @@ const SETTINGS_INDEX = [
   { section: 'keeping', id: 'keeping-audio', label: 'Keep unfinished recording audio', keywords: 'interrupted recordings recover days retention delete' },
   { section: 'keeping', id: 'keeping-export', label: 'Export notes', keywords: 'zip download backup uploads chats trash storage disk' },
   { section: 'keeping', id: 'keeping-restore', label: 'Restore tasks', keywords: 'import tasks json bring back old computer' },
+  { section: 'tools', id: 'tools-access', label: 'Let other AI tools read your notes', keywords: 'mcp claude code codex server token read only connect integration agent' },
   { section: 'trash', id: 'trash-notes', label: 'Trash', keywords: 'deleted notes restore empty bin recover' },
   { section: 'usage', id: 'usage-plans', label: 'Plan limits', keywords: 'usage codex claude chatgpt subscription limits weekly refresh' },
   { section: 'usage', id: 'usage-activity', label: 'Felix activity', keywords: 'usage tokens cache requests tools calls timing processes running codex claude cost price dollars' },

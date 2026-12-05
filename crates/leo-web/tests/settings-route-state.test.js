@@ -26,7 +26,7 @@ test('Back from a remembered Keeping section returns to the note instead of loop
 test('a Settings section asks only for what it shows', async () => {
   const settings = fs.readFileSync(path.join(__dirname, '../src/web/app/settings.js'), 'utf8');
   const nav = fs.readFileSync(path.join(__dirname, '../src/web/app/settings-navigation.js'), 'utf8');
-  const wanted = { shortcuts: ['/api/dictation'], dictation: ['/api/dictation'], models: ['/api/speech'], calendar: ['/api/calendar'], felix: ['/api/margin'], memory: ['/api/memory'] };
+  const wanted = { shortcuts: ['/api/dictation'], dictation: ['/api/dictation'], models: ['/api/speech'], calendar: ['/api/calendar'], felix: ['/api/margin'], memory: ['/api/memory'], tools: ['/api/mcp'] };
   const asked = [];
   const context = {
     api: async (url) => { asked.push(url); return {}; }, seq: 0, state: {}, localStorage: { setItem() {} }, document: {}, app: {}, appPollGeneration: 0, dictationGeneration: 0,

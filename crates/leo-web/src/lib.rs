@@ -293,6 +293,7 @@ struct AppState {
     generation: Arc<std::sync::atomic::AtomicU64>,
     listed: Arc<tasks::ListedCache>,
     search_index: Arc<search_index::SearchIndex>,
+    mcp: Arc<routes::mcp::Door>,
 }
 
 #[derive(Clone)]
@@ -938,6 +939,7 @@ pub(crate) async fn start_in(
         generation: Default::default(),
         listed: Default::default(),
         search_index: Arc::new(search_index::SearchIndex::for_notes(&notes)),
+        mcp: Default::default(),
     };
 
     tokio::task::spawn_blocking({

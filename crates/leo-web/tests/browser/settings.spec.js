@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { pageCss } = require('../page-source');
+const { signIn } = require('./sign-in');
 
 test('panel refresh updates controls and keyed rows without resetting native state', async ({ page }) => {
   await page.setContent('<main id="panel"></main>');
@@ -276,10 +277,10 @@ test('Settings sections keep drafts and selections across redraws in both themes
       await page.evaluate(()=>{window.__LEO_VISIBLE__=true;window.dispatchEvent(new Event('leo-visibility'));window.dispatchEvent(new Event('leo-visibility'));});
       expect(await page.evaluate(()=>audit.reads())).toBe(hiddenReads+1);
       await page.clock.resume();
-      await expect(page.locator('.settings-nav a')).toHaveCount(13);
+      await expect(page.locator('.settings-nav a')).toHaveCount(14);
       await page.setViewportSize({width:1280,height:850});
       for(const name of ['Leo','Your notes','Data','This app']) await expect(page.locator('.settings-group-title',{hasText:name})).toBeVisible();
-      await expect(page.locator('.settings-nav a svg')).toHaveCount(13);
+      await expect(page.locator('.settings-nav a svg')).toHaveCount(14);
       await expect(page.getByRole('heading',{level:1,name:'General'})).toBeVisible();
       const pinned=async()=>page.locator('.settings-nav').evaluate(el=>{const box=el.getBoundingClientRect();return [Math.round(box.left),Math.round(box.top)];});
       const bar=await page.locator('.bar').evaluate(el=>Math.round(el.getBoundingClientRect().bottom));
@@ -788,4 +789,29 @@ test('loader sketches redraw on a loop without reduced motion and show the drawn
     await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
     expect(await page.locator('.skeleton').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(tone);
   }
+});
+
+test('Other AI tools shows the address and a token to copy while on, and nothing once off', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.copied = text; } } }));
+  await signIn(page, '#/settings/tools');
+  const on = page.locator('[data-mcp-on]');
+  await expect(on).not.toBeChecked();
+  await expect(page.locator('.tools-code')).toHaveCount(0);
+  await on.click();
+  await expect(page.locator('.tools-code')).toHaveCount(4);
+  const origin = new URL(page.url()).origin;
+  await expect(page.locator('.tools-code').first()).toHaveText(`${origin}/mcp`);
+  const token = (await page.locator('.tools-code').nth(1).textContent()).trim();
+  expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  await expect(page.locator('.tools-code').nth(2)).toContainText(`claude mcp add --transport http leo ${origin}/mcp --header "Authorization: Bearer ${token}"`);
+  await page.getByRole('button', { name: 'Copy token' }).click();
+  await expect.poll(() => page.evaluate(() => window.copied)).toBe(token);
+  await page.getByRole('button', { name: 'New token' }).click();
+  await expect(page.locator('.tools-code').nth(1)).not.toHaveText(token);
+  const fresh = (await page.locator('.tools-code').nth(1).textContent()).trim();
+  expect(fresh).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  await on.click();
+  await expect(on).not.toBeChecked();
+  await expect(page.locator('.tools-code')).toHaveCount(0);
+  expect(await page.evaluate(() => fetch('/api/mcp').then((r) => r.json()))).toEqual({ on: false, token: null });
 });
