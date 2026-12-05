@@ -18,22 +18,6 @@ pub(crate) struct RelatedQuery {
     pub(crate) limit: Option<usize>,
 }
 
-fn linked_titles(body: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = body;
-    while let Some(start) = rest.find("[[") {
-        let after = &rest[start + 2..];
-        let Some(end) = after.find("]]") else { break };
-        let inner = &after[..end];
-        let title = inner.split(['|', '#']).next().unwrap_or("").trim();
-        if !title.is_empty() && !inner.contains('\n') {
-            out.push(title.to_lowercase());
-        }
-        rest = &after[end + 2..];
-    }
-    out
-}
-
 pub(crate) fn related(
     store: &Store,
     cache: &crate::graph::Cache,
@@ -51,7 +35,7 @@ pub(crate) fn related(
         out.push(serde_json::json!({ "id": note.id, "title": note.title, "folder": note.directory, "why": why }));
     }
     if let Some(this) = store.notes.iter().find(|n| n.id == id) {
-        for title in linked_titles(&this.body) {
+        for title in crate::titles::linked_titles(&this.body) {
             if let Some(note) = titles.exact(store, &title) {
                 if seen.insert(note.id.clone()) {
                     out.push(serde_json::json!({ "id": note.id, "title": note.title, "folder": note.directory, "why": "Linked from this note" }));
@@ -61,6 +45,25 @@ pub(crate) fn related(
     }
     out.truncate(limit);
     out
+}
+
+pub(crate) fn mentions(
+    store: &Store,
+    titles: &crate::titles::Titles,
+    id: &str,
+) -> Vec<serde_json::Value> {
+    let Some(this) = store.notes.iter().find(|n| n.id == id) else {
+        return Vec::new();
+    };
+    if titles.exact(store, &this.title).is_none_or(|n| n.id != id) {
+        return Vec::new();
+    }
+    titles
+        .linking(store, &this.title)
+        .into_iter()
+        .filter(|n| n.id != id)
+        .map(|n| serde_json::json!({ "id": n.id, "title": n.title, "folder": n.directory }))
+        .collect()
 }
 
 pub(crate) async fn related_notes(
@@ -77,14 +80,18 @@ pub(crate) async fn related_notes(
                 return Err(StatusCode::NOT_FOUND);
             }
             let cache = graphs.load();
-            Ok(related(store, &cache, &titles, &id, limit + 1))
+            Ok((
+                related(store, &cache, &titles, &id, limit + 1),
+                mentions(store, &titles, &id),
+            ))
         })
         .await;
     match found {
-        Ok(mut notes) => {
+        Ok((mut notes, mentions)) => {
             let more = notes.len() > limit;
             notes.truncate(limit);
-            Json(serde_json::json!({ "notes": notes, "more": more })).into_response()
+            Json(serde_json::json!({ "notes": notes, "more": more, "mentions": mentions }))
+                .into_response()
         }
         Err(code) => code.into_response(),
     }
@@ -148,7 +155,7 @@ pub(crate) async fn put_reading(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::titles::linked_titles;
 
     #[test]
     fn wiki_links_are_read_without_labels_or_sections() {

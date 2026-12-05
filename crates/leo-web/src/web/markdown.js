@@ -257,6 +257,43 @@
   const CODE_LANGUAGES = [['', 'Plain text'], ['sh', 'Shell'], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['css', 'CSS'], ['diff', 'Diff'], ['go', 'Go'], ['html', 'HTML'], ['java', 'Java'], ['javascript', 'JavaScript'], ['json', 'JSON'], ['kotlin', 'Kotlin'], ['latex', 'LaTeX'], ['markdown', 'Markdown'], ['matlab', 'MATLAB'], ['php', 'PHP'], ['python', 'Python'], ['r', 'R'], ['ruby', 'Ruby'], ['rust', 'Rust'], ['sql', 'SQL'], ['swift', 'Swift'], ['toml', 'TOML'], ['typescript', 'TypeScript'], ['yaml', 'YAML']];
   const LANGUAGE_NAMES = Object.assign(Object.fromEntries(CODE_LANGUAGES), { bash: 'Shell', zsh: 'Shell', shell: 'Shell', 'c++': 'C++', cs: 'C#', js: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', tsx: 'TSX', py: 'Python', rb: 'Ruby', rs: 'Rust', yml: 'YAML', md: 'Markdown', tex: 'LaTeX', objc: 'Objective-C', text: 'txt', plaintext: 'txt' });
   const languageName = (lang) => LANGUAGE_NAMES[lang.toLowerCase()] || lang;
+  const CODE_WORDS = new Set('abstract and as assert async await bool boolean break byte case catch chan char class const continue crate def default defer del delete do done double dyn elif else enum esac except export extends extern false fi final finally float fn for from func function go goto if impl implements import in instanceof int interface is lambda let long loop match mod move mut namespace new nil none not null nullptr of or package pass private protected pub public raise return select self static struct super switch then this throw throws trait true try type typedef typeof undefined union unsafe use using var void where while with yield None True False Self create table insert into update values set join left right inner outer on group by order having limit drop alter primary key'.split(' '));
+  const CODE_QUOTE = String.raw`'(?:\\.|[^'\\\n])*'?`;
+  const CODE_TICK = String.raw`\x60(?:\\[\s\S]|[^\x60\\])*\x60?`;
+  const CODE_BLOCK_COMMENT = String.raw`\/\*[\s\S]*?(?:\*\/|$)`;
+  const codeTokens = (comment, single = CODE_QUOTE, long = '') =>
+    new RegExp(String.raw`(?<comment>${comment})|(?<string>${long}"(?:\\.|[^"\\\n])*"?|${single}|${CODE_TICK})|(?<word>[\p{L}_$][\p{L}\p{N}_$]*)|(?<number>\d[\p{L}\p{N}_.]*)`, 'gu');
+  const CODE_TOKENS = {
+    slash: codeTokens(String.raw`\/\/[^\n]*|${CODE_BLOCK_COMMENT}`),
+    rust: codeTokens(String.raw`\/\/[^\n]*|${CODE_BLOCK_COMMENT}`, String.raw`'(?:\\.|[^'\\\n])'`),
+    hash: codeTokens('#[^\\n]*', CODE_QUOTE, String.raw`"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|`),
+    dash: codeTokens(String.raw`--[^\n]*|${CODE_BLOCK_COMMENT}`),
+  };
+  const CODE_FAMILY = {};
+  for (const [family, langs] of [['slash', 'c cpp c++ cc h hpp csharp cs css scss less go golang java javascript js jsx mjs json jsonc kotlin kt php swift typescript ts tsx dart scala objc'], ['rust', 'rust rs'], ['hash', 'sh bash zsh shell console python py r ruby rb toml yaml yml perl pl makefile make dockerfile powershell ps1 elixir ex nix'], ['dash', 'sql psql mysql sqlite lua haskell hs']]) for (const lang of langs.split(' ')) CODE_FAMILY[lang] = family;
+  const CODE_COLOUR_MOST = 50000;
+
+  function colourCode(code, lang) {
+    const family = CODE_FAMILY[String(lang).toLowerCase()];
+    if (!family || code.length > CODE_COLOUR_MOST) return escape(code);
+    const tokens = CODE_TOKENS[family];
+    const loose = family === 'dash';
+    tokens.lastIndex = 0;
+    let out = '';
+    let at = 0;
+    for (let m = tokens.exec(code); m; m = tokens.exec(code)) {
+      const { comment, string, word, number } = m.groups;
+      if (comment !== undefined && comment[0] === '#' && m.index && /\S/.test(code[m.index - 1])) {
+        tokens.lastIndex = m.index + 1;
+        continue;
+      }
+      const kind = comment !== undefined ? 'comment' : string !== undefined ? 'string' : number !== undefined ? 'number' : CODE_WORDS.has(loose ? word.toLowerCase() : word) ? 'keyword' : code[tokens.lastIndex] === '(' ? 'name' : '';
+      if (!kind) continue;
+      out += `${escape(code.slice(at, m.index))}<span class="tok-${kind}">${escape(m[0])}</span>`;
+      at = tokens.lastIndex;
+    }
+    return out + escape(code.slice(at));
+  }
   const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
   const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
   const MARKER = String.raw`[-*+]|\d+[.)]|(?<low>[a-z])\k<low>?[.)]|(?<up>[A-Z])\k<up>?(?:\)|\.(?=[^\S\n]{2}|\t))`;
@@ -440,7 +477,7 @@
           }
         }
         const lang = fence[2] ? ` class="language-${escape(fence[2])}"` : '';
-        const pre = `<pre><code${lang}>${escape(code.join('\n'))}</code></pre>`;
+        const pre = `<pre><code${lang}>${colourCode(code.join('\n'), fence[2])}</code></pre>`;
         html += state.tools ? `<div class="code"${fence[2] ? ` data-lang="${escape(fence[2])}" data-name="${escape(languageName(fence[2]))}"` : ''}>${pre}<button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button><button type="button" class="code-lang"${fence[2] ? ` data-name="${escape(languageName(fence[2]))}"` : ''} aria-label="${fence[2] ? `Language: ${escape(languageName(fence[2]))}` : 'Language: plain text'}" title="Language"></button></div>` : pre;
         continue;
       }
@@ -739,7 +776,7 @@
     return `<div style="color:inherit">${copyHtml(box.innerHTML)}</div>`;
   }
 
-  const api = { render, mathSpans, caption, copyHtml, selectionCopy, unescapeHtml, plain, readTime, wordCount, escape, MARKER, MATH_ENV, MATH_THEN, listKind, listable, NOTE_ICONS, noteIcon, wordDiff, CODE_LANGUAGES };
+  const api = { render, mathSpans, caption, copyHtml, selectionCopy, unescapeHtml, plain, readTime, wordCount, escape, MARKER, MATH_ENV, MATH_THEN, listKind, listable, NOTE_ICONS, noteIcon, wordDiff, CODE_LANGUAGES, colourCode };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.leoMarkdown = api;
 })(typeof window !== 'undefined' ? window : globalThis);

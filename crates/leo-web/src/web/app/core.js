@@ -1001,6 +1001,7 @@ async function showNote(id, { fresh = null, draft = null, pane = panes[0] } = {}
     <div class="prose doc" id="doc"></div>
     ${note.recorded ? `<section class="note-follow" aria-label="Follow up with Felix"><p class="note-follow-head">${ICON.mic}From the recording</p><div class="note-follow-asks">${NOTE_FOLLOW_ASKS.map((q) => `<button type="button" class="btn sm" data-action="search-ask" data-query="${esc(q)}">${esc(q)}</button>`).join('')}</div></section>` : ''}
     <div class="note-aside" id="note-aside"></div>
+    <section class="related" id="mentions" hidden aria-label="Linked mentions"></section>
     <section class="related" id="related" hidden aria-label="Related notes"></section>
   </article></div></div>`;
     s.title = inPane('#title', pane);
