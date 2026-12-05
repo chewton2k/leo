@@ -10,6 +10,7 @@ pub(crate) mod filters;
 pub(crate) mod housekeeping;
 pub(crate) mod insert;
 pub(crate) mod margin;
+pub(crate) mod mcp;
 pub(crate) mod memory;
 pub(crate) mod notes;
 pub(crate) mod organize;
@@ -300,6 +301,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/api/settings/test", post(test_setting))
         .route("/api/settings/usage", post(settings::refresh_usage))
         .route("/api/writing", get(settings::writing))
+        .route("/api/mcp", get(mcp::get_access).post(mcp::change_access))
         .route("/api/processes", get(processes::list))
         .route(
             "/api/import",
@@ -387,6 +389,10 @@ pub(crate) fn router(state: AppState) -> Router {
             crate::note_activity,
         ))
         .route("/favicon.svg", get(favicon))
+        .route(
+            "/mcp",
+            post(mcp::serve).get(mcp::not_here).delete(mcp::not_here),
+        )
         .layer(axum::middleware::from_fn(crate::reply::worded))
         .layer(axum::middleware::from_fn(security_headers))
         .layer(axum::middleware::from_fn(note_peer))

@@ -76,6 +76,21 @@ directory with `keep()` just to pass its path to a fixture.
   `leo_session` cookie (`SameSite=Strict`, 30 days, `app-sessions.json`; a
   damaged sessions file loads as none). No
   tunnel, Wi-Fi bind, QR, signed-in browsers list or link rotation.
+- Other AI tools (2026-12-05, the user's call; `routes/mcp.rs`): Settings → Other AI tools
+  (`toolsCard`, `GET/POST /api/mcp {on, renew}` behind the session) turns on a read-only MCP
+  server on the engine's own listener: `POST /mcp`, JSON-RPC over Streamable HTTP, plain JSON
+  answers, no sessions or SSE (`GET`/`DELETE` 405), protocol versions 2025-11-25, 2025-06-18
+  and 2025-03-26 (`initialize`, `ping`, `tools/list`, `tools/call`; an unknown
+  `MCP-Protocol-Version` is 400). It sits outside the cookie gate but keeps the Host check
+  (421). Order: off 404 (GET too), any `Origin` 403, a wrong or missing `Authorization:
+  Bearer` 401 (`token::same`), then at most 8 requests at once (503) and a 64 KB body (413),
+  read only after those checks. The token (32 random bytes from two v4 UUIDs, base64url) is
+  kept in the credentials file through `Powers.calendar_access` (`secret::default_store`,
+  account `leo-mcp-token`); its presence is the switch, cached in `AppState.mcp`. New token
+  replaces it at once; off forgets it. Tools: `search_notes` (the page's search,
+  `fresh_search`, ≤50), `read_note`, `list_notes` (100 a page, `next_cursor`) and
+  `read_transcript` (`tools::transcript_lines`, Felix's reader); long notes and transcripts
+  come in 50,000-character parts. Only live notes; nothing writes.
 - A route that carries the person's own text takes a body of any honest size (2026-11-17, the user's call: no request-size limit):
   create, save, `suggestion`, `insert`, `felix/act`, `tasks/import`, a recording's pasted `snapshot` (a screenshot of any size) and `/api/chat` carry `routes::text_limit()`
   (`TEXT_BYTES`, 512 MiB, the one memory bound: a body is read whole and parsed whole, so one request

@@ -616,7 +616,7 @@ pub(crate) async fn search_notes(
     Ok(([("x-total", total.to_string())], Json(found)).into_response())
 }
 
-async fn fresh_search(
+pub(crate) async fn fresh_search(
     state: &AppState,
     q: String,
     offset: usize,

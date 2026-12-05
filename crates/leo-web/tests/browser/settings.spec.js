@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { pageCss } = require('../page-source');
+const { signIn } = require('./sign-in');
 
 test('panel refresh updates controls and keyed rows without resetting native state', async ({ page }) => {
   await page.setContent('<main id="panel"></main>');
@@ -788,4 +789,29 @@ test('loader sketches redraw on a loop without reduced motion and show the drawn
     await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
     expect(await page.locator('.skeleton').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(tone);
   }
+});
+
+test('Other AI tools shows the address and a token to copy while on, and nothing once off', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.copied = text; } } }));
+  await signIn(page, '#/settings/tools');
+  const on = page.locator('[data-mcp-on]');
+  await expect(on).not.toBeChecked();
+  await expect(page.locator('.tools-code')).toHaveCount(0);
+  await on.click();
+  await expect(page.locator('.tools-code')).toHaveCount(4);
+  const origin = new URL(page.url()).origin;
+  await expect(page.locator('.tools-code').first()).toHaveText(`${origin}/mcp`);
+  const token = (await page.locator('.tools-code').nth(1).textContent()).trim();
+  expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  await expect(page.locator('.tools-code').nth(2)).toContainText(`claude mcp add --transport http leo ${origin}/mcp --header "Authorization: Bearer ${token}"`);
+  await page.getByRole('button', { name: 'Copy token' }).click();
+  await expect.poll(() => page.evaluate(() => window.copied)).toBe(token);
+  await page.getByRole('button', { name: 'New token' }).click();
+  await expect(page.locator('.tools-code').nth(1)).not.toHaveText(token);
+  const fresh = (await page.locator('.tools-code').nth(1).textContent()).trim();
+  expect(fresh).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  await on.click();
+  await expect(on).not.toBeChecked();
+  await expect(page.locator('.tools-code')).toHaveCount(0);
+  expect(await page.evaluate(() => fetch('/api/mcp').then((r) => r.json()))).toEqual({ on: false, token: null });
 });

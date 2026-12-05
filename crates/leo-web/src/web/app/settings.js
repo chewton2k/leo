@@ -10,7 +10,7 @@ const TASK_USE = {
   speech: 'Turns what was said into text while you record.',
 };
 
-const SETTINGS_WANTS = { shortcuts: ['dictation'], dictation: ['dictation'], models: ['speech'], calendar: ['calendar'], felix: ['margin'], memory: ['memory'] };
+const SETTINGS_WANTS = { shortcuts: ['dictation'], dictation: ['dictation'], models: ['speech'], calendar: ['calendar'], felix: ['margin'], memory: ['memory'], tools: ['mcp'] };
 
 async function showSettings(section) {
   section = settingsSection(section);
@@ -26,8 +26,9 @@ async function showSettings(section) {
   refreshPanel(app, settingsFrame(section, skeleton(3, 'settings')));
   const wants = SETTINGS_WANTS[section] || [];
   const ask = (name, url) => (wants.includes(name) ? api(url).catch(() => null) : null);
-  const [page, calendar, speech, dictation, margin, memory] = await Promise.all([api('/api/settings'), ask('calendar', '/api/calendar'), ask('speech', '/api/speech'), ask('dictation', '/api/dictation'), ask('margin', '/api/margin'), ask('memory', '/api/memory')]);
+  const [page, calendar, speech, dictation, margin, memory, mcp] = await Promise.all([api('/api/settings'), ask('calendar', '/api/calendar'), ask('speech', '/api/speech'), ask('dictation', '/api/dictation'), ask('margin', '/api/margin'), ask('memory', '/api/memory'), ask('mcp', '/api/mcp')]);
   if (mine !== seq) return;
+  state.mcp = mcp;
   state.margin = margin;
   state.memory = memory;
   state.calendar = calendar;
@@ -306,6 +307,51 @@ function memoryCard(memory) {
     ${asks}${rows}
     <div class="set-row"><input id="memory-new" class="set-input grow" placeholder="+ Add a line" aria-label="Add a line" autocomplete="off"><button class="btn primary sm" data-action="memory-add">Add</button></div>
   </section>`;
+}
+
+function toolsCopyRow(label, text, extra = '') {
+  return `<div class="set-row column"><div class="set-line"><span class="set-label">${esc(label)}</span><span class="set-value">${extra}<button class="btn plain sm" data-action="mcp-copy" data-copy="${esc(text)}" aria-label="Copy ${esc(label.toLowerCase())}">Copy</button></span></div><pre class="tools-code"><code>${esc(text)}</code></pre></div>`;
+}
+
+function toolsCard(mcp) {
+  if (!mcp) return '';
+  const url = `${location.origin}/mcp`;
+  const rows = mcp.on ? `${toolsCopyRow('Address', url)}
+    ${toolsCopyRow('Token', mcp.token, '<button class="btn plain sm" data-action="mcp-renew">New token</button>')}
+    ${toolsCopyRow('Claude Code', `claude mcp add --transport http leo ${url} --header "Authorization: Bearer ${mcp.token}"`)}
+    ${toolsCopyRow('Codex', `[mcp_servers.leo]\nurl = "${url}"\nhttp_headers = { "Authorization" = "Bearer ${mcp.token}" }`)}
+    <p class="hint">Run the Claude Code line in a terminal, or add the Codex lines to ~/.codex/config.toml. If leo opens on another port, this page shows the new address.</p>` : '';
+  return `<section class="set-card" data-find="tools-access">
+    <label class="set-row"><span class="grow">Let other AI tools read your notes<span class="set-desc">Read only. Anything that has the token can read your notes and transcripts while leo is open.</span></span>${settingsSwitch('data-mcp-on', mcp.on)}</label>
+    ${rows}
+  </section>`;
+}
+
+async function toolsChange(body, said) {
+  const mine = seq;
+  const mcp = await api('/api/mcp', { method: 'POST', body });
+  if (mine !== seq || state.view !== 'settings') return;
+  state.mcp = mcp;
+  drawSettings(state.settings);
+  if (said) toast(said);
+}
+
+document.addEventListener('change', (e) => {
+  const field = e.target;
+  if (!field.matches?.('[data-mcp-on]')) return;
+  toolsChange({ on: field.checked }).catch((error) => {
+    field.checked = !field.checked;
+    fail(error);
+  });
+});
+
+async function toolsCopy(el) {
+  try {
+    await navigator.clipboard.writeText(el.dataset.copy);
+    toast('Copied');
+  } catch (e) {
+    toast(`Could not copy: ${e.message || 'the clipboard is not available.'}`, { bad: true });
+  }
 }
 
 function memoryChange(mine, change) {
@@ -1297,6 +1343,7 @@ function drawSettings(page) {
   else if (section === 'usage') content = `<section class="set-card usage-plans" data-find="usage-plans">${usagePlansInner(page)}</section>${felixUsageCard(page)}`;
   else if (section === 'felix') content = felixSettingsCards(state.margin, page);
   else if (section === 'memory') content = memoryCard(state.memory);
+  else if (section === 'tools') content = toolsCard(state.mcp);
   else if (section === 'calendar') content = calendarCard(state.calendar);
   else if (section === 'health') content = `<div id="app-health">${healthCards(state.health)}</div>`;
   else if (section === 'updates') content = `<div id="app-updates">${updatesCard(desktopApp)}</div>`;

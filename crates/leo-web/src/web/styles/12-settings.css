@@ -397,3 +397,4 @@ button.choice-pick .felix { cursor: inherit; }
 .set-status.missing { color: var(--muted); }
 .work-times { display: flex; align-items: center; gap: 8px; }
 .work-times .set-input { width: auto; }
+.tools-code { margin: 0; background: var(--code-bg); border-radius: var(--r-sm); padding: 8px 10px; font: var(--fs-sm)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }

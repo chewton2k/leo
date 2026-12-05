@@ -12,6 +12,7 @@ mod felix;
 mod filters;
 mod housekeeping;
 mod margin;
+mod mcp;
 mod memory;
 mod notes;
 mod ollama;
@@ -124,6 +125,7 @@ fn state_with(notes: &[(&str, &str)]) -> (AppState, tempfile::TempDir, Vec<Strin
         source_writing: Default::default(),
         chats: dir.path().join("chats"),
         search_index: Arc::new(search_index::SearchIndex::for_notes(&notes_dir)),
+        mcp: Default::default(),
         notes_dir,
         captions: Arc::new(captions::Captions::at(dir.path().join("captions.json"))),
         picture_texts: Arc::new(captions::Captions::texts_at(

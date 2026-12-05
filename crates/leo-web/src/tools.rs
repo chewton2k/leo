@@ -854,6 +854,70 @@ pub(crate) fn part_of(call: &Call, total: usize) -> Result<usize, ()> {
     }
 }
 
+pub(crate) fn transcript_lines(
+    notes_dir: &std::path::Path,
+    note: &Note,
+) -> Result<Vec<String>, String> {
+    let sources = leo_core::recording::Sources::of(notes_dir, &note.id)
+        .map_err(|e| format!("leo could not read the recording ({e})"))?;
+    let speakers: std::collections::HashSet<&str> = sources
+        .heads
+        .iter()
+        .flat_map(|s| s.speakers.iter().map(String::as_str))
+        .collect();
+    let named = speakers.len() > 1;
+    let count = sources.heads.len();
+    let mut lines: Vec<String> = Vec::new();
+    for (n, source) in sources.heads.iter().enumerate() {
+        if count > 1 {
+            lines.push(if source.from.is_empty() {
+                format!("Recording {} of {count}:", n + 1)
+            } else {
+                format!(
+                    "Recording {} of {count} (from the note “{}”):",
+                    n + 1,
+                    source.from
+                )
+            });
+        }
+        let (mut said, mut typed) = (Vec::new(), Vec::new());
+        sources
+            .rows(
+                source,
+                |_, p| {
+                    if p.echo {
+                        return Ok(true);
+                    }
+                    let who = if named && !p.speaker.is_empty() {
+                        format!("{}: ", p.speaker)
+                    } else {
+                        String::new()
+                    };
+                    said.push(format!("[{}] {who}{}", clock(p.start_secs), p.text.trim()));
+                    Ok(true)
+                },
+                |_, p| {
+                    typed.push(format!(
+                        "[{}] (the user typed) {}",
+                        clock(p.at_secs),
+                        p.text.trim()
+                    ));
+                    Ok(true)
+                },
+            )
+            .map_err(|e| format!("leo could not read the recording ({e})"))?;
+        lines.append(&mut said);
+        lines.append(&mut typed);
+    }
+    if lines.iter().all(|l| l.starts_with("Recording ")) {
+        return Err(format!(
+            "\"{}\" was not made from a recording leo kept, so it has no transcript",
+            note.title
+        ));
+    }
+    Ok(lines)
+}
+
 fn clock(secs: u64) -> String {
     if secs >= 3600 {
         format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
@@ -2481,66 +2545,10 @@ impl Desk {
             proposal: None,
             found: Vec::new(),
         };
-        let sources = match leo_core::recording::Sources::of(notes_dir, &note.id) {
-            Ok(sources) => sources,
-            Err(e) => return fail(format!("leo could not read the recording ({e})")),
+        let lines = match transcript_lines(notes_dir, note) {
+            Ok(lines) => lines,
+            Err(why) => return fail(why),
         };
-        let speakers: std::collections::HashSet<&str> = sources
-            .heads
-            .iter()
-            .flat_map(|s| s.speakers.iter().map(String::as_str))
-            .collect();
-        let named = speakers.len() > 1;
-        let count = sources.heads.len();
-        let mut lines: Vec<String> = Vec::new();
-        for (n, source) in sources.heads.iter().enumerate() {
-            if count > 1 {
-                lines.push(if source.from.is_empty() {
-                    format!("Recording {} of {count}:", n + 1)
-                } else {
-                    format!(
-                        "Recording {} of {count} (from the note “{}”):",
-                        n + 1,
-                        source.from
-                    )
-                });
-            }
-            let (mut said, mut typed) = (Vec::new(), Vec::new());
-            let read = sources.rows(
-                source,
-                |_, p| {
-                    if p.echo {
-                        return Ok(true);
-                    }
-                    let who = if named && !p.speaker.is_empty() {
-                        format!("{}: ", p.speaker)
-                    } else {
-                        String::new()
-                    };
-                    said.push(format!("[{}] {who}{}", clock(p.start_secs), p.text.trim()));
-                    Ok(true)
-                },
-                |_, p| {
-                    typed.push(format!(
-                        "[{}] (the user typed) {}",
-                        clock(p.at_secs),
-                        p.text.trim()
-                    ));
-                    Ok(true)
-                },
-            );
-            if let Err(e) = read {
-                return fail(format!("leo could not read the recording ({e})"));
-            }
-            lines.append(&mut said);
-            lines.append(&mut typed);
-        }
-        if lines.iter().all(|l| l.starts_with("Recording ")) {
-            return fail(format!(
-                "\"{}\" was not made from a recording leo kept, so it has no transcript",
-                note.title
-            ));
-        }
         let size = self.part_chars();
         let find = call.text("find");
         let words = search_words(&find);
