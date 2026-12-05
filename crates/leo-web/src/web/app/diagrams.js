@@ -1,4 +1,4 @@
-const MERMAID_URL = '/vendor/mermaid-11.17.2.js';
+const MERMAID_URL = '/vendor/mermaid-12.4.1.js';
 const DIAGRAMS_KEPT = 60;
 const DIAGRAM_WAITING = 'figure.diagram:not([data-drawn])';
 const DRAWING_IMAGE = 'figure.drawing > img';
@@ -321,7 +321,7 @@ async function drawDiagrams() {
   }
   const scheme = diagramScheme();
   if (diagrams.scheme !== scheme) {
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'themeCSS'], theme: 'base', themeVariables: diagramTheme(scheme === 'dark') });
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', layout: 'dagre', look: 'classic', secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'themeCSS'], theme: 'base', themeVariables: diagramTheme(scheme === 'dark') });
     diagrams.scheme = scheme;
   }
   for (const fig of waitingDiagrams()) {
