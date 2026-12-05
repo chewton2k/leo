@@ -138,6 +138,7 @@ pub fn spent_of(answered: Answered) -> leo_web::Spent {
             .unwrap_or_default(),
         steps: 1,
         auto: false,
+        pages: answered.pages,
     }
 }
 
@@ -217,7 +218,7 @@ pub fn converser() -> leo_web::Converser {
                 native: given.native,
                 text: given.text,
             };
-            leo_services::ai::open_session(&systems, &tools, given.light)
+            leo_services::ai::open_session(&systems, &tools, given.light, given.web)
                 .map(|session| Box::new(Talk(session)) as Box<dyn leo_web::Conversation>)
         },
     )

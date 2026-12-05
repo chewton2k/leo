@@ -866,6 +866,34 @@ pub fn set_instructions(chats: &Path, note: &str, text: &str) -> Option<String> 
         .map(|_| text.to_string())
 }
 
+pub fn web_of(chats: &Path, note: &str) -> bool {
+    db_of(chats)
+        .with(|c| {
+            c.query_row(
+                "SELECT 1 FROM margin_state WHERE key = 'web:' || ?1",
+                [note],
+                |_| Ok(()),
+            )
+            .optional()
+        })
+        .is_ok_and(|off| off.is_none())
+}
+
+pub fn set_web(chats: &Path, note: &str, on: bool) -> bool {
+    db_of(chats)
+        .with(|c| {
+            if on {
+                c.execute("DELETE FROM margin_state WHERE key = 'web:' || ?1", [note])
+            } else {
+                c.execute(
+                    "INSERT OR IGNORE INTO margin_state (key, data) VALUES ('web:' || ?1, 'off')",
+                    [note],
+                )
+            }
+        })
+        .is_ok()
+}
+
 pub fn voice_of(prefs: &Prefs, id: &str) -> String {
     BUILTIN_PERSONAS
         .iter()
@@ -985,6 +1013,7 @@ const DEPENDENT_ROWS: &[(&str, &str, &[&str])] = &[
     ("vectors", "note = ?1", &["note", "at"]),
     ("graph_notes", "id = ?1", &["id"]),
     ("margin_state", "key = 'combined:' || ?1", &["key"]),
+    ("margin_state", "key = 'web:' || ?1", &["key"]),
 ];
 
 fn row_key(columns: &[&str], prefix: &str) -> String {

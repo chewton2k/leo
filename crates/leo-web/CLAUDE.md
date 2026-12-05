@@ -743,7 +743,7 @@ read (root CLAUDE.md, 2026-11-17).
   outside the slot mutex and off async workers. Only unchanged history plus the
   last reply/new message can continue. Automatic note retrieval is separate from
   warm capacity: reducing excerpts must not evict a long conversation early.
-- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order (newlines in a line flattened to spaces) within the first `MEMORY_READ_CHARS` (2,000); the last line that does not fit is cut with "…" and the rest are counted ("(N more not shown here.)"); `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember_{fence}>` (`chat::fence()`, so a line cannot close the tag), never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session.
+- What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order (newlines in a line flattened to spaces) within the first `MEMORY_READ_CHARS` (2,000); the last line that does not fit is cut with "…" and the rest are counted ("(N more not shown here.)"); `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember_{fence}>` (`chat::fence()`, so a line cannot close the tag), never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session. Suggestions (2026-12-04, the user's call): the `remember` tool is a suggestion: one per answer (`Desk.suggested`), always a card shown as "Felix suggests remembering: <line>" with Keep and Dismiss (Settings → Memory lists the open ones with the same buttons, `chat.suggestions()`/`chat.decide`); `memory::private` (word and stem list) refuses a private line and a saved line is refused; the page ignores a line the chat already dismissed (`declined`).
 - Idle compaction: 30 s before that lifetime ends (`warm::compact_after`, sent
   as `compact_after` on each answer's `done` line; ten minutes, `COMPACT_IDLE_MS`,
   for providers without a known cache, 2026-11-21, the user's call) the page POSTs
@@ -781,7 +781,7 @@ read (root CLAUDE.md, 2026-11-17).
   because it is Felix speaking; the finished summary adds " · N s" only for
   replies timed on this page (`timed`) (2026-11-15). A broken agent
   session sends `{"reset"}` and is redone through the text protocol
-  (`FALLBACK_TRIES`). Felix has no web tool of leo's own.
+  (`FALLBACK_TRIES`). Felix has no web tool of leo's own; Claude Code and Codex keep their own search, and a note's web switch (2026-12-04, the user's call; on by default, only an explicit off is stored: leo.db `margin_state` key `web:<note>` = `off`, `margin::web_of`/`set_web`, in the margin GET/POST as `web`) turns it off for that note's chats (`toolless_chat` instead of `chat`, no light tier; disabled with a reason for Ollama). A chat with no note, and Combine, keep it on. Each answer lists the domains of `Spent.pages` as "Looked at" links.
 - Code mode (2026-11-30, the user's call: on by default, no switch; a benchmark decides
   whether the direct read tools go later): `run_script {code}` runs a JavaScript function
   body in `script.rs`, a fresh QuickJS runtime per call (rquickjs; no files, network or
@@ -1657,7 +1657,7 @@ a modal.
   `settings-navigation.test.js` fails on an unknown section, a duplicate id or
   an id no source draws. Routes stay `#/settings/<section>`; `#/trash` still
   works and a bare `#/settings` never reopens Trash.
-- Memory is a Settings section (`#/settings/memory`, after Felix; 2026-11-30, the user's call): one card, What Felix remembers (`data-find="felix-memory"`), its lines each with Edit (in place, Save or Enter) and Delete (`confirmSheet`), and a field to add one.
+- Memory is a Settings section (`#/settings/memory`, after Felix; 2026-11-30, the user's call): one card, What Felix remembers (`data-find="felix-memory"`), its lines each with Edit (in place, Save or Enter) and Delete (`confirmSheet`), and a field to add one; Felix's open suggestions come first with Keep and Dismiss.
 - Usage is a Settings page (`#/settings/usage`, under This app; 2026-11-21, the user's
   call, replacing the sheet): Plan limits on top, then Felix activity (moved from Writing
   AI), not the icon rail or the phone More sheet. Ordinary Settings reads never refresh

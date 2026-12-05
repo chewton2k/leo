@@ -180,3 +180,69 @@ fn editing_memory_changes_the_hash_that_keys_a_warm_session() {
     ));
     assert_eq!(hash(), empty);
 }
+
+#[test]
+fn private_lines_are_refused_and_everyday_ones_are_not() {
+    for line in [
+        "I take medication for my anxiety",
+        "I am Muslim and pray daily",
+        "I vote Democrat",
+        "I am paying off my debt",
+        "My salary is high",
+        "I am gay",
+        "My health is poor",
+        "I have a doctor's appointment",
+    ] {
+        assert!(memory::private(line), "{line}");
+    }
+    for line in [
+        "You prefer worked examples.",
+        "I study biology at night",
+        "Short answers please",
+        "I am writing a doctoral thesis on taxonomy",
+        "I investigate bugs for a living",
+    ] {
+        assert!(!memory::private(line), "{line}");
+    }
+}
+
+#[test]
+fn felix_suggests_one_line_a_private_or_saved_line_is_refused() {
+    let (state, _dir, _) = state_with(&[]);
+    let mut desk = tools::Desk::new(vec![], 8000);
+    let mut ask = |line: &str| {
+        crate::routes::organize::run(
+            &state,
+            &mut desk,
+            tools::Access::Ask,
+            &tools::Call {
+                name: "remember".into(),
+                args: serde_json::json!({ "line": line }),
+            },
+        )
+    };
+    let private = ask("I take medication for my anxiety");
+    assert!(private.proposal.is_none());
+    assert!(private.result.starts_with("That did not work:"));
+    let first = ask("You prefer worked examples.");
+    assert!(matches!(
+        first.proposal,
+        Some(tools::Proposal::Remember { .. })
+    ));
+    let second = ask("You like short answers.");
+    assert!(second.proposal.is_none());
+    assert!(second.result.contains("one suggestion per answer"));
+    assert!(memory::list(&state.chats).unwrap().is_empty());
+    memory::add(&state.chats, "You like short answers.").unwrap();
+    let mut fresh = tools::Desk::new(vec![], 8000);
+    let saved = crate::routes::organize::run(
+        &state,
+        &mut fresh,
+        tools::Access::Ask,
+        &tools::Call {
+            name: "remember".into(),
+            args: serde_json::json!({ "line": "you like SHORT answers." }),
+        },
+    );
+    assert!(saved.result.contains("already remembered"));
+}

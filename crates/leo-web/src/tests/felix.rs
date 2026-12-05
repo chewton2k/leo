@@ -2710,11 +2710,7 @@ fn remember_is_always_a_card_applies_through_act_and_is_undone_and_refuses_repea
         let lines = chat_lines_with(&state, "remember I study biology", Some(access));
         let cards: Vec<&serde_json::Value> =
             lines.iter().filter_map(|l| l.get("proposal")).collect();
-        assert_eq!(
-            cards.len(),
-            2,
-            "{access}: the repeat is a card too until applied"
-        );
+        assert_eq!(cards.len(), 1, "{access}: one suggestion per answer");
         assert_eq!(cards[0]["kind"], "remember");
         assert!(
             cards[0].get("state").is_none(),
@@ -4849,4 +4845,72 @@ fn a_big_document_is_attached_in_constant_memory() {
     )
     .unwrap();
     println!("last part in {:?}", started.elapsed());
+}
+
+#[test]
+fn a_notes_web_switch_picks_the_writer_with_a_web_tool_and_says_where_it_looked() {
+    let (mut state, _dir, ids) = state_with(&[("Pages", "")]);
+    let (web, _) = scripted(vec!["from the web", "from the web", "from the web"]);
+    let (local, _) = scripted(vec!["from this computer"]);
+    state.chat = Some(web);
+    state.toolless_chat = Some(local);
+    let asked = |state: &AppState, note: Option<String>| {
+        let body = chat::ChatBody {
+            messages: vec![chat::Turn {
+                role: "user".into(),
+                text: "what is new?".into(),
+            }],
+            note,
+            refs: vec![],
+            recent: vec![],
+            chat: None,
+            files: vec![],
+            access: None,
+            practice: false,
+            mark: false,
+            selection: None,
+            session: None,
+        };
+        let text = run(async {
+            let response = chat_reply(State(state.clone()), Json(body)).await;
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8(bytes.to_vec()).unwrap()
+        });
+        text.lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .filter_map(|l| l["t"].as_str().map(str::to_string))
+            .collect::<String>()
+    };
+    let note = Some(ids[0].clone());
+    assert!(crate::margin::web_of(&state.chats, &ids[0]));
+    assert_eq!(asked(&state, note.clone()), "from the web");
+    assert_eq!(asked(&state, None), "from the web");
+    let view = json_of(run(crate::routes::margin::note_margin(
+        State(state.clone()),
+        Path(ids[0].clone()),
+    )));
+    assert_eq!(view["web"], true);
+    let off = run(crate::routes::margin::set_note_mode(
+        State(state.clone()),
+        Path(ids[0].clone()),
+        Json(serde_json::from_value(serde_json::json!({ "web": false })).unwrap()),
+    ));
+    assert_eq!(json_of(off)["web"], false);
+    assert!(!crate::margin::web_of(&state.chats, &ids[0]));
+    assert_eq!(asked(&state, note), "from this computer");
+    assert_eq!(asked(&state, None), "from the web");
+    assert!(crate::margin::set_web(&state.chats, &ids[0], true));
+    assert!(crate::margin::web_of(&state.chats, &ids[0]));
+
+    let mut spent = chat::Spent {
+        pages: vec!["https://a.test/1".into()],
+        ..Default::default()
+    };
+    spent = spent.plus(chat::Spent {
+        pages: vec!["https://a.test/1".into(), "https://b.test/2".into()],
+        ..Default::default()
+    });
+    assert_eq!(spent.pages, ["https://a.test/1", "https://b.test/2"]);
 }

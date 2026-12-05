@@ -322,9 +322,8 @@ provider/routing overrides and startup hooks, keeping only the signed-in HOME,
 XDG, CODEX_HOME, CLAUDE_CONFIG_DIR, OS/PATH, certificate settings and the Linux
 D-Bus address. An ambient API key cannot replace the CLI login.
 
-Allowed tools: Claude Code gets WebSearch and nothing else (its Read tool is not
-confined, and WebFetch could send notes to a URL); Codex keeps its web search and
-gets `--disable` for every `CODEX_OFF` feature that `codex features list` reports
+Allowed tools: a Felix chat session gets WebSearch (Claude Code) or `web_search="cached"` (Codex) unless the note's web switch is off (`web` in `open_session`; chats with no note keep it on), then none; Claude Code's Read tool is not
+confined, and WebFetch could send notes to a URL. The pages a provider reports opening (`agent_cli::pages_of`: Claude's WebSearch results, Codex's web_search items) ride `Spent.pages`; none reported, none listed. Codex gets `--disable` for every `CODEX_OFF` feature that `codex features list` reports
 (unknown names make Codex fail; cached per program by canonical path and mtime),
 including `memories` and `daemon_auto_start`. Never disable `code_mode_host`,
 `unified_exec` or `shell_snapshot` (every reply came back empty). Watchdog:
@@ -412,7 +411,7 @@ Claude Code gets leo's tools through a `Bridge`: an MCP server over HTTP on
 `Origin` header or another path; at most eight connections, bounded writes,
 batches and requests; sockets closed on drop; shutdown checked during pending
 calls. Native sessions isolate with `--setting-sources "" --disable-slash-commands
---strict-mcp-config` and allow only `WebSearch mcp__leo`. Ollama uses
+--strict-mcp-config` and allow only `mcp__leo`, plus `WebSearch` unless the note's web switch is off. Ollama uses
 OpenAI-compatible tool calls when the model supports them. There (`ApiTalk`, the
 one native path whose history leo holds) Felix manages his own context
 (2026-11-30, the user's call, after NVIDIA's "Letting Models Manage Their Own

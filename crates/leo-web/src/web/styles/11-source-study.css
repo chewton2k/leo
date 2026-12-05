@@ -151,3 +151,12 @@
 .speaker-name { border: 0; background: none; padding: 0; font: inherit; color: var(--text); cursor: text; }
 .speaker-input { width: auto; border: 0; border-bottom: 1px solid var(--focus); background: none; padding: 0; font: inherit; color: var(--text); outline: 0; }
 @media (forced-colors: active) { .tone-dot { forced-color-adjust: none; } }
+.chat-access-web { display: flex; align-items: flex-start; gap: 12px; margin-top: 4px; padding: 10px 10px 6px; border-top: 1px solid var(--line); cursor: pointer; }
+.chat-access-web span { flex: 1; min-width: 0; }
+.chat-access-web b { display: block; font-size: var(--fs-sm); font-weight: 650; }
+.chat-access-web small { display: block; margin-top: 1px; font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); }
+.chat-access-web .switch { margin-top: 1px; }
+.chat-access-web:has(.switch:disabled) { cursor: default; }
+.chat-access-web:has(.switch:disabled) b { color: var(--muted); }
+.msg-looked { margin-top: 8px; font-size: var(--fs-xs); color: var(--muted); }
+.msg-looked a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }

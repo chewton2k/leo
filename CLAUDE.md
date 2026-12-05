@@ -264,7 +264,7 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
 - Tags (2026-11-17, the owner's call, replacing the 2026-10-08 line): leo does
   not read, filter or search tags. A `tags:` entry in a file is kept like every
   front-matter property leo does not own; `#word` searches the word.
-- What Felix remembers (2026-11-30, the user's call): Settings → Memory keeps the person's own lines in leo.db `felix_memory`, local and never exported, and Felix's chat (not margin reads or Quick Leo) reads the first 2,000 characters of them in its system prompt. See crates/leo-web/CLAUDE.md.
+- What Felix remembers (2026-11-30, the user's call): Settings → Memory keeps the person's own lines in leo.db `felix_memory`, local and never exported, and Felix's chat (not margin reads or Quick Leo) reads the first 2,000 characters of them in its system prompt. Felix may suggest one line per reply (2026-12-04, the user's call): a card "Felix suggests remembering" with Keep and Dismiss, also listed on Settings → Memory; nothing is saved until Keep, a dismissed line is not offered again in that chat, and a line about health, religion, politics, money or sex is refused by a word list in `memory::private`. See crates/leo-web/CLAUDE.md.
 - Felix in the margin: threads in `leo.db`, never note files or git; reads use
   `Powers.toolless` (no tools at all). See crates/leo-web/CLAUDE.md.
 - Study order, idle compaction and in-app drag and drop
@@ -277,8 +277,10 @@ the user turns on the AI writing switch (2026-11-02, the user's call; off by def
   `keeping.rs` (see crates/leo-web/CLAUDE.md). `keep::describe` words a choice;
   `keep::load` reads each field on its own, so one bad value never resets the others.
 - Cut-down (2026-11-05, the user's call): the Storage page is replaced by
-  Keeping; Felix has no web tool of leo's own (Claude Code and Codex keep
-  theirs); the first-run manual note is gone; the legacy fallbacks and
+  Keeping; Felix has no web tool of leo's own: Claude Code and Codex keep theirs, and a
+  note's web switch (2026-12-04, the user's call; on by default, off per note,
+  Claude Code and Codex only) turns it off for that note's chats and lists the
+  sites a search opened; the first-run manual note is gone; the legacy fallbacks and
   one-time migrations are gone (`notes.json`, old tasks and chats, the direct
   Anthropic wire, `codex exec`, the sign-in device list, AGY/Copilot cleanup,
   stored cloud speech key retirement, the old Google calendar sign-in clean-up).

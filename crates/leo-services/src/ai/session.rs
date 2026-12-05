@@ -534,6 +534,7 @@ pub fn open(
     store: &dyn SecretStore,
     systems: &Systems,
     tools: &[ToolDef],
+    web: bool,
 ) -> Option<Box<dyn Session>> {
     let schemas = tools
         .iter()
@@ -562,11 +563,11 @@ pub fn open(
                     })
                     .collect();
                 let started = if offered.is_empty() {
-                    agent.claude_session(systems.text)
+                    agent.claude_session(systems.text, web)
                 } else {
                     agent
-                        .claude_native(systems.native, offered)
-                        .or_else(|_| agent.claude_session(systems.text))
+                        .claude_native(systems.native, offered, web)
+                        .or_else(|_| agent.claude_session(systems.text, web))
                 };
                 let session = match started {
                     Ok(session) => session,
@@ -596,7 +597,7 @@ pub fn open(
                     .iter()
                     .map(|t| (t.name.clone(), t.description.clone(), t.schema.clone()))
                     .collect();
-                match CodexThread::start(&agent, systems.native, &tool_specs(&specs)) {
+                match CodexThread::start(&agent, systems.native, &tool_specs(&specs), web) {
                     Ok(thread) => {
                         codex_app::note_native(None);
                         return Some(Box::new(CodexTalk {
@@ -986,8 +987,8 @@ mod tests {
             native: "n",
             text: "t",
         };
-        assert!(open(&cfg, &MemoryStore::default(), &systems, &[]).is_some());
-        assert!(open(&cfg, &MemoryStore::default(), &systems, &tools()).is_some());
+        assert!(open(&cfg, &MemoryStore::default(), &systems, &[], false).is_some());
+        assert!(open(&cfg, &MemoryStore::default(), &systems, &tools(), false).is_some());
     }
 
     #[test]
@@ -1332,12 +1333,12 @@ mod tests {
             native: "n",
             text: "t",
         };
-        let talk =
-            open(&config, &store, &systems, &tools()).expect("a keyed API provider gets a session");
+        let talk = open(&config, &store, &systems, &tools(), false)
+            .expect("a keyed API provider gets a session");
         assert!(talk.native());
         config.chat.chain = vec!["openai".into()];
         assert!(
-            open(&config, &store, &systems, &tools()).is_none(),
+            open(&config, &store, &systems, &tools(), false).is_none(),
             "no key, no session"
         );
     }

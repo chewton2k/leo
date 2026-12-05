@@ -7420,3 +7420,126 @@ test.describe('round 2 redesign', () => {
     expect(await page.evaluate(() => window.leoFades)).toBe(1);
   });
 });
+
+const SHOTS = '/private/tmp/claude-501/-Users-charltonshih--t3-worktrees-leo-cli-t3-1c51bb37-c25be83834439b3e/13196001-3543-437f-bf26-10c20953abe5/scratchpad/shots';
+const ndjson = (events) => ({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: events.map((e) => JSON.stringify(e)).join('\n') + '\n' });
+
+test('Felix suggests one line to remember, saves nothing until Keep, and does not repeat a dismissed line', async ({ page }) => {
+  const tag = `s${Date.now()}`;
+  const worked = `You prefer worked examples ${tag}.`;
+  const short = `You like short answers ${tag}.`;
+  const suggest = (line) => ({ kind: 'remember', summary: `Remember “${line}”`, line });
+  const replies = [[worked, 'Here is a worked example.'], [worked, 'Another worked example.'], [short, 'Short version: use a queue.']];
+  let turn = 0;
+  await page.route('**/api/chat', (route) => {
+    const [line, say] = replies[turn++];
+    return route.fulfill(ndjson([{ sources: [] }, { proposal: suggest(line) }, { t: say }, { done: true }]));
+  });
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  const chat = page.locator('#chat');
+  const send = async (text) => { await chat.locator('#chat-input').fill(text); await chat.locator('#chat-input').press('Enter'); };
+  await send('show me an example');
+  const first = chat.locator('.msg.leo').last();
+  await expect(first.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${worked}`);
+  await expect(first.locator('[data-chat="apply"]')).toHaveText('Keep');
+  await expect(first.locator('[data-chat="dismiss"]')).toHaveText('Dismiss');
+  expect((await (await page.request.get('/api/memory')).json()).lines.some((l) => l.line.includes(tag))).toBe(false);
+  await first.locator('[data-chat="dismiss"]').click();
+  await expect(first.locator('.proposal-done')).toHaveText('Dismissed');
+  await send('another one');
+  await expect(chat.locator('.msg.leo').last()).toContainText('Another worked example.');
+  await expect(chat.locator('.msg.leo').last().locator('.proposal')).toHaveCount(0);
+  await send('and a short one');
+  const third = chat.locator('.msg.leo').last();
+  await expect(third.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${short}`);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await chat.screenshot({ path: `${SHOTS}/memory-suggest-chat-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/#/settings/memory');
+  const card = page.locator('[data-find="felix-memory"]');
+  await expect(card).toContainText(`Felix suggests remembering: ${short}`);
+  await expect(card).not.toContainText(worked);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await card.screenshot({ path: `${SHOTS}/memory-suggest-settings-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/chats\//.test(r.url()));
+  await card.getByRole('button', { name: 'Keep', exact: true }).click();
+  await saved;
+  await expect(card.locator('.memory-line', { hasText: short })).toBeVisible();
+  const kept = (await (await page.request.get('/api/memory')).json()).lines;
+  expect(kept.filter((l) => l.line.includes(tag)).map((l) => l.line)).toEqual([short]);
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  await expect(chat.locator('.msg.leo').last().locator('.proposal-done')).toContainText('Kept');
+  for (const l of kept.filter((x) => x.line.includes(tag))) await page.request.delete(`/api/memory/${l.id}`);
+});
+
+test('a note can let Felix look things up on the web, and the answer says where he looked', async ({ page }) => {
+  const note = await (await page.request.post('/api/notes', { data: { title: `Web note ${test.info().project.name}`, body: 'Argon2id is a password hash.' } })).json();
+  const writer = (provider) => page.route('**/api/writing', (route) => route.fulfill({ json: { writing: { provider, state: 'ready' } } }));
+  await writer('claude_code');
+  const asked = [];
+  await page.route('**/api/chat', (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill(ndjson([{ sources: [] }, { t: 'Argon2id won the Password Hashing Competition.' }, { spent: { by: 'Claude Code', model: 'claude-sonnet-5-5', input: 10, output: 5, plan: true, steps: 1, pages: ['https://www.password-hashing.net/', 'https://en.wikipedia.org/wiki/Argon2', 'https://www.password-hashing.net/#argon2'] } }, { done: true }]));
+  });
+  await page.goto(`/#/n/${note.id}`);
+  await page.locator('#chat-toggle').click();
+  const chat = page.locator('#chat');
+  await chat.locator('#chat-access').click();
+  const row = chat.locator('#chat-access-web');
+  const on = row.locator('input.switch');
+  await expect(row).toBeVisible();
+  await expect(on).toBeEnabled();
+  await expect(on).toBeChecked();
+  await expect(row).toContainText('leaves this computer');
+  const stored = async () => (await (await page.request.get(`/api/notes/${note.id}/margin`)).json()).web;
+  expect(await stored()).toBe(true);
+  await on.uncheck();
+  await expect.poll(stored).toBe(false);
+  await on.check();
+  await expect.poll(stored).toBe(true);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await chat.screenshot({ path: `${SHOTS}/web-lookup-switch-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await chat.locator('#chat-access').click();
+  await expect(chat.locator('#chat-access-menu')).toBeHidden();
+  await chat.locator('#chat-input').fill('what is argon2id?');
+  await chat.locator('#chat-input').press('Enter');
+  const answer = chat.locator('.msg.leo').last();
+  await expect(answer.locator('.msg-looked')).toHaveText('Looked at: password-hashing.net · en.wikipedia.org');
+  const links = answer.locator('.msg-looked a');
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveAttribute('href', 'https://www.password-hashing.net/');
+  await expect(links.first()).toHaveAttribute('target', '_blank');
+  expect(asked[0].note).toBe(note.id);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await chat.screenshot({ path: `${SHOTS}/web-lookup-answer-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.reload();
+  await page.locator('#chat-toggle').click();
+  await expect(chat.locator('.msg.leo').last().locator('.msg-looked a')).toHaveCount(2);
+  await page.unroute('**/api/writing');
+  await writer('ollama');
+  await chat.locator('#chat-access').click();
+  await expect(on).toBeDisabled();
+  await expect(on).not.toBeChecked();
+  await expect(row).toContainText('stays on this computer');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await chat.screenshot({ path: `${SHOTS}/web-lookup-ollama-${scheme}.png` });
+  }
+  await page.request.post(`/api/notes/${note.id}/margin`, { data: { web: true } });
+});

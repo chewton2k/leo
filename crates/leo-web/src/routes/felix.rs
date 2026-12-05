@@ -464,6 +464,7 @@ struct Continued {
 struct Remember {
     key: u64,
     light: bool,
+    web: bool,
     chat: Option<String>,
     seen: usize,
     history: u64,
@@ -1459,6 +1460,7 @@ fn answer(
         asked,
     } = ask;
     let light = remember.light;
+    let web = remember.web;
     let routed = std::cell::Cell::new(light);
     let said = std::cell::RefCell::new(String::new());
     let applied = std::cell::RefCell::new(Vec::<String>::new());
@@ -1670,6 +1672,7 @@ fn answer(
                 text: &text,
                 last: &last,
                 light,
+                web,
             },
             &specs,
         )
@@ -1728,7 +1731,7 @@ fn answer(
         let cheaper = state
             .light_chat
             .as_ref()
-            .filter(|_| light && attempt + 1 < FALLBACK_TRIES);
+            .filter(|_| light && web && attempt + 1 < FALLBACK_TRIES);
         routed.set(cheaper.is_some());
         let mut restated = chat::Restated::new(
             Arc::clone(cheaper.unwrap_or(streamer)),
@@ -2161,13 +2164,24 @@ pub(crate) async fn chat_reply(
     let note_room = chat::notes_room(body.practice, room);
     let margin_chats = state.chats.clone();
     let margin_note = note.clone();
-    let margin_threads = tokio::task::spawn_blocking(move || {
-        margin_note
-            .map(|id| crate::margin::open_on(&margin_chats, &id))
-            .unwrap_or_default()
+    let (margin_threads, web) = tokio::task::spawn_blocking(move || {
+        margin_note.map_or_else(
+            || (Default::default(), true),
+            |id| {
+                (
+                    crate::margin::open_on(&margin_chats, &id),
+                    crate::margin::web_of(&margin_chats, &id),
+                )
+            },
+        )
     })
     .await
-    .unwrap_or_default();
+    .unwrap_or_else(|_| (Default::default(), true));
+    let streamer = if web {
+        streamer
+    } else {
+        state.toolless_chat.clone().unwrap_or(streamer)
+    };
     let gathered = state
         .read_store(move |store| {
             let cache = graphs.load();
@@ -2283,6 +2297,7 @@ pub(crate) async fn chat_reply(
         documents_room,
         crate::warm::config_stamp(),
         light,
+        web,
         crate::memory::hash(&remembered),
     ));
     let documents_seen: std::collections::BTreeSet<u64> =
@@ -2290,6 +2305,7 @@ pub(crate) async fn chat_reply(
     let remember = Remember {
         key: warm_key,
         light,
+        web,
         chat: warm_chat.clone(),
         seen: body.messages.len(),
         history: crate::warm::history_of(&body.messages),

@@ -637,6 +637,7 @@ fn last_words(text: &str) -> String {
 #[derive(Debug, Default, PartialEq)]
 pub struct Heard {
     pub answer: String,
+    pub pages: Vec<String>,
     pub result: Option<(bool, String)>,
     pub usage: Option<crate::usage::Usage>,
     pub model: Option<String>,
@@ -667,10 +668,41 @@ pub fn codex_banner(stderr: &str) -> (Option<String>, Option<String>, Option<u64
     (model, effort, tokens)
 }
 
+const MOST_PAGES: usize = 12;
+
+fn visit(heard: &mut Heard, url: &serde_json::Value) {
+    if let Some(url) = url
+        .as_str()
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+    {
+        if heard.pages.len() < MOST_PAGES && !heard.pages.iter().any(|seen| seen == url) {
+            heard.pages.push(url.to_string());
+        }
+    }
+}
+
+pub(crate) fn pages_of(event: &serde_json::Value, heard: &mut Heard) {
+    let found = &event["tool_use_result"]["results"];
+    for result in found.as_array().into_iter().flatten() {
+        for page in result["content"].as_array().into_iter().flatten() {
+            visit(heard, &page["url"]);
+        }
+    }
+    let item = if event["item"].is_object() {
+        &event["item"]
+    } else {
+        &event["params"]["item"]
+    };
+    if matches!(item["type"].as_str(), Some("web_search" | "webSearch")) {
+        visit(heard, &item["action"]["url"]);
+    }
+}
+
 pub fn hear(line: &str, heard: &mut Heard, sink: Sink<'_>) -> bool {
     let Ok(event) = serde_json::from_str::<serde_json::Value>(line) else {
         return false;
     };
+    pages_of(&event, heard);
     match event["type"].as_str() {
         Some("item.completed") if event["item"]["type"] == "agent_message" => {
             if let Some(text) = event["item"]["text"].as_str() {
@@ -946,6 +978,7 @@ impl ClaudeSession {
                 output,
                 estimated,
                 cached: heard.cache,
+                pages: heard.pages,
             },
         ))
     }
@@ -983,11 +1016,19 @@ impl AgentCli {
         self.total_limit
     }
 
-    fn session_arguments_with(&self, system_file: &Path, bridge: Option<&Path>) -> Vec<String> {
-        let allowed = match bridge {
-            Some(_) => format!("WebSearch mcp__{}", super::mcp::SERVER),
-            None => "WebSearch".to_string(),
-        };
+    fn session_arguments_with(
+        &self,
+        system_file: &Path,
+        bridge: Option<&Path>,
+        web: bool,
+    ) -> Vec<String> {
+        let allowed: Vec<String> = [
+            web.then(|| "WebSearch".to_string()),
+            bridge.map(|_| format!("mcp__{}", super::mcp::SERVER)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         let isolation: &[&str] = match bridge {
             Some(_) => &["--setting-sources", "", "--disable-slash-commands"],
             None => &["--safe-mode"],
@@ -997,12 +1038,12 @@ impl AgentCli {
             .chain(isolation)
             .map(|a| a.to_string())
             .collect();
+        args.extend(["--tools", if web { "WebSearch" } else { "" }].map(String::from));
+        if !allowed.is_empty() {
+            args.extend(["--allowedTools".to_string(), allowed.join(" ")]);
+        }
         args.extend(
             [
-                "--tools",
-                "WebSearch",
-                "--allowedTools",
-                allowed.as_str(),
                 "--no-session-persistence",
                 "--input-format",
                 "stream-json",
@@ -1033,22 +1074,24 @@ impl AgentCli {
         args
     }
 
-    pub fn claude_session(&self, system: &str) -> ProviderResult<ClaudeSession> {
-        self.claude_session_with(system, Vec::new())
+    pub fn claude_session(&self, system: &str, web: bool) -> ProviderResult<ClaudeSession> {
+        self.claude_session_with(system, Vec::new(), web)
     }
 
     pub fn claude_native(
         &self,
         system: &str,
         tools: Vec<super::mcp::Tool>,
+        web: bool,
     ) -> ProviderResult<ClaudeSession> {
-        self.claude_session_with(system, tools)
+        self.claude_session_with(system, tools, web)
     }
 
     fn claude_session_with(
         &self,
         system: &str,
         tools: Vec<super::mcp::Tool>,
+        web: bool,
     ) -> ProviderResult<ClaudeSession> {
         let program =
             locate(&self.bin).ok_or_else(|| ProviderError::Retryable(self.unavailable_reason()))?;
@@ -1076,7 +1119,7 @@ impl AgentCli {
         };
         let mut command = leo_core::children::quiet_command(program);
         command
-            .args(self.session_arguments_with(&system_file, mcp_file.as_deref()))
+            .args(self.session_arguments_with(&system_file, mcp_file.as_deref(), web))
             .current_dir(room.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -1224,6 +1267,7 @@ impl AgentCli {
             input: tokens_of(asked),
             output: tokens_of(answer.chars().count()),
             estimated: true,
+            pages: heard.pages.clone(),
             ..Spent::default()
         };
         if let Some((input, output)) = heard.tokens {
@@ -1695,8 +1739,8 @@ mod tests {
             &config(ProviderKind::Codex, gone, None),
         );
         let text_run = claude.complete(&request()).unwrap_err().to_string();
-        let session = claude.claude_session("x").err().unwrap().to_string();
-        let thread = super::super::codex_app::CodexThread::start(&codex, "x", &[])
+        let session = claude.claude_session("x", false).err().unwrap().to_string();
+        let thread = super::super::codex_app::CodexThread::start(&codex, "x", &[], false)
             .err()
             .unwrap()
             .to_string();
@@ -1754,6 +1798,55 @@ mod tests {
         );
         let (args, _) = codex.arguments(&request(), &[], &[], &[], &[]);
         assert!(args.iter().any(|a| a == "web_search=\"disabled\""));
+    }
+
+    #[test]
+    fn a_claude_session_has_the_web_only_when_asked_for_it() {
+        let cfg = config(ProviderKind::ClaudeCode, "claude", None);
+        let agent = AgentCli::new("claude_code".into(), Agent::ClaudeCode, &cfg);
+        let file = Path::new("system.md");
+        let bridge = Some(Path::new("bridge.json"));
+        let at = |args: &[String], flag: &str| args.iter().position(|a| a == flag);
+        let plain = agent.session_arguments_with(file, None, false);
+        assert_eq!(plain[at(&plain, "--tools").unwrap() + 1], "");
+        assert!(at(&plain, "--allowedTools").is_none());
+        let native = agent.session_arguments_with(file, bridge, false);
+        assert_eq!(native[at(&native, "--tools").unwrap() + 1], "");
+        assert_eq!(
+            native[at(&native, "--allowedTools").unwrap() + 1],
+            "mcp__leo"
+        );
+        let web = agent.session_arguments_with(file, bridge, true);
+        assert_eq!(web[at(&web, "--tools").unwrap() + 1], "WebSearch");
+        assert_eq!(
+            web[at(&web, "--allowedTools").unwrap() + 1],
+            "WebSearch mcp__leo"
+        );
+    }
+
+    #[test]
+    fn pages_come_only_from_what_the_programs_report_having_opened() {
+        let mut heard = Heard::default();
+        let sink: &mut dyn FnMut(&str) = &mut |_| {};
+        for line in [
+            r#"{"type":"user","message":{},"tool_use_result":{"query":"q","results":[{"tool_use_id":"t","content":[{"title":"A","url":"https://a.test/x"},{"title":"B","url":"https://b.test/y"}]},"a note, not a list"]}}"#,
+            r#"{"type":"user","tool_use_result":{"results":[{"content":[{"url":"https://a.test/x"},{"url":"javascript:alert(1)"}]}]}}"#,
+            r#"{"type":"item.completed","item":{"type":"web_search","query":"q","action":{"type":"open_page","url":"https://c.test/z"}}}"#,
+            r#"{"method":"item/completed","params":{"item":{"type":"webSearch","query":"q","action":{"type":"search"}}}}"#,
+            r#"{"type":"item.completed","item":{"type":"web_search","query":"q"}}"#,
+        ] {
+            hear(line, &mut heard, &mut *sink);
+        }
+        assert_eq!(
+            heard.pages,
+            ["https://a.test/x", "https://b.test/y", "https://c.test/z"]
+        );
+        let none = {
+            let mut quiet = Heard::default();
+            hear(r#"{"type":"stream_event","event":{}}"#, &mut quiet, sink);
+            quiet.pages
+        };
+        assert!(none.is_empty());
     }
 
     #[test]
@@ -2500,7 +2593,7 @@ done"##,
         let mut cfg = config(ProviderKind::ClaudeCode, &bin, Some("claude-sonnet-5-5"));
         cfg.effort = Some("high".into());
         let agent = AgentCli::new("claude_code".into(), Agent::ClaudeCode, &cfg);
-        let mut session = agent.claude_session("You are Felix.").unwrap();
+        let mut session = agent.claude_session("You are Felix.", false).unwrap();
         let mut pieces = Vec::new();
         let (first, spent) = session
             .say("hello", &mut |p| pieces.push(p.to_string()))
@@ -2548,7 +2641,7 @@ done"##,
         let cfg = config(ProviderKind::ClaudeCode, "claude", None);
         let agent = AgentCli::new("claude_code".into(), Agent::ClaudeCode, &cfg);
         let mut session = agent
-            .claude_session("Answer in one short sentence.")
+            .claude_session("Answer in one short sentence.", false)
             .unwrap();
         let (first, spent) = session
             .say("The secret word is maple. Reply only: noted.", &mut |_| {})
@@ -2581,6 +2674,7 @@ done"##,
             .claude_native(
                 "Use the tools you are given. Answer in one short sentence.",
                 tools,
+                false,
             )
             .unwrap();
         assert!(session.native());
@@ -2820,7 +2914,7 @@ done"##,
         );
         let cfg = config(ProviderKind::ClaudeCode, &bin, None);
         let agent = AgentCli::new("claude_code".into(), Agent::ClaudeCode, &cfg);
-        let mut session = agent.claude_session("x").unwrap();
+        let mut session = agent.claude_session("x", false).unwrap();
         let mut say = |text: &str| session.say(text, &mut |_| {}).map_err(|e| e.to_string());
         assert_eq!(
             say("limit").unwrap_err(),
@@ -2871,7 +2965,7 @@ exit 1"##,
             let cfg = config(ProviderKind::ClaudeCode, &bin, None);
             let agent = AgentCli::new("claude_code".into(), Agent::ClaudeCode, &cfg)
                 .with_limits(Duration::from_millis(quiet), Duration::from_millis(total));
-            let mut session = agent.claude_session("x").unwrap();
+            let mut session = agent.claude_session("x", false).unwrap();
             let message = session.say("hello", &mut |_| {}).unwrap_err().to_string();
             assert_eq!(
                 message,
@@ -2892,7 +2986,9 @@ exit 1"##,
         let cfg = config(ProviderKind::ClaudeCode, &bin, None);
         let agent = AgentCli::new("claude_code".into(), Agent::ClaudeCode, &cfg)
             .with_limits(Duration::from_secs(1), Duration::from_millis(150));
-        let mut session = agent.claude_session("Use interpretable language.").unwrap();
+        let mut session = agent
+            .claude_session("Use interpretable language.", false)
+            .unwrap();
         let started = Instant::now();
         assert!(session.say("hello", &mut |_| {}).is_err());
         assert!(started.elapsed() < Duration::from_secs(2));
@@ -2906,7 +3002,9 @@ exit 1"##,
         let cfg = config(ProviderKind::ClaudeCode, &bin, None);
         let agent = AgentCli::new("claude_code".into(), Agent::ClaudeCode, &cfg)
             .with_limits(Duration::from_secs(30), Duration::from_secs(30));
-        let mut session = agent.claude_session("Use interpretable language.").unwrap();
+        let mut session = agent
+            .claude_session("Use interpretable language.", false)
+            .unwrap();
         let started = Instant::now();
         let result = session.say_controlled(
             "hello",
@@ -2947,7 +3045,7 @@ exit 1"##,
             schema: serde_json::json!({ "type": "object", "properties": {} }),
         }];
         let mut session = agent
-            .claude_native("Use interpretable language.", tools)
+            .claude_native("Use interpretable language.", tools, false)
             .unwrap();
         let started = Instant::now();
         match session.say_with("hello", &mut |_| {}, &mut |_, _| String::new(), &mut || {}) {
@@ -2999,7 +3097,7 @@ read -r _line"##,
             description: "Search notes.".into(),
             schema: serde_json::json!({ "type": "object", "properties": {} }),
         }];
-        let mut session = agent.claude_native("You are Felix.", tools).unwrap();
+        let mut session = agent.claude_native("You are Felix.", tools, false).unwrap();
         let mut gaps = 0;
         let (answer, _) = session
             .say_with(

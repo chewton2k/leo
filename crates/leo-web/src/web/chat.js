@@ -3,6 +3,8 @@
 
   const KEY = 'leo-chat-v1';
   const noAi = (text) => typeof text === 'string' && text.startsWith("leo can't write yet: ");
+  const sameLine = (text) => String(text || '').split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+  const declined = (p, messages) => p.kind === 'remember' && messages.some((m) => (m.proposals || []).some((q) => q.kind === 'remember' && q.state === 'dismissed' && sameLine(q.line) === sameLine(p.line)));
   function tookFor(ms) {
     const secs = Math.max(0, Math.round(ms / 1000));
     return secs >= 60 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : `${secs} s`;
@@ -985,7 +987,7 @@
             <button type="button" class="chat-access" id="chat-access" data-chat="access" aria-haspopup="menu" aria-expanded="false"></button>
             <button class="chat-send" id="chat-send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
           </div>
-          <div class="chat-access-menu" id="chat-access-menu" role="menu" hidden>${ACCESS.map((a) => `<button type="button" role="menuitemradio" data-chat="access-pick" data-access="${a.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACCESS_GLYPHS[a.id]}</svg><span><b>${escape(a.label)}</b><small>${escape(a.hint)}</small></span></button>`).join('')}</div>
+          <div class="chat-access-menu" id="chat-access-menu" role="menu" hidden>${ACCESS.map((a) => `<button type="button" role="menuitemradio" data-chat="access-pick" data-access="${a.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACCESS_GLYPHS[a.id]}</svg><span><b>${escape(a.label)}</b><small>${escape(a.hint)}</small></span></button>`).join('')}<label class="chat-access-web" id="chat-access-web" data-chat="access-web" hidden><span><b>Look things up on the web</b><small id="chat-access-web-hint"></small></span><input type="checkbox" class="switch" id="chat-access-web-on" aria-label="Look things up on the web for this note"></label></div>
         </form>
       </footer>
       <div class="chat-below" id="chat-below"></div>
@@ -1014,7 +1016,57 @@
       const trigger = $('#chat-access');
       popMenu($('#chat-access-menu'), open, trigger);
       trigger.setAttribute('aria-expanded', String(open));
+      if (open) loadWeb();
     }
+
+    const WEB_WRITERS = ['claude_code', 'codex'];
+    const WEB_HINT = 'Felix can search the web for this note; what he searches for leaves this computer. Off keeps him to the note and leo.';
+    const WEB_NO_WRITER = 'Only Claude Code and Codex can search the web. Choose one in Settings to use this.';
+    const WEB_LOCAL = 'Your writing AI stays on this computer, so it cannot search the web. Claude Code and Codex can.';
+
+    function drawWeb() {
+      const row = $('#chat-access-web');
+      const web = state.web;
+      row.hidden = !web || !onNote() || web.id !== state.context.id;
+      if (row.hidden) return;
+      const input = $('#chat-access-web-on');
+      input.checked = web.on && web.can;
+      input.disabled = !web.can || state.busy !== null;
+      $('#chat-access-web-hint').textContent = web.can ? WEB_HINT : web.writer === 'ollama' ? WEB_LOCAL : WEB_NO_WRITER;
+    }
+
+    async function loadWeb() {
+      const ctx = state.context;
+      if (!ctx || !ctx.id) return;
+      try {
+        const [mine, writing] = await Promise.all([
+          request(`/api/notes/${encodeURIComponent(ctx.id)}/margin`).then((r) => (r.ok ? r.json() : null)),
+          request('/api/writing').then((r) => (r.ok ? r.json() : null)),
+        ]);
+        if (!mine || state.context?.id !== ctx.id) return;
+        const writer = writing?.writing?.provider || '';
+        state.web = { id: ctx.id, on: mine.web !== false, can: WEB_WRITERS.includes(writer), writer };
+      } catch (e) {
+        return;
+      }
+      drawWeb();
+    }
+
+    async function setWeb(on) {
+      const web = state.web;
+      if (!web) return;
+      web.on = on;
+      drawWeb();
+      try {
+        const response = await request(`/api/notes/${encodeURIComponent(web.id)}/margin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ web: on }) });
+        if (!response.ok) throw new Error('not saved');
+      } catch (e) {
+        web.on = !on;
+        drawWeb();
+        notify('That could not be saved. Try again.');
+      }
+    }
+    $('#chat-access-web-on').addEventListener('change', (e) => setWeb(e.target.checked));
 
     const faces = () => [...document.querySelectorAll('.felix:not(.felix-preview)')];
     const onScreen = () => document.visibilityState !== 'hidden' && root.__LEO_VISIBLE__ !== false;
@@ -2151,6 +2203,7 @@
       const from = m.pending || !marks.length ? ''
         : marks.length === 1 ? `<div class="msg-from">${rows}</div>`
         : `<details class="msg-from" data-i="${i}"${openSources.has(m) ? ' open' : ''}><summary>${plural(marks.length, 'source')}${stepChevron}</summary><div class="msg-from-rows">${rows}</div></details>`;
+      const looked = lookedAt(m);
       const error = noAi(m.error)
         ? `${drawings.noink || ''}<div class="prose"><p>${escape(m.error)}</p></div><div class="msg-acts"><a class="btn primary sm" href="#/settings/writing">Set up writing AI</a></div>`
         : m.error ? `<div class="msg-error">${escape(m.error)}</div>` : '';
@@ -2189,7 +2242,21 @@
       if (since) tick();
       const clock = since ? `<div class="msg-note msg-clock" data-since="${since}" role="timer">${workingFor(since)}</div>` : '';
       const who = state.messages[i - 1]?.role === 'assistant' ? '' : '<div class="msg-who"><svg aria-hidden="true"><use href="#leo-mark"/></svg>Felix</div>';
-      return `<div class="msg leo${m.pending ? ' pending' : ''}" data-i="${i}">${who}${badge}${body}${quizzes}${asks}${offers}${clock}${error}${from}${keep}</div>`;
+      return `<div class="msg leo${m.pending ? ' pending' : ''}" data-i="${i}">${who}${badge}${body}${quizzes}${asks}${offers}${clock}${error}${from}${looked}${keep}</div>`;
+    }
+
+    function lookedAt(m) {
+      if (m.pending || !m.spent || !Array.isArray(m.spent.pages)) return '';
+      const seen = new Map();
+      for (const page of m.spent.pages) {
+        try {
+          const url = new URL(page);
+          const domain = url.hostname.replace(/^www\./, '');
+          if (/^https?:$/.test(url.protocol) && !seen.has(domain)) seen.set(domain, url.href);
+        } catch (e) {}
+      }
+      if (!seen.size) return '';
+      return `<div class="msg-looked">Looked at: ${[...seen].map(([domain, href]) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(domain)}</a>`).join(' · ')}</div>`;
     }
 
     function onNote() {
@@ -2317,11 +2384,11 @@
       const waiting = p.state !== 'applied' && p.state !== 'dismissed' && state.messages.findLastIndex((m) => m.role === 'assistant') === i ? '<div class="proposal-wait"><i aria-hidden="true"></i>Waiting for you</div>' : '';
       if (p.kind !== 'create' && p.kind !== 'edit') {
         const acts = p.state === 'applied'
-          ? `<div class="proposal-done">Done · <button class="msg-act" data-chat="undo" ${where}>Undo</button></div>`
+          ? `<div class="proposal-done">${p.kind === 'remember' ? 'Kept' : 'Done'} · <button class="msg-act" data-chat="undo" ${where}>Undo</button></div>`
           : p.state === 'dismissed'
             ? '<div class="proposal-done">Dismissed</div>'
-            : `<div class="proposal-buttons"><button class="btn primary sm" data-chat="apply" ${where}>${p.kind === 'remember' ? 'Apply' : p.kind === 'delete_note' || p.kind === 'delete_folder' ? 'Move to trash' : p.kind === 'delete_card' || p.kind === 'delete_board' ? 'Delete' : p.kind === 'restore_note' || p.kind === 'restore_folder' ? 'Bring it back' : 'Do it'}</button><button class="btn plain sm" data-chat="dismiss" ${where}>Dismiss</button></div>`;
-        return `<div class="proposal organize ${escape(p.kind)}">${waiting}<div class="proposal-title">${escape(p.summary || 'A change')}</div>${typeof p.description === 'string' && (p.kind === 'update_task' || p.description) ? `<div class="proposal-why">${escape(p.description || 'Clear description')}</div>` : ''}${p.kind === 'add_margin_note' ? `<div class="proposal-why">“${escape(p.quote)}”: ${escape(p.text)}</div>` : ''}${acts}</div>`;
+            : `<div class="proposal-buttons"><button class="btn primary sm" data-chat="apply" ${where}>${p.kind === 'remember' ? 'Keep' : p.kind === 'delete_note' || p.kind === 'delete_folder' ? 'Move to trash' : p.kind === 'delete_card' || p.kind === 'delete_board' ? 'Delete' : p.kind === 'restore_note' || p.kind === 'restore_folder' ? 'Bring it back' : 'Do it'}</button><button class="btn plain sm" data-chat="dismiss" ${where}>Dismiss</button></div>`;
+        return `<div class="proposal organize ${escape(p.kind)}">${waiting}<div class="proposal-title">${p.kind === 'remember' ? `Felix suggests remembering: ${escape(p.line || '')}` : escape(p.summary || 'A change')}</div>${typeof p.description === 'string' && (p.kind === 'update_task' || p.description) ? `<div class="proposal-why">${escape(p.description || 'Clear description')}</div>` : ''}${p.kind === 'add_margin_note' ? `<div class="proposal-why">“${escape(p.quote)}”: ${escape(p.text)}</div>` : ''}${acts}</div>`;
       }
       const done = p.state === 'applied'
         ? `<div class="proposal-done">${p.kind === 'create' ? 'Made' : 'Applied'} · <button class="msg-act" data-chat="open" data-id="${escape(p.made || p.note || '')}">Open the note</button><button class="msg-act" data-chat="undo" ${where}>Undo</button></div>`
@@ -3132,7 +3199,7 @@
               answer.spent = e.spent;
               fullNext = true;
             }
-            if (e.proposal && typeof e.proposal === 'object') {
+            if (e.proposal && typeof e.proposal === 'object' && !declined(e.proposal, thread.messages)) {
               const done = e.proposal.state === 'applied';
               const { auto, ...shown } = e.proposal;
               const card = { ...shown, state: done ? 'applied' : 'new' };
@@ -3274,7 +3341,7 @@
       }
       const el = e.target.closest('[data-chat]');
       if (!el) return;
-      if (el.dataset.chat !== 'quiz-think') e.preventDefault();
+      if (el.dataset.chat !== 'quiz-think' && el.dataset.chat !== 'access-web') e.preventDefault();
       const what = el.dataset.chat;
       if (what === 'close') toggle(false);
       else if (what === 'new') {
@@ -3654,15 +3721,18 @@
         if ((next && next.id) === (state.context && state.context.id) && (!next || (next.title === state.context.title && next.recorded === state.context.recorded))) return;
         const was = openNote();
         state.context = next;
+        drawWeb();
         if (state.chats && !state.found && state.open && panel.classList.contains('with-history') && openNote() !== was) drawChatsKept();
         if (state.open) {
           drawContext();
           if (!state.messages.length) draw();
         }
       },
+      suggestions: () => state.messages.flatMap((m, i) => (m.proposals || []).map((p, j) => ({ p, i, j }))).filter(({ p }) => p.kind === 'remember' && p.state === 'new').map(({ p, i, j }) => ({ i, j, line: p.line })),
+      decide,
       button: (width) => felix(width, 'idle'),
     };
   }
 
-  root.leoChat = { noAi, retiredPractice, settle, timeline, startSession, scoreSession, sessionBody, sessionSummary, linkCitations, numbered, answerLines, passageLine, historyText, modelHistory, historyRequest, checkQuiz, quizSay, hintSay, plainAnswer, QUIZ_KINDS, held, recentNotes, threadRefs, ACCESS, accessOf, nextAccess, NOTE_DRAG, spentLabel, money, USAGE_KINDS, usageKinds, usagePeriod, usageRank, traceSummary, doing, notFromNotes, fileKind, fileCard, create, felix, splitLines, grade, cite, cited, load, save, markOf, toSave, savedAs, mentionAt, addRef, groups, newId, starterWords, splitFiles, asNote, reviewPrompt, pastedNames, poseOf, STARTERS, SURE, MOST_REFS, TAPS, DEMON_TAPS, MONSTER_ONE_IN, TICKLED_TOO_LONG, HUGGED_TOO_MUCH, heldSay, sureOf, noteCard, noteExcerpt, fixedSteps, tookFor };
+  root.leoChat = { noAi, declined, retiredPractice, settle, timeline, startSession, scoreSession, sessionBody, sessionSummary, linkCitations, numbered, answerLines, passageLine, historyText, modelHistory, historyRequest, checkQuiz, quizSay, hintSay, plainAnswer, QUIZ_KINDS, held, recentNotes, threadRefs, ACCESS, accessOf, nextAccess, NOTE_DRAG, spentLabel, money, USAGE_KINDS, usageKinds, usagePeriod, usageRank, traceSummary, doing, notFromNotes, fileKind, fileCard, create, felix, splitLines, grade, cite, cited, load, save, markOf, toSave, savedAs, mentionAt, addRef, groups, newId, starterWords, splitFiles, asNote, reviewPrompt, pastedNames, poseOf, STARTERS, SURE, MOST_REFS, TAPS, DEMON_TAPS, MONSTER_ONE_IN, TICKLED_TOO_LONG, HUGGED_TOO_MUCH, heldSay, sureOf, noteCard, noteExcerpt, fixedSteps, tookFor };
 })(typeof window !== 'undefined' ? window : globalThis);

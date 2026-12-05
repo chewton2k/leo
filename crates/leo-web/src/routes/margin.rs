@@ -107,6 +107,7 @@ pub(crate) struct ModeBody {
     mode: Option<String>,
     persona: Option<String>,
     instructions: Option<String>,
+    web: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]
@@ -209,6 +210,7 @@ pub(crate) async fn note_margin(State(state): State<AppState>, Path(id): Path<St
             "mode": margin::mode_of(&chats, &id, note.created),
             "persona": margin::persona_of(&chats, &id),
             "instructions": margin::instructions_of(&chats, &id),
+            "web": margin::web_of(&chats, &id),
             "threads": margin::open_on(&chats, &id),
             "resolved": margin::resolved_on(&chats, &id),
         })
@@ -228,7 +230,10 @@ pub(crate) async fn set_note_mode(
     if let Err(refused) = open_note(&state, &id).await {
         return *refused;
     }
-    if (body.mode.is_none() && body.persona.is_none() && body.instructions.is_none())
+    if (body.mode.is_none()
+        && body.persona.is_none()
+        && body.instructions.is_none()
+        && body.web.is_none())
         || body.mode.as_deref().is_some_and(|m| !margin::valid_mode(m))
         || body
             .instructions
@@ -240,6 +245,7 @@ pub(crate) async fn set_note_mode(
     let chats = state.chats.clone();
     let (mode, persona) = (body.mode.clone(), body.persona.clone());
     let instructions = body.instructions.clone();
+    let web = body.web;
     let done = blocking(move || {
         if persona
             .as_deref()
@@ -253,6 +259,7 @@ pub(crate) async fn set_note_mode(
             && persona
                 .as_deref()
                 .is_none_or(|p| margin::set_persona(&chats, &id, p));
+        let saved = saved && web.is_none_or(|on| margin::set_web(&chats, &id, on));
         let kept = instructions
             .as_deref()
             .map(|t| margin::set_instructions(&chats, &id, t));
@@ -274,6 +281,9 @@ pub(crate) async fn set_note_mode(
             }
             if let Some(kept) = kept {
                 view.insert("instructions".into(), kept.into());
+            }
+            if let Some(web) = body.web {
+                view.insert("web".into(), web.into());
             }
             Json(view).into_response()
         }

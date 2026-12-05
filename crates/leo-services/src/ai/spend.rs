@@ -16,6 +16,7 @@ pub struct Answered {
     pub local: bool,
     pub cached: u64,
     pub kind: Option<ProviderKind>,
+    pub pages: Vec<String>,
 }
 
 pub fn answered(cfg: &Config, provider: &str, spent: Spent) -> Answered {
@@ -49,6 +50,7 @@ pub fn answered(cfg: &Config, provider: &str, spent: Spent) -> Answered {
         local,
         cached: spent.cached,
         kind,
+        pages: spent.pages,
     }
 }
 

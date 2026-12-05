@@ -20,6 +20,105 @@ pub(crate) enum Put {
     Gone,
 }
 
+const PRIVATE_STEMS: &[&str] = &[
+    "health",
+    "diagnos",
+    "disease",
+    "illness",
+    "disabilit",
+    "depress",
+    "anxiety",
+    "cancer",
+    "diabet",
+    "adhd",
+    "autis",
+    "pregnan",
+    "allerg",
+    "religio",
+    "church",
+    "mosque",
+    "synagogue",
+    "christian",
+    "muslim",
+    "jewish",
+    "hindu",
+    "buddhis",
+    "atheis",
+    "politic",
+    "democrat",
+    "republican",
+    "election",
+    "financ",
+    "salary",
+    "income",
+    "mortgage",
+    "savings",
+    "paycheck",
+    "wealth",
+    "gay",
+    "lesbian",
+    "bisexual",
+    "queer",
+    "transgender",
+    "sexual",
+    "porn",
+    "ethnic",
+    "immigra",
+    "citizenship",
+    "criminal",
+    "convict",
+];
+
+const PRIVATE_WORDS: &[&str] = &[
+    "sick",
+    "mental",
+    "doctor",
+    "therapy",
+    "therapist",
+    "medication",
+    "medications",
+    "invest",
+    "investing",
+    "investment",
+    "investments",
+    "god",
+    "faith",
+    "pray",
+    "temple",
+    "party",
+    "vote",
+    "voting",
+    "money",
+    "debt",
+    "loan",
+    "bank",
+    "credit",
+    "tax",
+    "taxes",
+    "rent",
+    "poor",
+    "rich",
+    "sex",
+    "race",
+    "racial",
+    "visa",
+    "arrest",
+    "arrested",
+    "ill",
+    "pill",
+    "pills",
+    "meds",
+];
+
+pub(crate) fn private(line: &str) -> bool {
+    line.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .any(|word| {
+            PRIVATE_WORDS.contains(&word) || PRIVATE_STEMS.iter().any(|stem| word.starts_with(stem))
+        })
+}
+
 fn same(line: &str) -> String {
     line.split_whitespace()
         .collect::<Vec<_>>()
