@@ -1,5 +1,6 @@
 const KATEX = '/vendor/katex-0.19.1/';
 const MATH_KEPT = 300;
+const MATH_FLOOR = 0.6;
 const MATH_WAITING = '.math:not([data-drawn])';
 const math = { loading: null, drawn: new Map(), timer: 0, waiting: new Set() };
 
@@ -38,9 +39,23 @@ function waitingMath() {
 }
 const mathKey = (el) => `${el.classList.contains('math-block') ? 'block' : 'inline'}\n${el.dataset.tex || ''}`;
 
+function fitMath(el) {
+  const width = el.clientWidth;
+  if (!width) return;
+  el.style.removeProperty('--fit');
+  const need = el.scrollWidth;
+  if (need > width) el.style.setProperty('--fit', Math.max(MATH_FLOOR, Math.floor(((width - 2) / need) * 100) / 100));
+}
+const mathSized = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => entries.forEach((e) => fitMath(e.target))) : null;
+document.fonts?.addEventListener('loadingdone', () => document.querySelectorAll('.math-block[data-drawn="yes"]').forEach(fitMath));
+
 function placeMath(el, html) {
   el.innerHTML = html;
   el.dataset.drawn = 'yes';
+  if (el.classList.contains('math-block')) {
+    fitMath(el);
+    mathSized?.observe(el);
+  }
 }
 
 function drawKnownMath() {

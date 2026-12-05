@@ -648,6 +648,25 @@ test.describe('math', () => {
     });
     expect(outside).not.toMatch(/\\\(|\\\[|\\begin|\$/);
   });
+
+  test('a display formula too wide to wrap shrinks to its container, down to a floor, and follows it', async ({ page }) => {
+    const tex = '\\underbrace{a_1+a_2+a_3+a_4+a_5+a_6}_{\\text{first group of six terms}} \\; \\underbrace{b_1+b_2+b_3+b_4+b_5+b_6}_{\\text{second group of six terms}}';
+    const note = await (await page.request.post('/api/notes', { data: { title: `Wide math ${test.info().project.name}`, body: `$$\n${tex}\n$$` } })).json();
+    await page.goto(`/#/n/${note.id}`);
+    const block = page.locator('#doc .math-block[data-drawn="yes"]');
+    await expect(block.locator('.katex-display')).toBeVisible({ timeout: 10000 });
+    const fit = () => block.evaluate((el) => ({ over: el.scrollWidth - el.clientWidth, scale: Number(el.style.getPropertyValue('--fit') || 1) }));
+    await block.evaluate((el) => { el.style.width = '400px'; });
+    await expect.poll(async () => (await fit()).scale).toBeLessThan(1);
+    const shrunk = await fit();
+    expect(shrunk.over).toBeLessThanOrEqual(0);
+    expect(shrunk.scale).toBeGreaterThanOrEqual(0.6);
+    await block.evaluate((el) => { el.style.width = '80px'; });
+    await expect.poll(async () => (await fit()).scale).toBe(0.6);
+    expect((await fit()).over).toBeGreaterThan(0);
+    await block.evaluate((el) => { el.style.width = ''; });
+    await expect.poll(fit).toEqual({ over: 0, scale: 1 });
+  });
 });
 
 test.describe('diagrams', () => {
