@@ -2292,8 +2292,16 @@ function refocusTasks(host, focus) {
 const tasksInked = (id) => document.querySelectorAll(`.tasks-row[data-task="${CSS.escape(id)}"]`);
 
 const HOME_ROWS = 5;
+const HOME_TASKS = 2;
 const HOME_RECENT_WAIT = 20000;
 let homeMidnight = 0;
+
+function homeRows(earlier, today, meets) {
+  const early = earlier.slice(0, Math.max(2, HOME_ROWS - today.length - meets.length));
+  const room = HOME_ROWS - early.length;
+  const shown = meets.slice(0, room - Math.min(today.length, Math.max(0, HOME_TASKS - early.length)));
+  return { early, shown, day: today.slice(0, room - shown.length) };
+}
 
 function drawHomeToday() {
   const box = document.getElementById('home-today');
@@ -2303,10 +2311,7 @@ function drawHomeToday() {
   const tasks = known ? withWindow(known) : [];
   const { earlier, today } = S.homeDay(tasks, now, new Set(tasksWin.finished.keys()));
   const meets = homeEvents(now);
-  const early = earlier.slice(0, Math.max(2, HOME_ROWS - today.length - meets.length));
-  const room = HOME_ROWS - early.length;
-  const shown = meets.slice(0, room);
-  const day = today.slice(0, room - shown.length);
+  const { early, shown, day } = homeRows(earlier, today, meets);
   const more = earlier.length + today.length + meets.length - early.length - day.length - shown.length;
   const focus = tasksFocus(box);
   const said = `${today.filter((t) => t.done).length} of ${today.length} done`;

@@ -1563,7 +1563,7 @@ The nearest-notes list (`Vectors::neighbours`, which decides which pairs of note
   after the last read, never written into `tasksWin.events`);
   a day sets only `cal.selected` and opens the Calendar in its last view) and,
   under the quick bar, Earlier and Today rows (`#home-today`, the same rows;
-  today's done rows stay until midnight; five rows at most across Earlier (at least two), events and tasks, then "N more in Calendar" counting every row left out, events too;
+  today's done rows stay until midnight; five rows at most across Earlier (at least two), events and tasks (two task rows stay on a busy day, `homeRows`; events fill the rest), then "N more in Calendar" counting every row left out, events too;
   Today's done count is a pencil tally `S.tally`, "N of M done" kept as the title
   and hidden text) and Recently written (`#home-recent`: the three notes edited
   last, from the `x-total` of `/api/notes?show=pinned&limit=1` then

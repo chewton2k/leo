@@ -134,3 +134,17 @@ test('the Tasks card offers Show more when there are more tasks than it holds', 
   context.draw();
   assert.doesNotMatch(drawn[1], /tasks-more/);
 });
+
+test("home's Today keeps two task rows on a busy day and gives spare rows to the other kind", () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`const HOME_ROWS = 5; const HOME_TASKS = 2;\n${between('function homeRows(', 'function drawHomeToday(')}\n;globalThis.homeRows = homeRows;`, context);
+  const list = (n) => Array.from({ length: n }, (_, i) => i);
+  const split = (earlier, today, meets) => { const r = context.homeRows(list(earlier), list(today), list(meets)); return [r.early.length, r.shown.length, r.day.length]; };
+  assert.deepEqual(split(0, 3, 5), [0, 3, 2]);
+  assert.deepEqual(split(0, 0, 8), [0, 5, 0]);
+  assert.deepEqual(split(0, 6, 1), [0, 1, 4]);
+  assert.deepEqual(split(0, 5, 0), [0, 0, 5]);
+  assert.deepEqual(split(0, 1, 8), [0, 4, 1]);
+  assert.deepEqual(split(3, 3, 8), [2, 3, 0]);
+});
