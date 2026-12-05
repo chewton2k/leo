@@ -985,8 +985,8 @@ pub(crate) async fn start_in(
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(
         axum::serve(
-            listener,
-            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            Lingering(listener),
+            app.into_make_service_with_connect_info::<routes::auth::Peer>(),
         )
         .with_graceful_shutdown(async {
             let _ = stopped.await;
@@ -1086,6 +1086,107 @@ async fn bind(wanted: u16) -> Result<(tokio::net::TcpListener, u16)> {
         wanted.saturating_add(19),
         last.map(|e| e.to_string()).unwrap_or_default()
     ))
+}
+
+const LINGER: std::time::Duration = std::time::Duration::from_secs(2);
+
+struct Lingering(tokio::net::TcpListener);
+
+impl axum::serve::Listener for Lingering {
+    type Io = Linger;
+    type Addr = std::net::SocketAddr;
+
+    async fn accept(&mut self) -> (Linger, std::net::SocketAddr) {
+        let (stream, addr) = axum::serve::Listener::accept(&mut self.0).await;
+        (Linger(Some(stream)), addr)
+    }
+
+    fn local_addr(&self) -> std::io::Result<std::net::SocketAddr> {
+        self.0.local_addr()
+    }
+}
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, Lingering>>
+    for routes::auth::Peer
+{
+    fn connect_info(stream: axum::serve::IncomingStream<'_, Lingering>) -> Self {
+        routes::auth::Peer {
+            loopback: stream.remote_addr().ip().is_loopback(),
+        }
+    }
+}
+
+struct Linger(Option<tokio::net::TcpStream>);
+
+impl Linger {
+    fn stream(self: std::pin::Pin<&mut Self>) -> std::pin::Pin<&mut tokio::net::TcpStream> {
+        std::pin::Pin::new(self.get_mut().0.as_mut().expect("open until dropped"))
+    }
+}
+
+impl tokio::io::AsyncRead for Linger {
+    fn poll_read(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.stream().poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for Linger {
+    fn poll_write(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        self.stream().poll_write(cx, buf)
+    }
+
+    fn poll_write_vectored(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        bufs: &[std::io::IoSlice<'_>],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        self.stream().poll_write_vectored(cx, bufs)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.0.as_ref().is_some_and(|s| s.is_write_vectored())
+    }
+
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.stream().poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.stream().poll_shutdown(cx)
+    }
+}
+
+impl Drop for Linger {
+    fn drop(&mut self) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (Some(mut stream), Ok(runtime)) =
+            (self.0.take(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        runtime.spawn(async move {
+            let _ = stream.shutdown().await;
+            let mut sink = [0; 8192];
+            let _ = tokio::time::timeout(LINGER, async {
+                while stream.read(&mut sink).await.is_ok_and(|n| n > 0) {}
+            })
+            .await;
+        });
+    }
 }
 
 async fn stop_idle_sessions(warm: Arc<warm::Slot>) {

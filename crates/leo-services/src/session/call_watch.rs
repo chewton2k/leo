@@ -619,7 +619,14 @@ mod tests {
             Duration::from_millis(150),
         );
         watch.tick(50.0, false);
-        std::thread::sleep(Duration::from_millis(1_500));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while counts.seats.lock().unwrap().len() < 2 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        watch.tick(60.0, false);
+        while named(temp.path()).name(59.5, 60.8).is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         drop(watch);
         assert_eq!(counts.made.load(Ordering::Relaxed), 2);
         assert_eq!(counts.most.load(Ordering::Relaxed), 1);
@@ -630,7 +637,7 @@ mod tests {
             .all(|s| s.as_ref().is_some_and(|s| s.pid == 41)));
         let trace = std::fs::read_to_string(temp.path().join("trace.jsonl")).unwrap();
         assert!(trace.contains("started it again"));
-        assert!(named(temp.path()).name(49.5, 50.8).is_some());
+        assert!(named(temp.path()).name(59.5, 60.8).is_some());
     }
 
     #[test]

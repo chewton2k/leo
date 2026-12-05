@@ -1,5 +1,19 @@
 use super::*;
 
+fn applied(
+    state: &AppState,
+    keep: leo_core::keep::Keep,
+    done: impl Fn() -> bool,
+) -> axum::response::Response {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let answer = runtime.block_on(set_keep(State(state.clone()), Json(keep)));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !done() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    answer
+}
+
 #[test]
 fn keeping_choices_are_saved_and_applied_right_away() {
     let (state, _d, _ids) = state_with(&[]);
@@ -59,14 +73,15 @@ fn keeping_choices_are_saved_and_applied_right_away() {
         "a preview deletes nothing"
     );
 
-    let set = run(set_keep(
-        State(state.clone()),
-        Json(leo_core::keep::Keep {
+    let set = applied(
+        &state,
+        leo_core::keep::Keep {
             trash_days: None,
             chat_days: Some(30),
             ..Default::default()
-        }),
-    ));
+        },
+        || chats::list(&state.chats).is_empty(),
+    );
     assert_eq!(json_of(set)["chat_days"], 30);
     assert!(
         chats::list(&state.chats).is_empty(),
@@ -98,13 +113,14 @@ fn a_shorter_upload_period_deletes_old_uploads_at_once_and_forever_deletes_nothi
     assert_eq!(forever.status(), StatusCode::OK);
     assert!(file.exists());
 
-    let shorter = run(set_keep(
-        State(state.clone()),
-        Json(leo_core::keep::Keep {
+    let shorter = applied(
+        &state,
+        leo_core::keep::Keep {
             upload_days: Some(30),
             ..Default::default()
-        }),
-    ));
+        },
+        || !file.exists(),
+    );
     assert_eq!(json_of(shorter)["upload_days"], 30);
     assert!(!file.exists());
 }

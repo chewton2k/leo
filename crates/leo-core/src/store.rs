@@ -1540,6 +1540,7 @@ impl Store {
                 }
                 let old = crate::paths::contained_path(&self.notes_dir, &previous.path)?;
                 if !is_clean(&old, previous.disk) {
+                    moved |= old != *target;
                     if previous.model != model {
                         moved = true;
                         let copy = self.conflict_copy(note, previous.copy.as_ref())?;
@@ -6536,6 +6537,25 @@ mod tests {
         let copy =
             fs::read_to_string(store.notes_dir.join("Shared (conflict from leo).md")).unwrap();
         assert!(copy.contains("edited here 3"), "{copy}");
+    }
+
+    #[test]
+    fn a_note_in_conflict_that_cannot_take_a_freed_name_is_placed_again_later() {
+        let (mut store, _tmp) = temp_store();
+        let first = store.create_note("Gamma", "one", "").unwrap().id.clone();
+        let second = store.create_note("Gamma", "two", "").unwrap().id.clone();
+        let other = store.create_note("Other", "x", "").unwrap().id.clone();
+        store.save().unwrap();
+        append(&store.notes_dir.join("Gamma (2).md"), "theirs");
+        store.find_note_mut(&second).unwrap().body = "mine".into();
+        store.save().unwrap();
+        store.delete_notes(&[first]);
+        store.save().unwrap();
+        store.find_note_mut(&other).unwrap().body = "y".into();
+        store.save().unwrap();
+        store.find_note_mut(&other).unwrap().body = "z".into();
+        store.save().unwrap();
+        assert!(store.notes_dir.join("Gamma (2).md").exists());
     }
 
     #[test]
