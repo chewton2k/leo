@@ -390,9 +390,9 @@ test('renaming a voice to a name it already shares asks to merge and sends the m
   assert.deepEqual(ui.toasts.at(-1), { message: 'Others 2 is now part of Rowan Ellery in this recording.', bad: false });
 });
 
-test('a lecture shows a paragraph a minute with its time and no speaker row', async () => {
+test('a lecture shows a paragraph per stretch of speech with its time and no speaker row', async () => {
   const rows = [{ id: 'rec-dddddddd', started: '2026-11-04T09:00:00Z', revision: 1, wants: '', speakers: ['Microphone'], points: [],
-    passages: [[1, { start_secs: 2, end_secs: 30, text: 'first', speaker: 'Microphone' }], [2, { start_secs: 40, end_secs: 59, text: 'second', speaker: 'Microphone' }], [3, { start_secs: 61, end_secs: 80, text: 'third', speaker: 'Microphone' }]] }];
+    passages: [[1, { start_secs: 2, end_secs: 30, text: 'first', speaker: 'Microphone' }], [2, { start_secs: 31, end_secs: 59, text: 'second', speaker: 'Microphone' }], [3, { start_secs: 61, end_secs: 80, text: 'third', speaker: 'Microphone' }]] }];
   const ui = screen(engine(rows, 50));
   await ui.context.showRecordingSources();
   assert.equal(ui.rows.length, 2);

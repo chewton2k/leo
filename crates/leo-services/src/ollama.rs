@@ -133,7 +133,7 @@ pub fn view(cfg: &Config) -> Value {
     let machine = machine();
     let best = recommended(catalog(), &machine).map(|entry| entry.name.as_str());
     json!({
-        "installed": running || crate::health::on_path("ollama"),
+        "installed": running || crate::health::ollama_installed(),
         "running": running,
         "memory_bytes": machine.memory_bytes,
         "free_disk_bytes": machine.free_disk_bytes,
@@ -195,6 +195,7 @@ pub fn pull(
         bail!("Ollama isn't running. Open the Ollama app, then try again.");
     }
     let response = reqwest::blocking::Client::builder()
+        .no_proxy()
         .connect_timeout(Duration::from_millis(300))
         .timeout(Duration::from_secs(6 * 60 * 60))
         .build()?

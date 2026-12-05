@@ -50,10 +50,13 @@ Every chat prompt is `Prompt { system, user }`: rules in the system message,
 material in the user message inside `<transcript>`, `<existing_notes>`,
 `<typed_points>` or `<note>` tags, essentials restated after the transcript.
 Always keep: fixing clearly misheard terms, filling gaps from the model's own
-knowledge, and merging typed points. Typed points (`POINTS_RULE`) go into the
-sections they belong to in the user's exact words: no section of their own, no
-times. `long::points_kept` puts back any point the reply lost (85% of its words,
-or the whole point) under `## Your points, as you wrote them`; long recordings
+knowledge, and merging typed points. Typed points (`POINTS_RULE`) are woven into
+the sections they belong to, cleaned up and formatted like the note, said once
+when the recording says the same (2026-12-04, the user's call, replacing the
+exact-words rule): no section of their own, no times. `long::points_kept` puts
+back a point the reply lost (all its numbers, ordinals read as numbers, and half
+its words of four letters or more by their first four letters) under
+`## Your points, as you wrote them`; long recordings
 send each part only its own points (`long::points_for`, each point to exactly one
 part; only a fallback with no AI answer lists them, as `## Key points`). Replies go through `clean_reply` and `split_title_body`. A reply that hits
 `max_tokens` is kept and warned about; a provider's configured `max_tokens`
@@ -79,7 +82,7 @@ never gives up while recording, gives up after `attempts_after_stop` (writes
 fail. `Session::finish` deletes the folder unless a segment failed. Unfinished
 sessions are resumed by the app (`recorder::resume`). `session/stress.rs`
 simulates 3 h and (ignored) 24 h.
-Call tracks (`Manifest.turns`) keep the start and end times of each line (a segment is cut at sentence ends and 0.7 s pauses by the model's word times, a word counted at most 1 s, so one long segment never holds several speakers; or the segment's own times without word times; or, for a model without times or an echo-filtered piece, the piece's first and last speech) in `seg-NNNNN.turns.json` as `[from_ms, to_ms, text]` rows (older `[from_ms, text]` rows still load); `archive` gives one passage per entry, each stamped with its `Passage.turns` id (track, part, start ms on the track's own clock); the call merge keeps one passage per turn (2026-11-22, the orchestrator's call: joining is a display concern; the page groups a speaker's lines and leo-host's `Parts` joins a side's consecutive call turns within 300 s for the writing AI), so the two sides interleave turn by turn.
+Call tracks and Microphone and Screen recordings (`Manifest.turns`, every new recording since 2026-12-04) keep the start and end times of each line (a segment is cut at sentence ends and 0.7 s pauses by the model's word times, a word counted at most 1 s, so one long segment never holds several speakers; or the segment's own times without word times; or, for a model without times or an echo-filtered piece, the piece's first and last speech) in `seg-NNNNN.turns.json` as `[from_ms, to_ms, text]` rows (older `[from_ms, text]` rows still load); `archive` gives one passage per entry (ending at its spoken end, at most the next line's start; a part's last line ends with the part), each stamped with its `Passage.turns` id (track, part, start ms on the track's own clock); the call merge keeps one passage per turn (2026-11-22, the orchestrator's call: joining is a display concern; the page groups a speaker's lines and leo-host's `Parts` joins a speaker's consecutive lines within 300 s for the writing AI, in every recording), so the two sides interleave turn by turn.
 
 Call names (2026-11-22): `Request.names` (the Others track only; `None` in
 `powers()`, the test server and tests) starts `session/call_watch.rs`: a reader
@@ -297,7 +300,9 @@ not ABI-compatible). Filesystem/native work stays outside application mutexes.
 ### Ollama (`ollama.rs`)
 
 leo helps download a model the user picks; it never picks or pulls one by
-itself. `ollama_models.json` is the vendored catalog. `machine()` reads total
+itself. A set model Ollama does not have falls back to the first installed one
+(`choice::ollama_model`: at request time after Ollama's 404 in `openai.rs`, and in
+Settings); loopback clients skip proxies; `health::ollama_installed` also finds the app. `ollama_models.json` is the vendored catalog. `machine()` reads total
 memory and free home-folder disk. `fit` is TooBig when memory needed exceeds
 total by more than 10% or size + 2 GB exceeds free disk; unknown values never
 block; no `recommended` while memory is unknown. `pull` streams loopback

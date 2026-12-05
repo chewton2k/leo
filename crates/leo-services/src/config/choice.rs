@@ -182,11 +182,21 @@ pub fn local_models(cfg: &Config) -> Local {
     }
 }
 
+pub fn ollama_model(configured: Option<&str>, installed: &[String]) -> Option<String> {
+    let bare = |name: &str| name.strip_suffix(":latest").unwrap_or(name).to_string();
+    configured
+        .filter(|set| installed.iter().any(|name| bare(name) == bare(set)))
+        .map(str::to_string)
+        .or_else(|| installed.first().cloned())
+        .or_else(|| configured.map(str::to_string))
+}
+
 pub(crate) fn tags(base_url: &str) -> Vec<String> {
     let root = crate::ollama::root(base_url);
     static CLIENT: std::sync::LazyLock<reqwest::Result<reqwest::blocking::Client>> =
         std::sync::LazyLock::new(|| {
             reqwest::blocking::Client::builder()
+                .no_proxy()
                 .connect_timeout(std::time::Duration::from_millis(300))
                 .timeout(std::time::Duration::from_millis(1500))
                 .build()
@@ -356,6 +366,35 @@ fn implicit_table() -> Table {
 mod tests {
     use super::*;
     use crate::config::secret::MemoryStore;
+
+    #[test]
+    fn ollama_model_keeps_an_installed_one_and_falls_back_to_the_first() {
+        let list = ["llama3.2:latest".to_string(), "gemma3:4b".to_string()];
+        assert_eq!(
+            ollama_model(Some("gemma3:4b"), &list).as_deref(),
+            Some("gemma3:4b")
+        );
+        assert_eq!(
+            ollama_model(Some("llama3.2"), &list).as_deref(),
+            Some("llama3.2")
+        );
+        assert_eq!(
+            ollama_model(Some("llama3.2:latest"), &["llama3.2".to_string()]).as_deref(),
+            Some("llama3.2:latest")
+        );
+        assert_eq!(
+            ollama_model(Some("qwen3:8b"), &list).as_deref(),
+            Some("llama3.2:latest")
+        );
+        assert_eq!(
+            ollama_model(None, &list).as_deref(),
+            Some("llama3.2:latest")
+        );
+        assert_eq!(
+            ollama_model(Some("qwen3:8b"), &[]).as_deref(),
+            Some("qwen3:8b")
+        );
+    }
 
     #[test]
     fn effort_levels_follow_the_program_and_model_and_unset_means_medium() {

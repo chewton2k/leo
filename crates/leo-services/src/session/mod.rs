@@ -1109,7 +1109,11 @@ impl Session {
                                     start_secs: from / 1000,
                                     end_secs: starts
                                         .get(i + 1)
-                                        .map(|ms| ms / 1000)
+                                        .map(|next| {
+                                            spoken_to.map_or(next / 1000, |to| {
+                                                (base + to).div_ceil(1000).min(next / 1000)
+                                            })
+                                        })
                                         .unwrap_or(end)
                                         .max(from / 1000),
                                     text,
@@ -2197,5 +2201,41 @@ mod tests {
             .map(|p| (p.start_secs, p.text.as_str()))
             .collect();
         assert_eq!(spans, [(0, "First part."), (300, "Second part.")]);
+    }
+
+    #[test]
+    fn microphone_lines_end_where_their_speech_ends_and_each_part_keeps_its_end() {
+        let (s, _tmp) = call_track(&["First. Second.", "Third. Last."]);
+        std::fs::write(
+            s.dir.join(turns_name(0)),
+            r#"[[1200,2100,"First."],[4600,9900,"Second."]]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            s.dir.join(turns_name(1)),
+            r#"[[1500,30900,"Third."],[30000,31000,"Last."]]"#,
+        )
+        .unwrap();
+        let passages = s.archive().passages;
+        let lines: Vec<(u64, u64, &str, &str)> = passages
+            .iter()
+            .map(|p| {
+                (
+                    p.start_secs,
+                    p.end_secs,
+                    p.speaker.as_str(),
+                    p.text.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (1, 3, "Microphone", "First."),
+                (4, 300, "Microphone", "Second."),
+                (301, 330, "Microphone", "Third."),
+                (330, 600, "Microphone", "Last."),
+            ]
+        );
     }
 }
