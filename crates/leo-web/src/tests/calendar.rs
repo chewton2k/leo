@@ -354,6 +354,39 @@ fn last_time_is_the_newest_live_note_of_the_series_with_its_open_items() {
     }
 }
 
+#[test]
+fn last_time_carries_a_brief_without_the_quiz_or_code() {
+    let (state, _dir, _ids) = state_with(&[]);
+    let mut store = leo_core::store::Store::load_from(&state.notes_dir).unwrap();
+    let body = "We covered **shortest paths**. Dijkstra came first.\n\n## Dijkstra\n\n- Why do negative edges break it?\n> [!question]- What does it use?\n> A heap.\n```\nwhy?\n```\nIs Bellman-Ford slower?\n\n## Action items\n- [ ] Problem set 4\n\n## Check yourself\nWhat is relaxation?\n";
+    let id = store
+        .create_note("CS163 lecture", body, "")
+        .unwrap()
+        .id
+        .clone();
+    store
+        .find_note_mut(&id)
+        .unwrap()
+        .extra
+        .insert("event".into(), "cs163@x.com".into());
+    store.save().unwrap();
+    let found = json_of(last_time(
+        &state,
+        serde_json::json!({"event": "cs163@x.com"}),
+    ));
+    assert_eq!(found["summary"], "We covered shortest paths.");
+    assert_eq!(
+        found["questions"],
+        serde_json::json!(["Why do negative edges break it?", "Is Bellman-Ford slower?"])
+    );
+    assert_eq!(
+        crate::calendar::brief_line(&found),
+        "Last time: We covered shortest paths.\nYou asked: Why do negative edges break it?\nOpen: Problem set 4"
+    );
+    let bare = serde_json::json!({"title": "Standup", "open": [], "questions": []});
+    assert_eq!(crate::calendar::brief_line(&bare), "Last time: Standup");
+}
+
 fn mentions(state: &AppState, series: &str) -> serde_json::Value {
     json_of(run(crate::calendar::mentions(
         State(state.clone()),
