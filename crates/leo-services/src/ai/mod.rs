@@ -272,7 +272,7 @@ pub fn reads_stay_here(cfg: &Config) -> bool {
     let cloud = provider
         .model
         .as_deref()
-        .is_some_and(|model| model.to_ascii_lowercase().contains("cloud"));
+        .is_some_and(crate::config::choice::ollama_cloud);
     provider.kind == Some(crate::config::provider::ProviderKind::Openai)
         && provider.base_url.as_deref().is_some_and(loopback)
         && !cloud

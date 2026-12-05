@@ -1410,7 +1410,7 @@ compact anchors stay in a separate gutter, never a mascot over the passage.
   recording if you close the window" tip, and Felix's before-start questions under it
   (2026-11-25, the owner's round 2 approval).
 
-- Record warns before Start (`/api/record` `checks` from `Housekeeper::checks`: `speech`, `writing`, `headset`, each cheap, never opening the microphone): the `.rec-checks` rows above Start, which stays enabled; the headset line shows only for Call. A denied microphone (`desktopApp.permissions`, passed to recording.js as `deps.desktop`) says so under the live title with Open System Settings; Call fills an empty "What do you want" with `MEETING_WANTS`.
+- Record warns before Start (`/api/record` `checks` from `Housekeeper::checks`: `speech`, `writing`, `headset`, each cheap, never opening the microphone): the `.rec-checks` rows above Start, which stays enabled; the headset line shows only for Call. A denied microphone (`desktopApp.permissions`, passed to recording.js as `deps.desktop`) says so under the live title with Open System Settings; Call fills an empty "What do you want" with `MEETING_WANTS`, and leaving Call clears it again while it still holds exactly that text and no calendar event is chosen. The before-start Felix questions carry a faint "Ask Felix" label.
 
 - Live transcript (2026-11-21, the user's call): every second only the new words are
   added to the Transcript tab; the words already shown stay put, so a selection and the
@@ -1995,8 +1995,11 @@ overlay below a 490 px panel, and `.chat.slim`
 row directly above the composer. Writing AI providers are logo cards
 (`choiceCards` with an icon, scoped `.providers`); Codex and Claude Code models
 are listed newest release first, then most capable first (the Rust list stays
-cheapest-first: `models.first()` is the quick model); Ollama models largest
-first. Felix activity is a dashboard (period switch, stat tiles, tokens-per-day
+cheapest-first: `models.first()` is the quick model; with Codex chosen the list is what
+Codex's `model/list` answers, else the Rust list); Ollama models largest
+first, an Ollama cloud model (name has `cloud`) priced "Ollama cloud, leaves this computer"
+with the provider card and privacy line saying it leaves the computer, and Claude Code's note
+adding how it was signed in (`signed_in_with`, `plan_login`; 2026-12-04, the user's call). Felix activity is a dashboard (period switch, stat tiles, tokens-per-day
 bars scaled to `faNiceMax` with three labelled gridlines and dates under the bars,
 model and purpose as ranked rows with thin share bars (2026-11-21, the user's call: no donut), Running now, and the chosen period's timing, failures
 and tools under a closed More detail; 24 hours shows hourly bars, 2026-11-09). Models are coloured by maker (2026-11-08, the user's call: `faFamily`, a

@@ -2376,6 +2376,16 @@ pub(crate) async fn chat_reply(
             c.text = format!("{}{}", chat::study_rules_block(), c.text);
         }
     }
+    if body
+        .messages
+        .last()
+        .is_some_and(|t| t.role == "user" && crate::cards::asked_for(&t.text))
+    {
+        user = chat::before_reply(&user, crate::cards::ASKED);
+        if let Some(c) = continued.as_mut() {
+            c.text = chat::before_reply(&c.text, crate::cards::ASKED);
+        }
+    }
     let marking = body
         .mark
         .then(|| body.messages.last().map(|t| t.text.clone()))

@@ -134,8 +134,26 @@ test('bare addresses become links', () => {
 test('fenced code keeps its text and says its language', () => {
   const html = render('```rust\nfn main() { let x = 1 < 2; }\n**no**\n```');
   assert.ok(html.includes('<pre><code class="language-rust">'), html);
-  assert.ok(html.includes('1 &lt; 2'), html);
+  assert.ok(html.includes('<span class="tok-number">1</span> &lt; <span class="tok-number">2</span>'), html);
   assert.ok(html.includes('**no**'), html);
+});
+
+test('code in a named language is coloured, escaped first, and txt or no language stays plain', () => {
+  const tokens = (html) => [...html.matchAll(/<span class="tok-(\w+)">([^<]*)<\/span>/g)].map((m) => `${m[1]}:${m[2]}`);
+  const js = md.colourCode('const a = "x // y"; // it\'s "quoted"\nf(1) <script>alert(1)</script> & b', 'js');
+  assert.deepEqual(tokens(js), ['keyword:const', 'string:&quot;x // y&quot;', 'comment:// it&#39;s &quot;quoted&quot;', 'name:f', 'number:1', 'name:alert', 'number:1']);
+  assert.ok(!/<script|<\/script/.test(js), js);
+  assert.ok(js.includes('&lt;script&gt;') && js.includes('&amp; b'), js);
+  assert.deepEqual(tokens(md.colourCode('x = "never closed\nnext = 2', 'python')), ['string:&quot;never closed', 'number:2']);
+  assert.deepEqual(tokens(md.colourCode('s = \'a\\\'b\' # c', 'ruby')), ["string:&#39;a\\&#39;b&#39;", 'comment:# c']);
+  assert.deepEqual(tokens(md.colourCode('SELECT 1 -- done', 'sql')), ['keyword:SELECT', 'number:1', 'comment:-- done']);
+  assert.deepEqual(tokens(md.colourCode("fn f<'a>(x: &'a str) { 'c' }", 'rust')), ['keyword:fn', "string:&#39;c&#39;"]);
+  assert.equal(md.colourCode('if (a) { "b" } <i>', 'txt'), 'if (a) { &quot;b&quot; } &lt;i&gt;');
+  assert.ok(!render('```\nconst a = 1\n```').includes('tok-'));
+  assert.ok(!render('```txt\nconst a = 1\n```').includes('tok-'));
+  assert.ok(render('```js\nconst a = 1\n```').includes('<span class="tok-keyword">const</span>'));
+  const long = 'let a = 1;\n'.repeat(5000);
+  assert.equal(md.colourCode(long, 'js'), long);
 });
 
 test('checkbox numbers match the ones leo ticks', () => {
@@ -436,7 +454,7 @@ test('unequal rule dashes size the columns on the note page only', () => {
 
 test('the note page alone labels code with its language and offers Copy without adding text', () => {
   const html = render('```python\nprint(1 < 2)\n```\n\n```\nplain\n```', { noteTools: true });
-  assert.ok(html.startsWith('<div class="code" data-lang="python" data-name="Python"><pre><code class="language-python">print(1 &lt; 2)</code></pre><button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg'), html);
+  assert.ok(html.startsWith('<div class="code" data-lang="python" data-name="Python"><pre><code class="language-python"><span class="tok-name">print</span>(<span class="tok-number">1</span> &lt; <span class="tok-number">2</span>)</code></pre><button type="button" class="code-copy" aria-label="Copy code" title="Copy code"><svg'), html);
   assert.ok(html.includes('<div class="code"><pre><code>plain</code></pre><button'), html);
   assert.ok(html.includes('<button type="button" class="code-lang" data-name="Python" aria-label="Language: Python" title="Language"></button></div>'), html);
   assert.ok(html.includes('<button type="button" class="code-lang" aria-label="Language: plain text" title="Language"></button></div>'), html);
@@ -445,7 +463,7 @@ test('the note page alone labels code with its language and offers Copy without 
 
 test('without the note page option every other reader gets the same markup as before', () => {
   const body = '| a | n |\n|---|---|\n| x | 1 |\n| y | 2.5 |\n\n```js\nlet a = 1;\n```\n\n> quote';
-  assert.equal(render(body), '<div class="table"><table><thead><tr><th>a</th><th>n</th></tr></thead><tbody><tr><td>x</td><td>1</td></tr><tr><td>y</td><td>2.5</td></tr></tbody></table></div><pre><code class="language-js">let a = 1;</code></pre><blockquote><p>quote</p></blockquote>');
+  assert.equal(render(body), '<div class="table"><table><thead><tr><th>a</th><th>n</th></tr></thead><tbody><tr><td>x</td><td>1</td></tr><tr><td>y</td><td>2.5</td></tr></tbody></table></div><pre><code class="language-js"><span class="tok-keyword">let</span> a = <span class="tok-number">1</span>;</code></pre><blockquote><p>quote</p></blockquote>');
   assert.equal(render(body, { noteTools: false }), render(body));
 });
 

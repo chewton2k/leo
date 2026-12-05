@@ -647,15 +647,29 @@ pub fn structure_recording(
     }
 }
 
-const KEPT_WORDS: f32 = 0.85;
+const KEPT_WORDS: f32 = 0.5;
 pub const OWN_WORDS: &str = "## Your points, as you wrote them";
 
 fn plain_words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
-        .map(str::to_string)
+        .map(|w| {
+            let digits = w.trim_end_matches(char::is_alphabetic);
+            match w.strip_prefix(digits) {
+                Some("st" | "nd" | "rd" | "th")
+                    if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) =>
+                {
+                    digits.to_string()
+                }
+                _ => w.to_string(),
+            }
+        })
         .collect()
+}
+
+fn stem(word: &str) -> String {
+    word.chars().take(4).collect()
 }
 
 fn point_kept(
@@ -667,14 +681,32 @@ fn point_kept(
     if words.is_empty() || body_flat.contains(&words.join(" ")) {
         return true;
     }
-    let found = words.iter().filter(|w| body_words.contains(*w)).count();
-    found as f32 / words.len() as f32 >= KEPT_WORDS
+    let (numbers, rest): (Vec<&String>, Vec<&String>) = words
+        .iter()
+        .partition(|w| w.chars().any(|c| c.is_ascii_digit()));
+    let long: Vec<&String> = rest
+        .iter()
+        .copied()
+        .filter(|w| w.chars().count() >= 4)
+        .collect();
+    if !numbers.iter().all(|n| body_words.contains(*n)) {
+        return false;
+    }
+    if long.is_empty() {
+        return !numbers.is_empty() || rest.iter().all(|w| body_words.contains(*w));
+    }
+    let found = long
+        .iter()
+        .filter(|w| body_words.contains(&stem(w)))
+        .count();
+    found as f32 / long.len() as f32 >= KEPT_WORDS
 }
 
 pub fn points_kept(body: String, points: &[Jotted]) -> String {
     let body_list = plain_words(&body);
     let body_flat = body_list.join(" ");
-    let body_words: std::collections::HashSet<String> = body_list.into_iter().collect();
+    let body_words: std::collections::HashSet<String> =
+        body_list.into_iter().flat_map(|w| [stem(&w), w]).collect();
     let lost: Vec<&str> = points
         .iter()
         .map(|p| p.text.trim())
@@ -765,7 +797,7 @@ mod tests {
     }
 
     #[test]
-    fn typed_points_survive_word_for_word_and_a_lost_one_is_put_back() {
+    fn typed_points_kept_in_other_words_are_not_repeated_and_a_lost_one_is_put_back() {
         let points = vec![
             Jotted {
                 at_secs: 5,
@@ -794,14 +826,36 @@ mod tests {
             "nothing is added twice"
         );
         assert_eq!(points_kept(body.clone(), &[]), body);
+        let dates = vec![
+            Jotted {
+                at_secs: 5,
+                text: "start June 14th".into(),
+            },
+            Jotted {
+                at_secs: 9,
+                text: "september 17 end date".into(),
+            },
+        ];
+        let woven = "## Internship dates and office\n- The agreed dates are Monday, June 14, 2027, through Friday, September 17, 2027.".to_string();
+        assert_eq!(
+            points_kept(woven.clone(), &dates),
+            woven,
+            "a point woven in with the recording is not repeated"
+        );
+        let moved =
+            "## Internship dates\n- Starts June 15, 2027, ends September 17, 2027.".to_string();
+        assert!(
+            points_kept(moved, &dates).ends_with(&format!("{OWN_WORDS}\n\n- start June 14th\n")),
+            "a point whose number is missing is put back"
+        );
         assert!(chat::build_structure_prompt_with("words", &points)
             .system
-            .contains("in the listener's exact words"));
+            .contains("write it once"));
     }
 
     #[test]
     #[ignore = "asks the real writing AI set up in LEO_HOME"]
-    fn the_real_writing_ai_keeps_typed_points_word_for_word() {
+    fn the_real_writing_ai_keeps_what_typed_points_say() {
         let transcript = "Okay so today we're doing shortest paths. Dijkstra's algorithm keeps a priority queue of vertices keyed by their tentative distance, and each time it pulls out the closest one and relaxes its edges. Now this only works when edges are non negative, because once a vertex is settled we never look at it again. With a negative edge you could find a cheaper path later and Dijkstra would miss it, so you'd use Bellman-Ford instead, which relaxes every edge V minus one times. For the midterm, it's closed book. Running time with a binary heap is O of E log V. There's a fancier heap, the Fibonacci heap, that gets it down to E plus V log V.";
         let points = vec![
             Jotted {
@@ -824,15 +878,11 @@ mod tests {
         .expect("the writing AI answered")
         .value;
         println!("{reply}");
-        let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
-        let body = flat(&reply);
-        let missing: Vec<&str> = points
-            .iter()
-            .map(|p| p.text.as_str())
-            .filter(|t| !body.contains(&flat(t)))
-            .collect();
-        println!("MISSING {missing:?}");
-        assert!(missing.is_empty(), "reworded or dropped: {missing:?}");
+        assert_eq!(
+            points_kept(reply.clone(), &points),
+            reply,
+            "a point was dropped"
+        );
     }
 
     #[test]

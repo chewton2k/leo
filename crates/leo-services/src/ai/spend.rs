@@ -36,7 +36,7 @@ pub fn answered(cfg: &Config, provider: &str, spent: Spent) -> Answered {
     let local = pc
         .and_then(|p| p.base_url.as_deref())
         .is_some_and(crate::ai::loopback)
-        && !model.to_ascii_lowercase().contains("cloud");
+        && !crate::config::choice::ollama_cloud(model);
     let cost = (local && !plan).then_some(0.0);
     Answered {
         by: choice.map_or_else(|| provider.to_string(), |c| c.name.to_string()),

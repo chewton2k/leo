@@ -192,6 +192,16 @@ const actions = {
       el.disabled = false;
     }
   },
+  'daily-note': async (el) => {
+    el.disabled = true;
+    try {
+      const note = await api('/api/notes', { method: 'POST', body: { title: S.dayKey(new Date()), body: '', directory: '', reuse: true } });
+      closeSheet(true);
+      go(noteHash(note.id));
+    } finally {
+      el.disabled = false;
+    }
+  },
   'search-retry': (el) => showSearch(el.dataset.query),
   'search-more': showMore,
   'new-folder': newFolder,

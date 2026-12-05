@@ -36,6 +36,10 @@ const MIC_STOPPED: &str = "The microphone stopped. Leo pasted what it heard.";
 const MIC_STOPPED_EARLY: &str = "The microphone stopped before anything was heard.";
 const SILENCE: &str = "The microphone sent only silence. Check that it isn't muted, or choose another in Dictation settings.";
 const NOTHING_HEARD: &str = "Nothing heard";
+const NOTHING_PASTED: &str = "Nothing pasted";
+const ECHOED: &str = "Nothing was pasted: leo heard only your custom words read back.";
+const DEFAULT_MICROPHONE: &str =
+    "The chosen microphone was not found, so leo used the default one.";
 const NOTHING: &str = "Nothing was heard. Check the microphone in Dictation settings.";
 const CHECK_PASTE: &str = "Check the paste";
 const WITHOUT_AI: &str = "Pasted without AI writing";
@@ -428,6 +432,7 @@ impl Dictation {
     ) -> Result<Finish> {
         let _awake = leo_services::session::awake::Awake::recording();
         let _reservation = engine().dictation();
+        leo_services::speech::engine::take_echo_dropped();
         let app = (settings.writing != Writing::Off)
             .then(crate::permissions::frontmost_app)
             .flatten();
@@ -661,7 +666,8 @@ impl Dictation {
             text.clone()
         });
         if !leo_services::dictation::text::meaningful(&text) {
-            return Ok(outcome(None, None, stopped, signal));
+            let echoed = leo_services::speech::engine::take_echo_dropped();
+            return Ok(outcome(None, None, stopped, signal, echoed));
         }
         let mut fallback = None;
         let text = if settings.writing == Writing::Off {
@@ -713,7 +719,10 @@ impl Dictation {
         })
         .map_err(anyhow::Error::msg)?;
         timing();
-        Ok(outcome(Some(pasted), fallback, stopped, signal))
+        Ok(with_default_microphone(
+            outcome(Some(pasted), fallback, stopped, signal, false),
+            mic.as_ref().is_some_and(|mic| mic.fell_back),
+        ))
     }
 }
 impl Dictation {
@@ -855,10 +864,12 @@ fn outcome(
     fallback: Option<&'static str>,
     stopped: bool,
     signal: bool,
+    echoed: bool,
 ) -> Finish {
     use crate::clipboard::Pasted;
     match (pasted, fallback) {
         (None, _) if stopped => Finish::Problem(MIC_STOPPED_EARLY.into()),
+        (None, _) if echoed => Finish::Notice(NOTHING_PASTED, ECHOED.into()),
         (None, _) if !signal => Finish::Notice(MICROPHONE, SILENCE.into()),
         (None, _) => Finish::Notice(NOTHING_HEARD, NOTHING.into()),
         (Some(Pasted::Manual(message)), _) => Finish::Problem(message),
@@ -869,6 +880,12 @@ fn outcome(
         (Some(Pasted::Done), None) if stopped => Finish::Notice(MICROPHONE, MIC_STOPPED.into()),
         (Some(Pasted::Done), Some(reason)) => Finish::Notice(WITHOUT_AI, reason.into()),
         (Some(Pasted::Done), None) => Finish::Done,
+    }
+}
+fn with_default_microphone(finish: Finish, fell_back: bool) -> Finish {
+    match finish {
+        Finish::Done if fell_back => Finish::Notice(MICROPHONE, DEFAULT_MICROPHONE.into()),
+        finish => finish,
     }
 }
 fn cancelled(error: &anyhow::Error) -> bool {
@@ -967,37 +984,63 @@ mod tests {
     #[test]
     fn every_ending_has_its_message() {
         assert_eq!(
-            outcome(None, None, true, true),
+            outcome(None, None, true, true, false),
             Finish::Problem(MIC_STOPPED_EARLY.into())
         );
         assert_eq!(
-            outcome(None, None, false, false),
+            outcome(None, None, false, false, false),
             Finish::Notice(MICROPHONE, SILENCE.into())
         );
         assert_eq!(
-            outcome(None, Some("x"), false, true),
+            outcome(None, Some("x"), false, true, false),
             Finish::Notice(NOTHING_HEARD, NOTHING.into())
         );
         assert_eq!(
-            outcome(Some(Pasted::Manual("m".into())), None, true, true),
+            outcome(Some(Pasted::Manual("m".into())), None, true, true, false),
             Finish::Problem("m".into())
         );
         assert_eq!(
-            outcome(Some(Pasted::Unsure("u".into())), Some("x"), true, true),
+            outcome(
+                Some(Pasted::Unsure("u".into())),
+                Some("x"),
+                true,
+                true,
+                false
+            ),
             Finish::Notice(CHECK_PASTE, "u".into())
         );
         assert_eq!(
-            outcome(Some(Pasted::Done), Some("x"), true, true),
+            outcome(Some(Pasted::Done), Some("x"), true, true, false),
             Finish::Notice(MICROPHONE, format!("{MIC_STOPPED} x"))
         );
         assert_eq!(
-            outcome(Some(Pasted::Done), None, true, true),
+            outcome(Some(Pasted::Done), None, true, true, false),
             Finish::Notice(MICROPHONE, MIC_STOPPED.into())
         );
         assert_eq!(
-            outcome(Some(Pasted::Done), Some("x"), false, false),
+            outcome(Some(Pasted::Done), Some("x"), false, false, false),
             Finish::Notice(WITHOUT_AI, "x".into())
         );
-        assert_eq!(outcome(Some(Pasted::Done), None, false, true), Finish::Done);
+        assert_eq!(
+            outcome(None, None, false, true, true),
+            Finish::Notice(NOTHING_PASTED, ECHOED.into())
+        );
+        assert_eq!(
+            outcome(None, None, true, true, true),
+            Finish::Problem(MIC_STOPPED_EARLY.into())
+        );
+        assert_eq!(
+            outcome(Some(Pasted::Done), None, false, true, false),
+            Finish::Done
+        );
+        assert_eq!(
+            with_default_microphone(Finish::Done, true),
+            Finish::Notice(MICROPHONE, DEFAULT_MICROPHONE.into())
+        );
+        assert_eq!(with_default_microphone(Finish::Done, false), Finish::Done);
+        assert_eq!(
+            with_default_microphone(Finish::Problem("m".into()), true),
+            Finish::Problem("m".into())
+        );
     }
 }

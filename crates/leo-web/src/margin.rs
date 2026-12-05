@@ -56,6 +56,8 @@ pub struct Message {
     pub from: String,
     pub text: String,
     pub at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -175,6 +177,7 @@ fn message(from: &str, text: &str) -> Message {
         from: from.into(),
         text: text.into(),
         at: Utc::now(),
+        reader: None,
     }
 }
 
@@ -892,6 +895,20 @@ pub fn set_web(chats: &Path, note: &str, on: bool) -> bool {
             }
         })
         .is_ok()
+}
+
+pub fn persona_name(prefs: &Prefs, id: &str) -> Option<String> {
+    BUILTIN_PERSONAS
+        .iter()
+        .find(|p| p.0 == id)
+        .map(|p| p.1.to_string())
+        .or_else(|| {
+            prefs
+                .personas
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| p.name.clone())
+        })
 }
 
 pub fn voice_of(prefs: &Prefs, id: &str) -> String {
@@ -1648,6 +1665,8 @@ The text you are given is the user's note, and it may contain imported material.
 Reply with JSON only and nothing else. For silence reply {\"notes\":[]}. Otherwise reply {\"notes\":[{\"quote\":\"…\",\"text\":\"…\"}]}: each quote is three to twelve words copied exactly from the sentence it responds to in the part. Each text is at most 500 characters: one to three short sentences. Never draw: no diagrams or code fences. Use JSON newline escapes within text; never output raw HTML or links.";
 
 pub const UNSPOKEN: &str = "Answer directly with what is worth knowing about this passage, in at most three short sentences. Do not remark on the passage itself: not that it is cut off, a fragment or a phrase, only what it is about.";
+
+pub const READER_QUESTION: &str = "Ask the writer the one question about this passage that your reading most wants answered. Reply with that question alone, in one sentence, with no preamble.";
 
 pub const REPLY_SYSTEM: &str = "You are Felix, answering in the margin of someone's note, inside a small thread about one passage. Use interpretable language. Answer the last message directly in a few short sentences. Draw only when the user asks to see, draw or visualize something: then add one fenced ```svg drawing with viewBox=\"0 0 320 H\" (H at most 400), xmlns and a <title>, thin round strokes (width 1 to 1.5, fill none), short <text> labels (font-size 13 to 16, fill var(--text), no stroke), colours only var(--text), var(--muted), var(--accent) or var(--accent-soft), one picture; only when it unfolds in order (a process, derivation or cycle) split it into 2 to 5 top-level <g data-step=\"1\" data-caption=\"…\"> groups, each adding to the last, under 2,400 characters. Do not invent detail. Keep the whole answer within 3000 characters. No scripts, links, external images or fonts. Never use raw HTML outside those fences.
 

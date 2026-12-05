@@ -503,12 +503,21 @@ fn run_options(selected: &Selected, words: &[String], supports_vocabulary: bool)
     }
 }
 
-fn without_echo(text: String, vocabulary: &[String]) -> String {
+static ECHO_DROPPED: AtomicBool = AtomicBool::new(false);
+
+pub fn take_echo_dropped() -> bool {
+    ECHO_DROPPED.swap(false, Ordering::AcqRel)
+}
+
+fn without_echo(text: String, vocabulary: &[String], dictation: bool) -> String {
     if vocabulary.is_empty() {
-        text
-    } else {
-        crate::dictation::text::strip_vocabulary_echo(&text, vocabulary)
+        return text;
     }
+    let kept = crate::dictation::text::strip_vocabulary_echo(&text, vocabulary);
+    if dictation && kept.is_empty() && crate::dictation::text::meaningful(&text) {
+        ECHO_DROPPED.store(true, Ordering::Release);
+    }
+    kept
 }
 
 pub struct DictationStream {
@@ -888,6 +897,7 @@ fn run(
                                 .map(|f| f.text.full)
                                 .unwrap_or_default(),
                             &echo,
+                            true,
                         ))
                     })();
                     *lock(&serving) = false;
@@ -982,7 +992,11 @@ fn run(
                     let heard = supervisor.transcribe_since(mark, pcm, run);
                     *lock(&serving) = false;
                     let heard = heard?;
-                    let filtered = without_echo(heard.text.clone(), &echo);
+                    let filtered = without_echo(
+                        heard.text.clone(),
+                        &echo,
+                        job.priority == Priority::Dictation,
+                    );
                     job.timed
                         .extend(timed_of(&heard, &filtered, start, (onset, offset)));
                     job.text.push(filtered);
@@ -1637,11 +1651,14 @@ mod option_tests {
     fn an_echo_is_stripped_only_from_runs_that_were_given_vocabulary() {
         let list = ["OpenWhispr", "Parakeet", "Alcahest"].map(String::from);
         let echo = "OpenWhispr, Parakeet, Alcahest".to_string();
-        assert_eq!(without_echo(echo.clone(), &list), "");
-        assert_eq!(without_echo(echo.clone(), &[]), echo);
+        assert_eq!(without_echo(echo.clone(), &list, false), "");
+        assert!(!take_echo_dropped());
+        assert_eq!(without_echo(echo.clone(), &list, true), "");
+        assert!(take_echo_dropped());
+        assert_eq!(without_echo(echo.clone(), &[], true), echo);
         let names = ["Leo", "Felix", "Claude", "Codex"].map(String::from);
         assert_eq!(
-            without_echo("Leo Felix Claude".into(), &names),
+            without_echo("Leo Felix Claude".into(), &names, true),
             "Leo Felix Claude"
         );
     }

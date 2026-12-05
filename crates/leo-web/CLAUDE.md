@@ -85,7 +85,7 @@ directory with `keep()` just to pass its path to a fixture.
   chat-save, import, picture, preferences and dictation routes keep their own limits.
 - Page CSP: no inline JS (`script-src 'self'`), `data:` images, `frame-src
   'self'` (original viewer), `font-src 'self'` (KaTeX and the bundled
-  fonts). Mermaid 11.17.2, KaTeX 0.16.47, CodeMirror parsers and the latin
+  fonts). Mermaid 11.17.2, KaTeX 0.16.47 and the latin
   variable fonts Instrument Sans (note titles and text, `--writing-font`, roman and italic) and
   Newsreader (Felix's margin voice, `--voice`, roman and italic; SIL OFL,
   @fontsource-variable 5.3.0) are vendored under `web/vendor/` (served
@@ -230,7 +230,7 @@ Decided: one app, window only (2026-10-31).
   and a code block's Copy once it copied; `.writing` writes it on with `tick-write`.
 - Dropdowns: a `<select>` inside `.select-control`; select-menu.js turns every
   one into the app's menu (not under forced colours), keeping id, value and
-  `change`. Do not hand-build list menus.
+  `change`; a menu of more than 8 options gets a Filter field at its top. Do not hand-build list menus.
 - Text fields: `.field` (icon-led, sheets) or `.set-input` (Settings rows).
   Folder/Title/What do you want: `noteFields()` (uploads.js) in the upload
   sheet; the Record page draws the folder list (`folderOptions`) in a chip.
@@ -649,7 +649,7 @@ Decided: the owner's motion list (2026-11-06); only quick functional motion.
   `scroller`); `active` keeps body-focused keys, Select all and pastes in the focused pane. The pane
   clicked or focused last (`usePane`, capture `pointerdown`/`focusin`) is `state.session`,
   `marginPage`, Felix's note and the window title; an open chat keeps its messages. The divider is
-  `leoPaneResize` (`leo-beside-width`, 380 px each side, double-click halves, arrows) and the width
+  `leoPaneResize` (`leo-beside-width`, 380 px each side, double-click halves, arrows; a drag applies the latest width once per animation frame, so the window `resize` it raises fires at most once per frame) and the width
   control while split; `SPLIT_ROOM` (760) applies only while split: opening the split or Felix folds
   the explorer to its rail while the room is short (unfolding it then opens the narrow-window drawer,
   `side-drawer`, over both panes), and a window with less room closes beside ("Not enough room for two
@@ -706,6 +706,26 @@ when the counts differ, with normal table layout. `/table` opens Columns and Row
 header row, never inside a list or quote, with blank lines around. A note-page code block has a
 Language button beside Copy (`.code-lang`, no text node) that rewrites the fence's language from a
 searchable list (`markdown.CODE_LANGUAGES`); the label shows the language's name (`cpp` reads C++).
+Code colour (2026-12-04, the user's call: leo's own tokenizer, no library): `markdown.colourCode`
+colours a fenced block's comments, strings, numbers, keywords (one set shared by the common languages;
+SQL ignores case) and names before `(` as `span.tok-comment|string|number|keyword|name`, escaping every
+piece. It runs only for a language in `CODE_FAMILY` (`//`/`/* */`, `#`, `--`; Rust's `'` is a character
+only), in one pass, and not past `CODE_COLOUR_MOST` (50,000 characters); no language, `txt`, Mermaid,
+SVG and unknown languages stay plain. Every reader of `md.render` gets it (note, chat, margin,
+previews); an open block is its raw lines in the textarea, uncoloured. Colours are `--code-comment`,
+`--code-string`, `--code-number`, `--code-keyword`, `--code-name` per theme (print repeats the light
+ones), each at least 4.5:1 on `--code-bg` (`tokens.test.js`); no blue, Felix's colour.
+
+Linked mentions and today's note (2026-12-04, the user's call). Under a note, above Related notes,
+`#mentions` lists every note whose text has `[[Its title]]` (any `|label` or `#section`, case ignored),
+titled "Linked mentions · N", each row opening that note; it is hidden when there are none, and only
+the note a link resolves to (`Titles::exact`) shows it. `GET /api/notes/{id}/related` returns them as
+`mentions`; `Titles::linking` keeps one link table in memory, filled once and then updated only for
+the notes `Store::changes_since` names, so no note text is read again when nothing changed. The
+explorer's calendar button beside New note opens today's note: `POST /api/notes` with `reuse: true` and
+the local day as its title (`2026-12-04`, `leoSchedule.dayKey`) opens the note with that exact title,
+the top level's first, else in any folder, and creates one at the top level only when none exists. A
+renamed daily note is no longer today's note, so the next click makes a new one.
 
 Decided: Obsidian-style live preview, nothing jumps when a line opens
 (2026-11-02); `/` quick menu writes plain Markdown (2026-11-09); tags are not
@@ -744,6 +764,7 @@ read (root CLAUDE.md, 2026-11-17).
   last reply/new message can continue. Automatic note retrieval is separate from
   warm capacity: reducing excerpts must not evict a long conversation early.
 - What Felix remembers (2026-11-30, the user's call): leo.db `felix_memory(id, line, made)` (no `VERSION` change; local, never in an export), any number of lines of any length, in `memory.rs`; `/api/memory` GET `{lines, reads: 2000}`, POST (201), PATCH `{id}` (404 unknown) and DELETE (204); an empty line or one equal to another ignoring case and spacing is 400. `memory::prompt_block` keeps the lines in order (newlines in a line flattened to spaces) within the first `MEMORY_READ_CHARS` (2,000); the last line that does not fit is cut with "…" and the rest are counted ("(N more not shown here.)"); `chat::prompt_material` adds it to the chat's system prompt after `STUDY_FIRST`, inside `<what_the_user_asked_you_to_remember_{fence}>` (`chat::fence()`, so a line cannot close the tag), never to margin reads or Quick Leo. The warm key holds `memory::hash`, so an edit starts a fresh session. Suggestions (2026-12-04, the user's call): the `remember` tool is a suggestion: one per answer (`Desk.suggested`), always a card shown as "Felix suggests remembering: <line>" with Keep and Dismiss (Settings → Memory lists the open ones with the same buttons, `chat.suggestions()`/`chat.decide`); `memory::private` (word and stem list) refuses a private line and a saved line is refused; the page ignores a line the chat already dismissed (`declined`).
+- Flashcards (2026-12-04, the user's call: "leo can create flashcards in the chat if prompted, we should not make flashcards automatically"): made only when the user's message asks for them (`cards::asked_for`: "flashcard"/"flash card", or "card(s)" with "due" or "review"); only then does `cards::ASKED` go before `<today>` in that message's prompt (and a warm follow-up's), telling Felix to write one ```flashcards block of `Q:`/`A:` lines, or a block holding only `due` to review. A fenced block rather than a tool, so every writer (tool-calling or not) works and the tool manual is unchanged. chat.js `flashDecks` reads the blocks of a finished reply (markdown.js `cards` option leaves them out of the prose) and shows each as a `.quiz-card.flash-card` deck after the answer: the front is a button (tap or Space flips), then Again/Hard/Good/Easy POST `/api/cards/grade {front, back, grade}`; a `due` block GETs `/api/cards/due`. leo.db `felix_cards(id, front, back, days, ease, lapses, due, made)` (id = SHA-256 of front and back; no `VERSION` change; local, never in note files or an export) holds a card from its first grade. `cards::next` is leo's own small rule: Again 10 minutes, Hard max(1 day, days × 1.2), Good max(Hard + 1, days × ease), Easy max(Good + 1, days × ease × 1.3); ease starts 2.5, Again −0.2, Hard −0.15, Easy +0.15, never under 1.3. No page, rail icon or automatic cards.
 - Idle compaction: 30 s before that lifetime ends (`warm::compact_after`, sent
   as `compact_after` on each answer's `done` line; ten minutes, `COMPACT_IDLE_MS`,
   for providers without a known cache, 2026-11-21, the user's call) the page POSTs
@@ -1097,8 +1118,14 @@ Felix (2026-10-19).
   1,000 characters when answering, as the toolbar and reply area indicate.
   Read-along and `add_margin_note` still use `MOST_QUOTE` (600) for model-chosen
   anchors. The selection toolbar (`passages.js`) has Felix this
-  (fixed ⌘↵/Ctrl+Enter), Ask Felix and Visualize; the two quick ones are asks
-  with a preset question (`ASK_PRESETS`). It opens in the right margin beside the
+  (fixed ⌘↵/Ctrl+Enter), Ask Felix, Visualize and Ask every reader; the two quick ones are asks
+  with a preset question (`ASK_PRESETS`). Ask every reader (2026-12-04, the user's call) asks each reader in
+  `marginPrefs.personas` for one question about the passage, two at a time (`READERS_AT_ONCE`): one POST
+  `.../threads` each with `reader` (the persona id; 400 `persona` when unknown), read through `Powers.toolless`
+  (`READER_QUESTION` in that reader's voice and the note's instruction, `READ_TOKENS`, `READ_LIMIT`, a foreground
+  slot) and saved as an ordinary ask whose Felix message carries `reader` (the reader's name, shown as the note's
+  label). Each waits as a placeholder in `marginPage.asking` (never in `threads`, never opened, never sent to the
+  server) with the usual pending blot; a failure stays on its own placeholder until clicked away. It opens in the right margin beside the
   selection when the layout has one (`.ask-float.beside`), else above the selection (below
   its last word when there is no room above; 2026-11-21, the user's call); `marginDraw` places it
   again whenever the margin layout changes, so a resize never leaves it beside a margin that is gone. A scroll hides it only when it moves the note's text (the page, a scroller around `#doc` or one inside it); the explorer, the margin or the other pane scrolling leaves it (2026-11-28).
@@ -1132,7 +1159,9 @@ Felix (2026-10-19).
   first paragraph (`margin::voiced`, `margin::instructed`), so the safety and
   format rules come last. The eight custom persona slots use engine-made IDs
   and keep full names and instructions. Per-note instructions are kept whole.
-  Persona names are UI labels. Felix reads the first 500 characters of each
+  Persona names are UI labels. The note's instruction box shows stance chips (`STANCES`
+  in core.js: Be blunt, Ask me questions, Check the facts, Just listen; 2026-12-04, the user's call) that fill and
+  save the instruction in one tap (tapping the pressed one clears it); the box saves when focus leaves it. Felix reads the first 500 characters of each
   instruction and the first 1,000 of a new margin question or reply. The boxes
   use the shared `data-reads` hint. `margin-notes.js` owns `updateReadHint` and
   the delegated listener in `uploads.js` uses it when available. `core.js` keeps
@@ -1224,8 +1253,8 @@ notes (2026-11-08); one note per sentence (2026-11-09); no lost-place box
   untimed): each side's whole text is aligned word by word with what it said before, so a rewrite keeps
   every word in its own turn; new words go on in the side's latest turn until their sentence ends or the
   other side has said 12 words, then begin a new one. `transcript` is the same turns as `You: …` /
-  `Others: …` lines. Microphone and screen recordings stay plain text, since their speaker labels exist
-  only once saved.
+  `Others: …` lines. Microphone and screen recordings are plain text in paragraphs: a break after the first sentence end
+  once a paragraph holds 45 words, kept in `s.liveBreaks` across a trimmed head so `tailMerge` keeps its prefix.
 - Record page (2026-11-22, the owner's call: lectures and meetings share it; speaker UI only
   where speaker data exists; Start and the live controls stay red). Before Start: the title
   field first (`#rec-title`, note-title type, "Untitled recording"), then the event and folder
@@ -1266,7 +1295,7 @@ notes (2026-11-08); one note per sentence (2026-11-09); no lost-place box
   shown); Find in transcript (the server's matches and the page's row filter); `transcriptFlow`
   (recording.js) groups a page: with speakers (`speakersOf(head.speakers)`, not `Microphone`,
   `Computer audio` or empty) one turn per run of a speaker (tone dot, name, time once), else a
-  paragraph a minute with its time; typed points sit at their time as "Your point · …"; a run of
+  paragraph with its time, a new one after a 2 s gap between lines or once it has run 60 s (an older 5-minute passage is its own paragraph); typed points sit at their time as "Your point · …"; a run of
   passages with `echo: true` (missing is false) folds into "Hidden: N echo lines · Show"; the fold keeps its own speaker (`who`) and shows it as "You · echo", and `sourceMatch` opens a fold (`showEcho`) before scrolling to a match inside it. Tones
   come from `head.speakers` order (`toneOf`: You in ink, others `--hue-0`, `-1`, `-4`, …), so
   paging never recolours. The transcript only shows (2026-11-26, the owner's call): each line is a

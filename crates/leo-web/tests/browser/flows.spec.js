@@ -697,6 +697,40 @@ test.describe('diagrams', () => {
   });
 });
 
+test('flashcards Felix writes flip and grade in the chat, and due cards come back when asked', async ({ page }) => {
+  const made = 'Here are your cards.\n\n```flashcards\nQ: What does BFS use?\nA: A queue.\n\nQ: What does DFS use?\nA: A stack.\n```\n';
+  const due = 'Here are the ones that are due.\n\n```flashcards\ndue\n```\n';
+  const replies = [made, due];
+  await page.route('**/api/chat', (route) => route.fulfill({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: [{ sources: [] }, ...replies.shift().match(/[\s\S]{1,9}/g).map((t) => ({ t })), { done: true }].map((l) => JSON.stringify(l)).join('\n') + '\n' }));
+  const graded = [];
+  page.on('request', (r) => { if (r.url().endsWith('/api/cards/grade')) graded.push(r.postDataJSON()); });
+  await page.goto('/');
+  await page.locator('#chat-toggle').click();
+  await page.locator('#chat-input').fill('Make me flashcards on graph search');
+  await page.locator('#chat-input').press('Enter');
+  const card = page.locator('#chat .msg.leo .flash-card');
+  await expect(card.locator('.quiz-kind')).toHaveText('Flashcards · 1 of 2');
+  await expect(page.locator('#chat .msg.leo pre')).toHaveCount(0);
+  await expect(page.locator('#chat .msg.leo .prose').first()).toHaveText('Here are your cards.');
+  await card.getByRole('button', { name: 'What does BFS use?' }).click();
+  await expect(card.locator('.flash-back')).toHaveText('A queue.');
+  await card.getByRole('button', { name: 'Again' }).click();
+  await expect(card.locator('.quiz-kind')).toHaveText('Flashcards · 2 of 2');
+  await expect(card.getByRole('button', { name: 'What does DFS use?' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(card.locator('.flash-back')).toHaveText('A stack.');
+  await card.getByRole('button', { name: 'Easy' }).click();
+  await expect(card).toContainText('Done.');
+  expect(graded).toEqual([{ front: 'What does BFS use?', back: 'A queue.', grade: 'again' }, { front: 'What does DFS use?', back: 'A stack.', grade: 'easy' }]);
+  expect((await (await page.request.get('/api/cards/due')).json()).cards).toEqual([]);
+  await page.route('**/api/cards/due', (route) => route.fulfill({ json: { cards: [{ front: 'What does BFS use?', back: 'A queue.' }] } }));
+  await page.locator('#chat-input').fill('Review my due cards');
+  await page.locator('#chat-input').press('Enter');
+  const again = page.locator('#chat .msg.leo .flash-card').last();
+  await expect(again.locator('.quiz-kind')).toHaveText('Flashcards · 1 of 1');
+  await expect(again.getByRole('button', { name: 'What does BFS use?' })).toBeVisible();
+});
+
 test('a fresh launch reopens the last note, while reloads and the workspace stay put', async ({ page, context }) => {
   const note = await (await page.request.post('/api/notes', { data: { title: `Left off ${Date.now().toString(36)}`, body: 'Where I was.' } })).json();
   await page.goto('/');
@@ -3160,6 +3194,26 @@ test.describe('recording', () => {
     await page.locator('[data-action="rec-start"]').click();
     await expect(page.locator('[data-action="rec-stop"]')).toBeVisible();
     expect(seen.started.source).toBe('nativecall');
+  });
+
+  test('a long folder list filters as you type, arrows skip hidden rows, and Enter takes the match', async ({ page }) => {
+    for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']) await page.request.post('/api/dirs', { data: { path: `filter-${n}` } });
+    await page.request.post('/api/dirs', { data: { path: 'filter-i/m117' } });
+    await page.goto('/#/record');
+    await page.locator('#rec-dir ~ .select-menu-button').click();
+    const find = page.locator('.select-menu-find');
+    await expect(find).toBeFocused();
+    await expect(find).toHaveAttribute('aria-autocomplete', 'list');
+    await page.keyboard.type('zzz');
+    await expect(page.locator('.select-menu-none')).toBeVisible();
+    await find.fill('');
+    await page.keyboard.type('m11');
+    await expect(page.locator('.select-menu-option:visible')).toHaveText(['m117 (filter-i/m117)']);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.select-menu-option.active')).toHaveText('m117 (filter-i/m117)');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#rec-dir')).toHaveValue('filter-i/m117');
+    await expect(find).toBeHidden();
   });
 
   test('a call labels speakers on its own, microphone and screen never do, and Start sends it once the model is ready', async ({ page }) => {
@@ -7421,7 +7475,6 @@ test.describe('round 2 redesign', () => {
   });
 });
 
-const SHOTS = '/private/tmp/claude-501/-Users-charltonshih--t3-worktrees-leo-cli-t3-1c51bb37-c25be83834439b3e/13196001-3543-437f-bf26-10c20953abe5/scratchpad/shots';
 const ndjson = (events) => ({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: events.map((e) => JSON.stringify(e)).join('\n') + '\n' });
 
 test('Felix suggests one line to remember, saves nothing until Keep, and does not repeat a dismissed line', async ({ page }) => {
@@ -7453,20 +7506,10 @@ test('Felix suggests one line to remember, saves nothing until Keep, and does no
   await send('and a short one');
   const third = chat.locator('.msg.leo').last();
   await expect(third.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${short}`);
-  for (const scheme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await chat.screenshot({ path: `${SHOTS}/memory-suggest-chat-${scheme}.png` });
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/#/settings/memory');
   const card = page.locator('[data-find="felix-memory"]');
   await expect(card).toContainText(`Felix suggests remembering: ${short}`);
   await expect(card).not.toContainText(worked);
-  for (const scheme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await card.screenshot({ path: `${SHOTS}/memory-suggest-settings-${scheme}.png` });
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/chats\//.test(r.url()));
   await card.getByRole('button', { name: 'Keep', exact: true }).click();
   await saved;
@@ -7504,12 +7547,6 @@ test('a note can let Felix look things up on the web, and the answer says where 
   await expect.poll(stored).toBe(false);
   await on.check();
   await expect.poll(stored).toBe(true);
-  for (const scheme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.waitForTimeout(400);
-    await chat.screenshot({ path: `${SHOTS}/web-lookup-switch-${scheme}.png` });
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
   await chat.locator('#chat-access').click();
   await expect(chat.locator('#chat-access-menu')).toBeHidden();
   await chat.locator('#chat-input').fill('what is argon2id?');
@@ -7521,12 +7558,6 @@ test('a note can let Felix look things up on the web, and the answer says where 
   await expect(links.first()).toHaveAttribute('href', 'https://www.password-hashing.net/');
   await expect(links.first()).toHaveAttribute('target', '_blank');
   expect(asked[0].note).toBe(note.id);
-  for (const scheme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.waitForTimeout(400);
-    await chat.screenshot({ path: `${SHOTS}/web-lookup-answer-${scheme}.png` });
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
   await page.reload();
   await page.locator('#chat-toggle').click();
   await expect(chat.locator('.msg.leo').last().locator('.msg-looked a')).toHaveCount(2);
@@ -7536,10 +7567,58 @@ test('a note can let Felix look things up on the web, and the answer says where 
   await expect(on).toBeDisabled();
   await expect(on).not.toBeChecked();
   await expect(row).toContainText('stays on this computer');
+  await page.request.post(`/api/notes/${note.id}/margin`, { data: { web: true } });
+});
+
+test('a note lists the notes that link to it under Linked mentions', async ({ page }) => {
+  const tag = `${test.info().project.name}-${Date.now()}`;
+  const post = async (title, body) => (await page.request.post('/api/notes', { data: { title, body } })).json();
+  const target = await post(`Heaps ${tag}`, 'A heap keeps the smallest item on top.');
+  const bins = await post(`Bins ${tag}`, `Sorting with [[Heaps ${tag}]].`);
+  await post(`Cups ${tag}`, `See [[heaps ${tag}|the heap note]].`);
+  await post(`Dots ${tag}`, 'No links here.');
+  await page.goto(`/#/n/${target.id}`);
+  const mentions = page.locator('#mentions');
+  await expect(mentions.locator('.related-head')).toHaveText('Linked mentions · 2');
+  await expect(mentions.locator('.related-title')).toHaveText([`Bins ${tag}`, `Cups ${tag}`]);
+  await mentions.getByText(`Bins ${tag}`).click();
+  await expect(page).toHaveURL(new RegExp(`#/n/${bins.id}$`));
+  await expect(page.locator('#title')).toHaveText(`Bins ${tag}`);
+  await expect(page.locator('#mentions')).toBeHidden();
+});
+
+test("today's note opens with one click and is the same note the second time", async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'the explorer button is the same on every screen');
+  const today = await page.evaluate(() => window.leoSchedule.dayKey(new Date()));
+  await page.locator('#side [data-action="daily-note"]').click();
+  await expect(page.locator('#title')).toHaveText(today);
+  const first = page.url();
+  await page.goto('/#/');
+  await page.locator('#side [data-action="daily-note"]').click();
+  await expect(page.locator('#title')).toHaveText(today);
+  expect(page.url()).toBe(first);
+  const found = await (await page.request.get(`/api/search?q=${encodeURIComponent(today)}&brief=true`)).json();
+  expect(found.filter((n) => n.title === today)).toHaveLength(1);
+  expect((await page.request.delete(`/api/notes/${first.split('#/n/')[1]}`)).ok()).toBe(true);
+});
+
+test('a code block in a named language is coloured and txt stays plain', async ({ page }) => {
+  const tag = `${test.info().project.name}-${Date.now()}`;
+  const body = '```js\n// add two numbers\nconst add = (a, b) => a + b;\nconsole.log(add(2, 40), "<b>done</b>");\n```\n\n```txt\nconst plain = 1;\n```';
+  const note = await (await page.request.post('/api/notes', { data: { title: `Code ${tag}`, body } })).json();
+  await page.goto(`/#/n/${note.id}`);
+  const [js, txt] = [page.locator('#doc pre code').first(), page.locator('#doc pre code').nth(1)];
+  await expect(js.locator('.tok-comment')).toHaveText('// add two numbers');
+  await expect(js.locator('.tok-keyword')).toHaveText(['const']);
+  await expect(js.locator('.tok-name')).toHaveText(['log', 'add']);
+  await expect(js.locator('.tok-string')).toHaveText('"<b>done</b>"');
+  await expect(js.locator('b')).toHaveCount(0);
+  await expect(txt.locator('span')).toHaveCount(0);
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.waitForTimeout(400);
-    await chat.screenshot({ path: `${SHOTS}/web-lookup-ollama-${scheme}.png` });
+    const colours = await js.evaluate((el) => ['comment', 'string', 'number', 'keyword', 'name'].map((k) => getComputedStyle(el.querySelector(`.tok-${k}`)).color));
+    expect(new Set(colours).size).toBe(5);
+    expect(colours).not.toContain(await js.evaluate((el) => getComputedStyle(el).color));
   }
-  await page.request.post(`/api/notes/${note.id}/margin`, { data: { web: true } });
+  await page.request.delete(`/api/notes/${note.id}`);
 });

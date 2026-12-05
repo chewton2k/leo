@@ -7,6 +7,7 @@
 
 .related { margin-top: 44px; padding-top: 4px; }
 .related[hidden] { display: none; }
+.related:not([hidden]) + .related { margin-top: 24px; }
 .related-head { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
 .related-list { display: flex; flex-direction: column; gap: 2px; }
 .related-row { text-decoration: none; color: var(--text); }

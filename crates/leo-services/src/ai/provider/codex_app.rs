@@ -72,6 +72,10 @@ pub fn declined(method: &str) -> Value {
     }
 }
 
+const BUSY: i64 = -32001;
+const BUSY_RETRIES: u32 = 4;
+const BUSY_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 250 });
+
 static NATIVE_PROBLEM: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 pub fn note_native(problem: Option<String>) {
@@ -256,11 +260,17 @@ impl CodexThread {
         }
     }
 
-    fn request(&mut self, method: &str, params: Value) -> ProviderResult<Value> {
-        let watch = Watchdog::start(&self.child, Some(self.quiet), self.total_limit);
+    fn send_request(&mut self, method: &str, params: &Value) -> ProviderResult<u64> {
         let id = self.next;
         self.next += 1;
         self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
+        Ok(id)
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> ProviderResult<Value> {
+        let watch = Watchdog::start(&self.child, Some(self.quiet), self.total_limit);
+        let mut id = self.send_request(method, &params)?;
+        let mut busy = 0;
         let until = Instant::now() + self.total_limit;
         let mut bytes = 0usize;
         loop {
@@ -276,6 +286,12 @@ impl CodexThread {
             }
             if message["id"] == id && message.get("method").is_none() {
                 if let Some(error) = message.get("error") {
+                    if error["code"] == BUSY && busy < BUSY_RETRIES {
+                        std::thread::sleep(BUSY_PAUSE * 2u32.pow(busy));
+                        busy += 1;
+                        id = self.send_request(method, &params)?;
+                        continue;
+                    }
                     return Err(ProviderError::Retryable(format!(
                         "{}: codex refused {method}: {}",
                         self.name,
@@ -329,8 +345,6 @@ impl CodexThread {
             tools_done,
             most_calls,
         } = turn;
-        let id = self.next;
-        self.next += 1;
         let mut params = json!({
             "threadId": self.thread,
             "input": [{ "type": "text", "text": text }],
@@ -338,7 +352,8 @@ impl CodexThread {
         if let Some(effort) = &self.effort {
             params["effort"] = json!(effort);
         }
-        self.send(json!({ "jsonrpc": "2.0", "id": id, "method": "turn/start", "params": params }))?;
+        let mut id = self.send_request("turn/start", &params)?;
+        let mut busy = 0;
         let before = self.total.clone();
         let until = Instant::now() + self.total_limit;
         let mut answer = String::new();
@@ -359,6 +374,12 @@ impl CodexThread {
             }
             if message["id"] == id && message.get("method").is_none() {
                 if let Some(error) = message.get("error") {
+                    if error["code"] == BUSY && busy < BUSY_RETRIES {
+                        std::thread::sleep(BUSY_PAUSE * 2u32.pow(busy));
+                        busy += 1;
+                        id = self.send_request("turn/start", &params)?;
+                        continue;
+                    }
                     return Err(ProviderError::Retryable(format!(
                         "{}: codex refused the message: {}",
                         self.name,
@@ -508,6 +529,60 @@ done
         std::fs::write(&path, body).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path.to_string_lossy().to_string()
+    }
+
+    fn busy_fake(dir: &std::path::Path, busy: u32) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("codex");
+        let count = dir.join("asked");
+        let body = format!(
+            r##"#!/bin/sh
+if [ "$1" = "features" ]; then echo 'shell_tool stable true'; exit 0; fi
+if [ "$2" = "--help" ]; then echo '--ignore-user-config --ignore-rules'; exit 0; fi
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  case "$line" in
+    *'"method":"initialize"'*) printf '{{"jsonrpc":"2.0","id":%s,"result":{{}}}}\n' "$id" ;;
+    *'"method":"thread/start"'*)
+      echo x >> "{count}"
+      if [ "$(wc -l < "{count}")" -le {busy} ]; then
+        printf '{{"jsonrpc":"2.0","id":%s,"error":{{"code":-32001,"message":"Server overloaded; retry later"}}}}\n' "$id"
+      else
+        printf '{{"jsonrpc":"2.0","id":%s,"result":{{"thread":{{"id":"t1"}}}}}}\n' "$id"
+      fi ;;
+  esac
+done
+"##,
+            count = count.display()
+        );
+        std::fs::write(&path, body).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_string_lossy().to_string()
+    }
+
+    fn start_busy(busy: u32) -> (ProviderResult<CodexThread>, usize) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let cfg = ProviderConfig {
+            kind: Some(ProviderKind::Codex),
+            bin: Some(busy_fake(dir.path(), busy)),
+            ..ProviderConfig::default()
+        };
+        let started =
+            CodexThread::start(&AgentCli::new("codex".into(), Agent::Codex, &cfg), "x", &[]);
+        let asked = std::fs::read_to_string(dir.path().join("asked"))
+            .map_or(0, |text| text.lines().count());
+        (started, asked)
+    }
+
+    #[test]
+    fn a_busy_codex_is_asked_again_a_few_times_then_the_refusal_is_reported() {
+        let (started, asked) = start_busy(2);
+        assert!(started.is_ok());
+        assert_eq!(asked, 3);
+        let (started, asked) = start_busy(100);
+        let error = started.err().expect("still busy").to_string();
+        assert!(error.contains("refused thread/start"), "{error}");
+        assert_eq!(asked, 1 + BUSY_RETRIES as usize);
     }
 
     #[test]

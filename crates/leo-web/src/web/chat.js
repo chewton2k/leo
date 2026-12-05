@@ -164,6 +164,30 @@
   const openSources = new WeakSet();
   const OPENING_TOOLS = new Set(['open_note', 'read_document', 'read_transcript', 'read_original']);
   const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  const FLASH_GRADES = [['again', 'Again'], ['hard', 'Hard'], ['good', 'Good'], ['easy', 'Easy']];
+
+  function flashDecks(text) {
+    const decks = [];
+    for (const [, , inside] of String(text || '').matchAll(/^[ \t]*(```|~~~)[ \t]*flashcards[ \t]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gim)) {
+      if (/^\s*due\s*$/i.test(inside)) {
+        decks.push({ due: true, cards: [] });
+        continue;
+      }
+      const cards = [];
+      let side = '';
+      for (const line of inside.split('\n')) {
+        const said = line.match(/^\s*([QA]):\s?(.*)$/i);
+        if (said) {
+          side = said[1].toUpperCase() === 'Q' ? 'front' : 'back';
+          if (side === 'front') cards.push({ front: said[2], back: '' });
+          else if (cards.length) cards[cards.length - 1].back += `\n${said[2]}`;
+        } else if (cards.length && side) cards[cards.length - 1][side] += `\n${line}`;
+      }
+      const kept = cards.map((c) => ({ front: c.front.trim(), back: c.back.trim() })).filter((c) => c.front && c.back);
+      if (kept.length) decks.push({ due: false, cards: kept });
+    }
+    return decks;
+  }
 
   function traceSummary(steps, usedTitles, changes) {
     const worked = steps.filter((step) => !step.failed);
@@ -2225,7 +2249,7 @@
       const parts = timeline(shown, (Array.isArray(m.steps) ? m.steps : []).slice(0, MOST_REPLY_STEPS).map((s) => typeof s === 'string' || !s ? s : { ...s, at: Number.isInteger(s.at) ? s.at - removed : 0 }));
       const taken = fixedSteps(parts.flatMap((part) => part.steps || []), !m.pending);
       const made = (m.proposals || []).filter((p) => p && p.state === 'applied').length;
-      const prose = (text) => `<div class="prose">${cite(render(text, { rows: true }), m.sources, escape, m.files, marks).replace(/<input /g, '<input disabled ')}</div>`;
+      const prose = (text) => `<div class="prose">${cite(render(text, { rows: true, cards: true }), m.sources, escape, m.files, marks).replace(/<input /g, '<input disabled ')}</div>`;
       const now = m.pending && taken.length ? stepRuns(taken.some((s) => s && !s.failed) ? taken.filter((s) => s && !s.failed) : taken).at(-1) : null;
       const trace = now
         ? `<div class="msg-status" role="status">${stepLine({ ...now.step, found: [] }, true, now.times)}</div>`
@@ -2237,12 +2261,13 @@
       const body = `${trace}${words}${outside}`;
       const offers = (m.proposals || []).map((p, j) => proposalCard(p, i, j)).join('');
       const asks = (m.asks || []).map((a, k) => askCard(a, i, k, m.pending)).join('');
+      const flash = m.pending || m.error ? '' : flashDecks(shown).map((deck, k) => deckCard(deck, m, i, k)).join('');
       const quizzes = (m.quizzes || []).map((q, k) => quizCard(q, i, k, m.pending, m.sources)).join('');
       const since = m.pending ? working.get(m) : 0;
       if (since) tick();
       const clock = since ? `<div class="msg-note msg-clock" data-since="${since}" role="timer">${workingFor(since)}</div>` : '';
       const who = state.messages[i - 1]?.role === 'assistant' ? '' : '<div class="msg-who"><svg aria-hidden="true"><use href="#leo-mark"/></svg>Felix</div>';
-      return `<div class="msg leo${m.pending ? ' pending' : ''}" data-i="${i}">${who}${badge}${body}${quizzes}${asks}${offers}${clock}${error}${from}${looked}${keep}</div>`;
+      return `<div class="msg leo${m.pending ? ' pending' : ''}" data-i="${i}">${who}${badge}${body}${flash}${quizzes}${asks}${offers}${clock}${error}${from}${looked}${keep}</div>`;
     }
 
     function lookedAt(m) {
@@ -2434,6 +2459,75 @@
     function thinkingBox(where, text, off = '') {
       const long = Array.from(text.trim()).length > MOST_THINKING;
       return `<div class="quiz-thinking-wrap" data-read-field><textarea class="quiz-thinking" ${where} rows="2" data-reads="${MOST_THINKING}" placeholder="What are you thinking? Half-formed is fine" aria-label="Your thinking"${off}>${escape(text)}</textarea><p class="hint" data-read-hint role="status"${long ? '' : ' hidden'}>Felix reads the first ${MOST_THINKING.toLocaleString('en')} characters of this.</p></div>`;
+    }
+
+    const decks = new WeakMap();
+
+    function deckCard(deck, m, i, k) {
+      if (!decks.has(m)) decks.set(m, []);
+      const all = decks.get(m);
+      const s = all[k] || (all[k] = { at: 0, open: false, busy: false, problem: '', cards: deck.due ? null : deck.cards });
+      if (!s.cards && !s.loading) {
+        s.loading = true;
+        loadDue(s, m);
+      }
+      const where = `data-i="${i}" data-k="${k}"`;
+      const box = (head, inner) => `<div class="quiz-card flash-card"><div class="quiz-kind">${head}</div>${inner}</div>`;
+      const problem = s.problem ? `<div class="msg-error" role="status">${escape(s.problem)}</div>` : '';
+      if (!s.cards) return box('Flashcards', problem || `<div class="quiz-result">${BLOT}Finding your due cards…</div>`);
+      if (!s.cards.length) return box('Flashcards', '<div class="quiz-own">No cards are due. Ask Felix for flashcards on a note or a topic.</div>');
+      if (s.at >= s.cards.length) return box(`Flashcards · ${plural(s.cards.length, 'card')}`, `<div class="quiz-own">Done. Each card comes back when it is due; ask Felix to review your due cards.</div><div class="quiz-next"><button type="button" class="btn plain sm" data-chat="card-restart" ${where}>Go through again</button></div>`);
+      const c = s.cards[s.at];
+      const face = s.open
+        ? `<div class="flash-face quiz-q prose">${render(c.front)}</div><div class="flash-back prose">${render(c.back)}</div><div class="quiz-next flash-grades" role="group" aria-label="How well did you know it?">${FLASH_GRADES.map(([g, label]) => `<button type="button" class="btn ${g === 'good' ? 'primary' : 'plain'} sm" data-chat="card-grade" data-grade="${g}" ${where}${s.busy ? ' disabled' : ''}>${label}</button>`).join('')}</div>`
+        : `<button type="button" class="flash-face quiz-option quiz-q prose" data-chat="card-flip" ${where}>${render(c.front)}</button><div class="quiz-own">Tap the card or press Space to see the answer</div>`;
+      return box(`Flashcards · ${s.at + 1} of ${s.cards.length}`, `${face}${problem}`);
+    }
+
+    async function loadDue(s, m) {
+      try {
+        const response = await request('/api/cards/due');
+        if (!response.ok) throw new Error(await sentenceOf(response));
+        s.cards = (await response.json()).cards || [];
+      } catch (e) {
+        s.problem = e.message || 'leo could not find your due cards. Try again.';
+      }
+      draw(false, false, false, m);
+    }
+
+    function deckAt(i, k) {
+      const m = state.messages[i];
+      const s = m && decks.get(m)?.[k];
+      return s && s.cards ? { m, s } : null;
+    }
+
+    function flipCard(i, k) {
+      const found = deckAt(i, k);
+      if (!found) return;
+      found.s.open = true;
+      draw(false, false, false, found.m);
+      body.querySelector(`[data-chat="card-grade"][data-grade="good"][data-i="${i}"][data-k="${k}"]`)?.focus({ preventScroll: true });
+    }
+
+    async function gradeCard(i, k, grade) {
+      const found = deckAt(i, k);
+      const c = found && found.s.cards[found.s.at];
+      if (!c || found.s.busy) return;
+      const { m, s } = found;
+      s.busy = true;
+      s.problem = '';
+      draw(false, false, false, m);
+      try {
+        const response = await request('/api/cards/grade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ front: c.front, back: c.back, grade }) });
+        if (!response.ok) throw new Error(await sentenceOf(response));
+        s.at += 1;
+        s.open = false;
+      } catch (e) {
+        s.problem = e.message || 'leo could not keep that grade. Try again.';
+      }
+      s.busy = false;
+      draw(false, false, false, m);
+      body.querySelector(`[data-chat="card-flip"][data-i="${i}"][data-k="${k}"]`)?.focus({ preventScroll: true });
     }
 
     function quizCard(q, i, k, pending, sources) {
@@ -3429,6 +3523,13 @@
         const box = body.querySelector(`.quiz-input[data-i="${el.dataset.i}"][data-k="${el.dataset.k}"]`);
         if (box) answerQuiz(Number(el.dataset.i), Number(el.dataset.k), box.value);
       }
+      else if (what === 'card-flip') flipCard(Number(el.dataset.i), Number(el.dataset.k));
+      else if (what === 'card-grade') gradeCard(Number(el.dataset.i), Number(el.dataset.k), el.dataset.grade);
+      else if (what === 'card-restart') {
+        const found = deckAt(Number(el.dataset.i), Number(el.dataset.k));
+        if (found) Object.assign(found.s, { at: 0, open: false, problem: '' });
+        if (found) draw(false, false, false, found.m);
+      }
       else if (what === 'review') startReview();
       else if (what === 'forget') forget(el.dataset.id);
       else if (what === 'pin') pinChat(el.dataset.id);
@@ -3734,5 +3835,5 @@
     };
   }
 
-  root.leoChat = { noAi, declined, retiredPractice, settle, timeline, startSession, scoreSession, sessionBody, sessionSummary, linkCitations, numbered, answerLines, passageLine, historyText, modelHistory, historyRequest, checkQuiz, quizSay, hintSay, plainAnswer, QUIZ_KINDS, held, recentNotes, threadRefs, ACCESS, accessOf, nextAccess, NOTE_DRAG, spentLabel, money, USAGE_KINDS, usageKinds, usagePeriod, usageRank, traceSummary, doing, notFromNotes, fileKind, fileCard, create, felix, splitLines, grade, cite, cited, load, save, markOf, toSave, savedAs, mentionAt, addRef, groups, newId, starterWords, splitFiles, asNote, reviewPrompt, pastedNames, poseOf, STARTERS, SURE, MOST_REFS, TAPS, DEMON_TAPS, MONSTER_ONE_IN, TICKLED_TOO_LONG, HUGGED_TOO_MUCH, heldSay, sureOf, noteCard, noteExcerpt, fixedSteps, tookFor };
+  root.leoChat = { flashDecks, noAi, declined, retiredPractice, settle, timeline, startSession, scoreSession, sessionBody, sessionSummary, linkCitations, numbered, answerLines, passageLine, historyText, modelHistory, historyRequest, checkQuiz, quizSay, hintSay, plainAnswer, QUIZ_KINDS, held, recentNotes, threadRefs, ACCESS, accessOf, nextAccess, NOTE_DRAG, spentLabel, money, USAGE_KINDS, usageKinds, usagePeriod, usageRank, traceSummary, doing, notFromNotes, fileKind, fileCard, create, felix, splitLines, grade, cite, cited, load, save, markOf, toSave, savedAs, mentionAt, addRef, groups, newId, starterWords, splitFiles, asNote, reviewPrompt, pastedNames, poseOf, STARTERS, SURE, MOST_REFS, TAPS, DEMON_TAPS, MONSTER_ONE_IN, TICKLED_TOO_LONG, HUGGED_TOO_MUCH, heldSay, sureOf, noteCard, noteExcerpt, fixedSteps, tookFor };
 })(typeof window !== 'undefined' ? window : globalThis);

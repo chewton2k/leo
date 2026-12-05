@@ -2076,3 +2076,12 @@ test('a line Felix suggested and the person dismissed is not suggested again in 
   assert.equal(C.declined({ kind: 'remember', line: 'You like short answers.' }, messages), false);
   assert.equal(C.declined({ kind: 'add_task', line: 'You prefer worked examples.' }, messages), false);
 });
+
+test('a flashcards block becomes cards, and a due block asks leo for the due ones', () => {
+  const said = 'Here they are.\n\n```flashcards\nQ: What is $x$?\nA: A value.\nIt can change.\n\nQ: A front with no back\n\nq: What does BFS use?\na: A queue.\n```\n\n~~~Flashcards\ndue\n~~~\n\n```flashcards\nQ: Never closed\nA: So never shown';
+  assert.deepEqual(C.flashDecks(said), [
+    { due: false, cards: [{ front: 'What is $x$?', back: 'A value.\nIt can change.' }, { front: 'What does BFS use?', back: 'A queue.' }] },
+    { due: true, cards: [] },
+  ]);
+  assert.deepEqual(C.flashDecks('```js\nQ: no\nA: no\n```'), []);
+});

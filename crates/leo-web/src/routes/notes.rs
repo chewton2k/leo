@@ -42,6 +42,8 @@ pub(crate) struct CreateBody {
     pub(crate) directory: Option<String>,
     #[serde(default)]
     pub(crate) request: Option<String>,
+    #[serde(default)]
+    pub(crate) reuse: bool,
 }
 
 #[derive(Deserialize)]
@@ -349,6 +351,16 @@ pub(crate) async fn create_note(
                 .and_then(|r| crate::routes::insert::remembered_creation("note", r))
             {
                 return Ok((StatusCode::OK, Json(first)));
+            }
+            if let Some(note) = body
+                .reuse
+                .then(|| store.notes.iter().filter(|n| n.title == body.title))
+                .and_then(|same| same.min_by_key(|n| !n.directory.is_empty()))
+            {
+                return Ok((
+                    StatusCode::OK,
+                    Json(serde_json::json!(NoteResponse::from_note(note))),
+                ));
             }
             let resp = make_note(
                 store,

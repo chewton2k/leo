@@ -3,13 +3,14 @@ const askFloat = document.createElement('div');
 askFloat.className = 'float-act ask-float';
 askFloat.setAttribute('role', 'toolbar');
 askFloat.setAttribute('aria-label', 'Felix and this passage');
-askFloat.innerHTML = `<p class="ask-long"></p><button type="button" data-ask="this"><svg aria-hidden="true"><use href="#leo-mark"/></svg><span>Felix this</span><kbd>${ON_MAC ? '⌘↵' : 'Ctrl+Enter'}</kbd></button><i class="ask-sep" aria-hidden="true"></i><button type="button" data-ask="ask">Ask Felix</button><i class="ask-sep" aria-hidden="true"></i><button type="button" data-ask="draw">Visualize</button>`;
+askFloat.innerHTML = `<p class="ask-long"></p><button type="button" data-ask="this"><svg aria-hidden="true"><use href="#leo-mark"/></svg><span>Felix this</span><kbd>${ON_MAC ? '⌘↵' : 'Ctrl+Enter'}</kbd></button><i class="ask-sep" aria-hidden="true"></i><button type="button" data-ask="ask">Ask Felix</button><i class="ask-sep" aria-hidden="true"></i><button type="button" data-ask="draw">Visualize</button><i class="ask-sep" aria-hidden="true"></i><button type="button" data-ask="readers">Ask every reader</button>`;
 askFloat.hidden = true;
 askFloat.dataset.keepSelection = '';
 askFloat.addEventListener('mousedown', (e) => e.preventDefault());
 askFloat.addEventListener('click', (e) => {
   const kind = e.target.closest('[data-ask]')?.dataset.ask;
   if (kind === 'ask') openAskField();
+  else if (kind === 'readers') askEveryReader();
   else if (kind) askAboutSelection(ASK_PRESETS[kind]);
 });
 document.body.appendChild(askFloat);
@@ -67,6 +68,18 @@ function askAboutSelection(question = '') {
   if (!s.note.id) return toast('Felix can read this note once it has been saved.');
   if (marginAsk(s, picked, question)) return;
   chat.attachSelection({ note: s.note.id, title: cleanTitle(s.title.textContent) || s.note.title || 'Untitled', ...picked });
+}
+
+function askEveryReader() {
+  const s = state.view === 'note' ? state.session : null;
+  const picked = s && s.doc ? s.doc.selection() : null;
+  hideAskFloat();
+  if (!picked) return toast('Select some text in the note first.');
+  if (!s.note.id) return toast('Felix can read this note once it has been saved.');
+  if (!marginAskReaders(s, picked)) return toast('To ask every reader, close the chat and select a few more words.');
+  const area = document.activeElement;
+  if (area?.closest?.('#doc') && typeof area.setSelectionRange === 'function') area.setSelectionRange(area.selectionEnd, area.selectionEnd);
+  else getSelection().collapseToEnd();
 }
 
 document.addEventListener('mousedown', (e) => {
@@ -238,6 +251,10 @@ async function drawRelated(id, current, p = here(), limit = 4) {
     return;
   }
   if (!current() || !box.isConnected) return;
+  const mentions = (found && found.mentions) || [];
+  const said = inPane('#mentions', p);
+  said.hidden = !mentions.length;
+  said.innerHTML = mentions.length ? `<h2 class="related-head">Linked mentions · ${mentions.length}</h2><div class="related-list">${mentions.map((n) => `<a class="list-row related-row" href="${noteHash(n.id)}">${ICON.note}<span class="grow"><span class="related-title">${esc(n.title || 'Untitled')}</span></span></a>`).join('')}</div>` : '';
   const notes = (found && found.notes) || [];
   if (!notes.length) {
     box.hidden = true;

@@ -233,6 +233,16 @@ test('Felix blue is one plain token per theme, readable on the page and ground, 
   ]);
 });
 
+test('code colours read at 4.5:1 on the code block in each theme', () => {
+  for (const [name, rule] of Object.entries(themes)) {
+    const t = tokens(rule);
+    for (const tone of ['--code-comment', '--code-string', '--code-number', '--code-keyword', '--code-name']) {
+      assert.match(t[tone] || '', /^#[0-9a-f]{6}$/i, `${name} defines ${tone}`);
+      assert.ok(contrast(rgb(t[tone]), rgb(t['--code-bg'])) >= 4.5, `${name}: ${tone} on --code-bg is ${contrast(rgb(t[tone]), rgb(t['--code-bg'])).toFixed(2)}`);
+    }
+  }
+});
+
 test('quiz chalk tones are one plain token pair per theme, readable as text on every chat surface', () => {
   for (const [name, rule] of Object.entries(themes)) {
     const t = tokens(rule);

@@ -301,6 +301,19 @@ fn scripted(replies: Vec<&'static str>) -> (chat::Streamer, Arc<Mutex<Vec<String
 }
 
 #[test]
+fn felix_is_told_how_to_write_flashcards_only_when_asked_for_them() {
+    let (mut state, _dir, _) = state_with(&[("Heaps", "cs130")]);
+    let (streamer, prompts) = scripted(vec!["Here they are.", "A heap is a tree."]);
+    state.chat = Some(streamer);
+    chat_lines(&state, "Make me flashcards on heaps");
+    chat_lines(&state, "What is a heap?");
+    let said = prompts.lock().unwrap().clone();
+    assert!(said[0].contains("```flashcards"));
+    assert!(said[0].find("<flashcards>") < said[0].rfind("<today>"));
+    assert!(!said[1].contains("<flashcards>"));
+}
+
+#[test]
 fn auto_applies_a_margin_note_through_the_real_path_and_undo_takes_it_off() {
     let (mut state, _dir, ids) = state_with(&[("Passage note", "")]);
     let _ = run(update_note(

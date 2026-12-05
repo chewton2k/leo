@@ -183,6 +183,13 @@ pub fn save(provider: &str, usage: Usage) {
 }
 
 pub fn ask_codex(program: &Path) -> Option<Usage> {
+    from_codex(
+        &ask_app_server(program, "account/rateLimits/read", Value::Null)?,
+        Utc::now(),
+    )
+}
+
+pub(crate) fn ask_app_server(program: &Path, method: &str, params: Value) -> Option<Value> {
     use crate::ai::provider::agent_cli::codex_disables;
     use crate::ai::provider::process::{self, Process, Watchdog, MOST_OUTPUT, QUEUED_MESSAGES};
     let room = tempfile::Builder::new()
@@ -238,14 +245,15 @@ pub fn ask_codex(program: &Path) -> Option<Usage> {
             r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"clientInfo":{{"name":"leo","version":"{version}"}}}}}}"#
         );
         let _ = writeln!(stdin, r#"{{"jsonrpc":"2.0","method":"initialized"}}"#);
-        let _ = writeln!(
-            stdin,
-            r#"{{"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read"}}"#
-        );
+        let mut ask = serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": method});
+        if !params.is_null() {
+            ask["params"] = params;
+        }
+        let _ = writeln!(stdin, "{ask}");
         let answer = rx.recv_timeout(CODEX_WAIT).ok();
         drop(stdin);
         child.stop();
-        return from_codex(&answer?["result"], Utc::now());
+        return answer.map(|answer| answer["result"].clone());
     }
     child.stop();
     None
@@ -352,16 +360,18 @@ fn cached_codex(home: &Path, now: DateTime<Utc>) -> Option<Usage> {
     newest
 }
 
-pub fn refresh_codex(cfg: &crate::config::Config) {
-    let Some(pc) = cfg.provider("codex") else {
-        return;
-    };
+pub(crate) fn codex_program(cfg: &crate::config::Config) -> Option<PathBuf> {
+    let pc = cfg.provider("codex")?;
     let cli = crate::ai::provider::agent_cli::AgentCli::new(
         "codex".into(),
         crate::ai::provider::agent_cli::Agent::Codex,
         pc,
     );
-    let Some(program) = crate::ai::provider::agent_cli::locate(cli.bin()) else {
+    crate::ai::provider::agent_cli::locate(cli.bin())
+}
+
+pub fn refresh_codex(cfg: &crate::config::Config) {
+    let Some(program) = codex_program(cfg) else {
         return;
     };
     let home = std::env::var_os("CODEX_HOME")
@@ -767,5 +777,34 @@ done
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
         let usage = ask_codex(&program).unwrap();
         assert_eq!(usage.five_hour.unwrap().used, 0.12);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn codex_lists_its_own_models_and_a_retired_one_is_not_offered() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("codex");
+        std::fs::write(
+            &program,
+            r#"#!/bin/sh
+if [ "$1" = features ]; then echo 'shell_tool stable true'; exit 0; fi
+if [ "$2" = --help ]; then echo 'Usage: codex app-server'; exit 0; fi
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"model/list"'*)
+      printf '%s\n' '{"id":2,"result":{"data":[{"id":"gpt-6.2-sol","hidden":false},{"id":"gpt-6.2-astra"},{"id":"old-hidden","hidden":true}],"nextCursor":null}}'
+      exit 0 ;;
+  esac
+done
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let result =
+            ask_app_server(&program, "model/list", serde_json::json!({"limit": 200})).unwrap();
+        let listed = crate::config::choice::codex_ids(&result);
+        assert_eq!(listed, ["gpt-6.2-sol", "gpt-6.2-astra"]);
+        assert!(!listed.iter().any(|id| id == "gpt-6-sol"));
+        assert!(crate::config::choice::codex_ids(&Value::Null).is_empty());
     }
 }

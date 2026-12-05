@@ -41,13 +41,14 @@ the system message, material in the user message inside `<transcript>`,
 restated after the transcript. The note prompts ask the model to fix clearly
 misheard terms, and to fill gaps from its own knowledge where the recording or
 speaker was unclear (the user wants this kept). Typed points (`POINTS_RULE`)
-go into the sections they belong to in the user's exact words (copied as
-written, the explanation built around them; 2026-10-10, from Granola): no section
-of their own, no times (the user asked for this). Measured on Codex and Claude
-Code: the old "your own words or theirs" rule reworded all three test points,
-the new one kept all three (`the_real_writing_ai_keeps_typed_points_word_for_word`,
-ignored; run with a LEO_HOME that has a writing AI). `long::points_kept` puts back
-any point the reply lost (85% of its words, or the whole point, must be there)
+are woven into the sections they belong to: cleaned up, formatted like the rest
+of the note, and said once when the recording says the same thing, keeping every
+date, number and name (2026-12-04, the user's call: copying points word for word
+repeated what the recording said and kept the user's typing as it was). No section
+of their own, no times. `the_real_writing_ai_keeps_what_typed_points_say` (ignored;
+run with a LEO_HOME that has a writing AI) checks a real reply. `long::points_kept`
+puts back a point the reply lost (all its numbers, ordinals read as numbers, and
+half its words of four letters or more, matched by their first four letters)
 under `## Your points, as you wrote them`. Long recordings send each part the points typed
 during it (`long::points_for`: every point to exactly one part); only a
 fallback with no AI answer lists them, as a plain `## Key points`. Replies go through `clean_reply` (outer code fence, "Here are your
@@ -384,7 +385,8 @@ and local models free. Only the Usage page prices tokens, from `choice.rs`'s
 ### Context windows (`ai/budget.rs`)
 
 `window_of` supplies Claude Code 200k, Codex 256k and
-Ollama/local 8k tokens; a valid `context` setting overrides it. `note_tokens`
+Ollama/local 8k tokens (leo's chat to Ollama sends `num_ctx` of at least 8,192, grown to
+hold the request, 2026-12-04); a valid `context` setting overrides it. `note_tokens`
 reserves 45%, capped at 120k for plan providers; legacy API accounting keeps its
 50k cost cap. `felix_room` independently caps Felix's note budget at 32,000
 characters, or the weakest provider's smaller allowance, after setting aside
