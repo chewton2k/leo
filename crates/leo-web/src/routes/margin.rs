@@ -65,6 +65,8 @@ pub(crate) struct AskBody {
     gone: Vec<String>,
     #[serde(default)]
     request: Option<String>,
+    #[serde(default)]
+    reader: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -940,6 +942,84 @@ async fn answered(
     Ok(text.to_string())
 }
 
+async fn reader_asks(
+    state: &AppState,
+    note: &Open,
+    thread: &Thread,
+    reader: String,
+) -> Result<margin::Message, Box<Response>> {
+    let chats = state.chats.clone();
+    let held = thread.note.clone();
+    let Some((name, system)) = blocking(move || {
+        let prefs = margin::prefs(&chats);
+        let name = margin::persona_name(&prefs, &reader)?;
+        let voice = margin::voice_of(&prefs, &reader);
+        let said = margin::instructions_of(&chats, &held);
+        Some((
+            name,
+            margin::instructed(&margin::voiced(margin::REPLY_SYSTEM, &voice, false), &said),
+        ))
+    })
+    .await?
+    else {
+        return Err(Box::new(said(
+            StatusCode::BAD_REQUEST,
+            "persona",
+            "That reader is gone.",
+        )));
+    };
+    let Some(writer) = state.toolless.clone() else {
+        return Err(Box::new(said(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no-ai",
+            &crate::no_writer(),
+        )));
+    };
+    let Some(foreground) = state.work.foreground() else {
+        return Err(Box::new(said(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "busy",
+            "Felix is working on several answers. Try again in a moment.",
+        )));
+    };
+    let user = margin::reply_prompt(&note.title, &note.body, thread, margin::READER_QUESTION);
+    let answer = tokio::time::timeout(
+        margin::READ_LIMIT + Duration::from_secs(5),
+        tokio::task::spawn_blocking(move || {
+            let _foreground = foreground;
+            writer(&system, &user, margin::READ_TOKENS)
+        }),
+    )
+    .await;
+    let text = match answer {
+        Ok(Ok(Ok(text))) => margin::without_open_fence(text.trim()).to_string(),
+        Ok(Ok(Err(e))) => {
+            return Err(Box::new(said(
+                StatusCode::BAD_GATEWAY,
+                "no-answer",
+                &leo_core::writing_said(&e.to_string()),
+            )))
+        }
+        _ => {
+            return Err(Box::new(said(
+                StatusCode::BAD_GATEWAY,
+                "no-answer",
+                margin::PROBLEM,
+            )))
+        }
+    };
+    if text.is_empty() {
+        return Err(Box::new(said(
+            StatusCode::BAD_GATEWAY,
+            "no-answer",
+            "Felix could not answer just now. Try again.",
+        )));
+    }
+    let mut message = margin::felix_says(&text);
+    message.reader = Some(name);
+    Ok(message)
+}
+
 pub(crate) async fn ask(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -995,18 +1075,25 @@ pub(crate) async fn ask(
         );
     }
     let mut thread = margin::new_thread(&id, "ask", place, &body.quote, Vec::new());
-    let asked = if question.is_empty() {
-        margin::UNSPOKEN
+    if let Some(reader) = body.reader.clone() {
+        match reader_asks(&state, &note, &thread, reader).await {
+            Ok(message) => thread.messages = vec![message],
+            Err(refused) => return *refused,
+        }
     } else {
-        &question
-    };
-    let text = match answered(&state, &note, &thread, asked).await {
-        Ok(text) => text,
-        Err(refused) => return *refused,
-    };
-    thread.messages = vec![margin::felix_says(&text)];
-    if !question.is_empty() {
-        thread.messages.insert(0, margin::you_say(&question));
+        let asked = if question.is_empty() {
+            margin::UNSPOKEN
+        } else {
+            &question
+        };
+        let text = match answered(&state, &note, &thread, asked).await {
+            Ok(text) => text,
+            Err(refused) => return *refused,
+        };
+        thread.messages = vec![margin::felix_says(&text)];
+        if !question.is_empty() {
+            thread.messages.insert(0, margin::you_say(&question));
+        }
     }
     let chats = state.chats.clone();
     let saved = thread.clone();

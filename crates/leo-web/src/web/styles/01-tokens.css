@@ -30,6 +30,7 @@
   --chalk-good: #3a6f4c;
   --chalk-bad: #a14a41;
   --code-bg: #f1efea;
+  --code-comment: #6b6862; --code-string: #3a6e34; --code-number: #8a5410; --code-keyword: #8f3550; --code-name: #2f6a63;
   --ground: #f0eee8;
   --page: #faf9f6;
   --raised: #ffffff;

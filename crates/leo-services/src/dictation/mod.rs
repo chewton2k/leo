@@ -95,6 +95,20 @@ mod tests {
     }
 
     #[test]
+    fn ha_long_bay_and_a_lone_no_pass_through_the_text_rules() {
+        let s = Settings::default();
+        for lang in ["en", "de", "fr", "pt"] {
+            assert_eq!(
+                text::clean("Ha Long Bay is lovely.", &s, Some(lang)),
+                "Ha Long Bay is lovely."
+            );
+            assert_eq!(text::clean("No", &s, Some(lang)), "No");
+            assert_eq!(text::clean("no.", &s, Some(lang)), "no.");
+        }
+        assert_eq!(text::clean("No, I don't.", &s, Some("en")), "No, I don't.");
+    }
+
+    #[test]
     fn preferences_are_bounded_and_round_trip_privately() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("dictation.json");

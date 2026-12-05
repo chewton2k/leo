@@ -416,6 +416,23 @@ pub struct Mic {
     pub problem: Arc<Mutex<Option<String>>>,
     pub dropped: Arc<AtomicU64>,
     heard: Arc<AtomicBool>,
+    pub fell_back: bool,
+}
+
+#[derive(Debug, PartialEq)]
+enum Pick {
+    Named(usize),
+    Default,
+}
+
+const CHOSEN_UNAVAILABLE: &str =
+    "The chosen microphone is unavailable. Choose another in Dictation settings.";
+
+fn pick_input(wanted: &str, names: &[String]) -> Pick {
+    names
+        .iter()
+        .position(|name| name == wanted)
+        .map_or(Pick::Default, Pick::Named)
 }
 
 impl Mic {
@@ -437,7 +454,7 @@ impl Mic {
             bail!("the microphone is turned off for leo (LEO_NO_MICROPHONE is set)");
         }
         let (out_tx, out_rx) = mpsc::sync_channel::<Vec<i16>>(MOST_AUDIO_CHUNKS);
-        let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<()>>(1);
+        let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<bool>>(1);
         let stop = Arc::new(AtomicBool::new(false));
         let problem = Arc::new(Mutex::new(None));
         let dropped = Arc::new(AtomicU64::new(0));
@@ -453,9 +470,26 @@ impl Mic {
                 .name("leo-mic".into())
                 .spawn(move || {
                     let (raw_tx, raw_rx) = mpsc::sync_channel::<Vec<f32>>(4096);
+                    let mut fell_back = false;
                     let opened = (if let Some(name) = name {
-                        cpal::default_host().input_devices().map_err(anyhow::Error::from).and_then(|mut devices| devices.find(|d| device_name(d) == name).ok_or_else(|| anyhow!("The chosen microphone is unavailable. Choose another in Dictation settings.")))
-                    } else { find_device(screen) }).and_then(|device| {
+                        cpal::default_host()
+                            .input_devices()
+                            .map_err(anyhow::Error::from)
+                            .and_then(|devices| {
+                                let mut devices: Vec<_> = devices.collect();
+                                let names: Vec<_> = devices.iter().map(device_name).collect();
+                                match pick_input(&name, &names) {
+                                    Pick::Named(at) => Ok(devices.swap_remove(at)),
+                                    Pick::Default => {
+                                        fell_back = true;
+                                        find_device(false).map_err(|_| anyhow!(CHOSEN_UNAVAILABLE))
+                                    }
+                                }
+                            })
+                    } else {
+                        find_device(screen)
+                    })
+                    .and_then(|device| {
                         build(
                             &device,
                             raw_tx,
@@ -466,7 +500,7 @@ impl Mic {
                     });
                     let (stream, rate) = match opened {
                         Ok(opened) => {
-                            let _ = ready_tx.send(Ok(()));
+                            let _ = ready_tx.send(Ok(fell_back));
                             opened
                         }
                         Err(e) => {
@@ -520,13 +554,14 @@ impl Mic {
                 })?
         };
         match ready_rx.recv_timeout(Duration::from_secs(30)) {
-            Ok(Ok(())) => Ok((
+            Ok(Ok(fell_back)) => Ok((
                 Mic {
                     stop,
                     thread: Some(thread),
                     problem,
                     dropped,
                     heard,
+                    fell_back,
                 },
                 out_rx,
             )),
@@ -586,6 +621,17 @@ mod tests {
         }
         heard.truncate(wanted);
         Ok(heard)
+    }
+
+    #[test]
+    fn a_missing_microphone_falls_back_to_the_default() {
+        let names: Vec<String> = ["MacBook Pro Microphone", "USB Mic"]
+            .map(String::from)
+            .into();
+        assert_eq!(pick_input("USB Mic", &names), Pick::Named(1));
+        assert_eq!(pick_input("usb mic", &names), Pick::Default);
+        assert_eq!(pick_input("Unplugged Mic", &names), Pick::Default);
+        assert_eq!(pick_input("USB Mic", &[]), Pick::Default);
     }
 
     #[test]

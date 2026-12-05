@@ -2,6 +2,7 @@ pub(crate) mod activity;
 pub(crate) mod assets;
 pub(crate) mod auth;
 pub(crate) mod boards;
+pub(crate) mod cards;
 pub(crate) mod combine;
 pub(crate) mod downloads;
 pub(crate) mod felix;
@@ -161,6 +162,8 @@ pub(crate) fn router(state: AppState) -> Router {
             get(margin::settings).post(margin::change_settings),
         )
         .route("/api/memory", get(memory::list).post(memory::add))
+        .route("/api/cards/due", get(cards::due))
+        .route("/api/cards/grade", post(cards::grade))
         .route(
             "/api/memory/{id}",
             axum::routing::patch(memory::edit).delete(memory::remove),

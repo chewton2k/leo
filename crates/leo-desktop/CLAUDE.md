@@ -160,7 +160,7 @@ first audio arrives, silence included; only then does it say Listening and
 play the start chime (Handy's readiness cue). No audio at all in 8 s is an error (a
 Bluetooth headset can take seconds to switch). A microphone that stalls after
 audio, goes silent or stops transcribes what was heard and says why; empty or
-meaningless text also says why. Notices carry a title and engine errors are
+meaningless text also says why. A dictation that was only the custom words read back says so, and one that used the default microphone because the chosen one was gone says that after pasting (2026-12-04, the user's call; recording always uses the default input). Notices carry a title and engine errors are
 worded and logged. Errors and notices show as Minimal when the popup is Off.
 At launch the app warms CoreAudio, checks the model stamp and, on Apple Silicon
 once per app version (`<config>/speech-shaders-ready`), has a throwaway worker

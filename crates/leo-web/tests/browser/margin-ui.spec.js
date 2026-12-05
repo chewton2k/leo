@@ -98,7 +98,7 @@ test('the selection menu offers Felix this, Ask Felix and Visualize, and the two
   await select();
   const menu = page.getByRole('toolbar', { name: 'Felix and this passage' });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('button')).toHaveText([/Felix this/, 'Ask Felix', 'Visualize']);
+  await expect(menu.getByRole('button')).toHaveText([/Felix this/, 'Ask Felix', 'Visualize', 'Ask every reader']);
   await menu.getByRole('button', { name: 'Visualize' }).click();
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toMatchObject({ quote: 'the hot side', question: 'Draw this.' });
@@ -118,6 +118,76 @@ test('the selection menu offers Felix this, Ask Felix and Visualize, and the two
   expect(replied[0]).toMatchObject({ text: 'Draw this.' });
   expect(asked.length).toBe(1);
   await expect(page.locator('.margin-note')).toHaveCount(1);
+});
+
+test('Ask every reader asks each reader for one question, shows each one waiting, and a failure stays with its reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const note = await (await page.request.post('/api/notes', { data: { title: 'Every reader', body: 'Intro line\n\nHeat flows from the hot side to the cold side.\n\nLast line' } })).json();
+  const names = { reader: 'Reader', critic: 'Critic', encourager: 'Encourager' };
+  const asked = [];
+  let release;
+  const held = new Promise((done) => { release = done; });
+  await page.route(`**/api/notes/${note.id}/margin/threads`, async (route) => {
+    const body = route.request().postDataJSON();
+    asked.push(body);
+    if (body.reader === 'encourager') return route.fulfill({ status: 502, json: { why: 'no-answer', error: 'The writing AI stopped.' } });
+    if (body.reader === 'critic') await held;
+    await route.fulfill({ json: { id: `t-${body.reader}`, note: note.id, quote: body.quote, prefix: body.prefix, suffix: body.suffix, status: 'open', source: 'ask', messages: [{ from: 'felix', text: `What does ${body.reader} make of it?`, at: '2026-12-04T10:00:00Z', reader: names[body.reader] }], created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T10:00:00Z', pinned: false } });
+  });
+  await page.goto(`/#/n/${note.id}`);
+  await page.locator('#doc .blk', { hasText: 'Heat flows' }).click();
+  const area = page.locator('#doc textarea.line-edit');
+  await area.evaluate((a) => {
+    const at = a.value.indexOf('the hot side');
+    a.focus();
+    a.setSelectionRange(at, at + 'the hot side'.length);
+    a.dispatchEvent(new Event('select'));
+  });
+  await page.getByRole('toolbar', { name: 'Felix and this passage' }).getByRole('button', { name: 'Ask every reader' }).click();
+  await expect.poll(() => asked.length).toBe(3);
+  expect(asked.map((b) => b.reader).sort()).toEqual(['critic', 'encourager', 'reader']);
+  expect(asked.every((b) => b.quote === 'the hot side' && b.question === '' && b.request)).toBe(true);
+  const waiting = page.locator('.margin-note[aria-busy="true"]');
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting.locator('.margin-reader-label')).toHaveText('Critic');
+  await expect(waiting.locator('.margin-thinking')).toBeVisible();
+  await expect(page.locator('.margin-note[data-id="t-reader"] .margin-reader-label')).toHaveText('Reader');
+  await expect(page.locator('.margin-note[data-id="t-reader"] .margin-felix')).toHaveText('What does reader make of it?');
+  const failed = page.locator('.margin-note', { has: page.locator('.margin-said .margin-problem') });
+  await expect(failed.locator('.margin-reader-label')).toHaveText('Encourager');
+  await expect(failed.locator('.margin-said .margin-problem')).toHaveText('The writing AI stopped.');
+  await expect(page.getByRole('toolbar', { name: 'Felix and this passage' })).toBeHidden();
+  release();
+  await expect(waiting).toHaveCount(0);
+  await expect(page.locator('.margin-note[data-id="t-critic"] .margin-felix')).toHaveText('What does critic make of it?');
+  await failed.locator('.margin-toggle').click();
+  await expect(page.locator('.margin-said .margin-problem')).toHaveCount(0);
+  await expect(page.locator('.margin-note')).toHaveCount(2);
+});
+
+test('the instructions box offers one-tap stances that set and clear what Felix is told', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const note = await (await page.request.post('/api/notes', { data: { title: 'Stances', body: 'Heat flows from the hot side to the cold side.' } })).json();
+  await page.goto(`/#/n/${note.id}`);
+  await page.locator('#margin-persona').click();
+  await page.locator('[data-margin-persona="instructions"]').click();
+  const box = page.locator('#margin-instructions');
+  await expect(box).toBeVisible();
+  const chips = box.getByRole('group', { name: 'Quick instructions' }).getByRole('button');
+  await expect(chips).toHaveText(['Be blunt', 'Ask me questions', 'Check the facts', 'Just listen']);
+  const saved = async () => (await (await page.request.get(`/api/notes/${note.id}/margin`)).json()).instructions;
+  await chips.nth(2).click();
+  await expect(box.locator('input')).toHaveValue(/^Check the facts: /);
+  await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(saved).toMatch(/^Check the facts: /);
+  await chips.nth(0).click();
+  await expect.poll(saved).toMatch(/^Be blunt: /);
+  await expect(chips.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'false');
+  await chips.nth(0).click();
+  await expect.poll(saved).toBe('');
+  await expect(box).toBeVisible();
+  await expect(chips.nth(0)).toHaveAttribute('aria-pressed', 'false');
 });
 
 const answered = (note, body, text) => ({ id: 't1', note, quote: body.quote, prefix: body.prefix, suffix: body.suffix, status: 'open', source: 'ask', messages: [{ from: 'you', text: body.question, at: '2026-11-14T10:00:00Z' }, { from: 'felix', text, at: '2026-11-14T10:00:00Z' }], created_at: '2026-11-14T10:00:00Z', updated_at: '2026-11-14T10:00:00Z', pinned: false });
@@ -985,7 +1055,7 @@ test('a long selection stays in the margin and the Felix bar says what he reads'
   expect(await pickText(page, long.trim())).toBe(true);
   await expect(menu.locator('.ask-long')).toBeVisible();
   await expect(menu.locator('.ask-long')).toHaveText('Felix reads the first 1,000 characters of the selected passage.');
-  await expect(menu.getByRole('button')).toHaveText([/Felix this/, 'Ask Felix', 'Visualize']);
+  await expect(menu.getByRole('button')).toHaveText([/Felix this/, 'Ask Felix', 'Visualize', 'Ask every reader']);
   await menu.getByRole('button', { name: 'Ask Felix' }).click();
   const draft = page.locator('.margin-note[data-id="draft"]');
   await expect(draft.locator('[data-passage-hint]')).toBeVisible();

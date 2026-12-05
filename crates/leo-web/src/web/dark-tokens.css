@@ -28,6 +28,7 @@
   --chalk-good: #8db898;
   --chalk-bad: #d49a91;
   --code-bg: #262522;
+  --code-comment: #9a968e; --code-string: #a9c99a; --code-number: #dcb27a; --code-keyword: #e0a0b4; --code-name: #8fc7bd;
   --ground: #181715;
   --page: #1d1c1a;
   --raised: #2b2a27;
