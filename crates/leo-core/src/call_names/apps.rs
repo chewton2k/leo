@@ -174,6 +174,36 @@ pub fn call_window(kind: Kind, title: &str, id: &str) -> bool {
     }
 }
 
+pub fn titled_call(windows: &[Seen]) -> Option<(Seat, Kind)> {
+    windows.iter().find_map(|w| {
+        let kind = match app_kind(&w.app)? {
+            Kind::Meet if teams_title(&w.title) => Kind::Teams,
+            kind => kind,
+        };
+        let call = match kind {
+            Kind::Zoom => call_window(kind, &w.title, ""),
+            Kind::Teams => {
+                let name = w.title.split('|').next().unwrap_or_default();
+                has_word(name, "meeting") || has_word(name, "call")
+            }
+            Kind::Meet => {
+                ["Meet – ", "Meet - "]
+                    .iter()
+                    .any(|start| w.title.starts_with(start))
+                    || w.title.contains("meet.google.com")
+            }
+        };
+        call.then(|| {
+            let seat = Seat {
+                pid: w.pid,
+                app: w.app.clone(),
+                title: None,
+            };
+            (seat, kind)
+        })
+    })
+}
+
 const CALL_CONTROLS: &[&str] = &[
     "leave",
     "leave call",

@@ -27,7 +27,7 @@ pub struct Note {
     pub pinned: bool,
 
     #[serde(skip)]
-    pub extra: serde_yaml::Mapping,
+    pub extra: yaml_serde::Mapping,
 }
 
 impl Note {
@@ -46,7 +46,7 @@ impl Note {
             updated_at: now,
             directory: directory.into(),
             pinned: false,
-            extra: serde_yaml::Mapping::new(),
+            extra: yaml_serde::Mapping::new(),
         }
     }
 }

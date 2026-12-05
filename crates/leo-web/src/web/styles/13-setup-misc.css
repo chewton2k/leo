@@ -217,6 +217,7 @@ main:has(> #rec-box > .rec-live) { max-width: 1280px; }
 .rec-done-card .hint { margin: 0; max-width: 420px; font-variant-numeric: tabular-nums; }
 .rec-failed-card { gap: 14px; }
 .rec-failed-card .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.rec-offer .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .rec-failed-context { font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--fs-xs); }
 .rec-failed-context svg { width: 14px; height: 14px; }
 .rec-error-details { width: 100%; max-width: 480px; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }

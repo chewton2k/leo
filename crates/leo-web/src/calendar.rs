@@ -351,6 +351,8 @@ struct Linking {
     tasks_remind: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     briefing: Option<crate::briefing::Briefing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    calls: Option<bool>,
 }
 
 impl Linking {
@@ -365,7 +367,12 @@ impl Linking {
         self.lead = from.lead;
         self.tasks_remind = from.tasks_remind;
         self.briefing = from.briefing;
+        self.calls = from.calls;
     }
+}
+
+pub(crate) fn offers_calls(notes: &Path) -> bool {
+    read::<Linking>(&settings_path(notes)).calls != Some(false)
 }
 
 pub(crate) fn briefing_of(notes: &Path) -> crate::briefing::Briefing {
@@ -602,6 +609,7 @@ fn status(notes: &Path, calendar: &Calendar, busy: bool, now: DateTime<Utc>) -> 
         "lead": linking.lead(),
         "tasks_remind": linking.tasks_remind != Some(false),
         "briefing": linking.briefing.unwrap_or_default(),
+        "calls": linking.calls != Some(false),
     })
 }
 
@@ -625,6 +633,7 @@ fn starting(
     calendar: &Calendar,
     live: bool,
     now: DateTime<Utc>,
+    brief: &dyn Fn(&str) -> String,
 ) -> Vec<crate::app_settings::EventStarting> {
     let linking: Linking = read(&settings_path(notes));
     if live || linking.calendars.is_empty() || linking.offer == Some(false) {
@@ -649,6 +658,7 @@ fn starting(
             online: [&e.location, &e.context]
                 .iter()
                 .any(|text| text.contains("http://") || text.contains("https://")),
+            brief: brief(e.series()),
             uid: e.id,
             title: e.title,
             start: e.start,
@@ -716,8 +726,9 @@ fn offer(
     api: &dyn crate::app_settings::AppApi,
     live: bool,
     now: DateTime<Utc>,
+    brief: &dyn Fn(&str) -> String,
 ) {
-    for event in starting(notes, calendar, live, now) {
+    for event in starting(notes, calendar, live, now, brief) {
         api.event_starting(event);
     }
 }
@@ -749,12 +760,21 @@ pub(crate) async fn offer_to_record(state: AppState) {
         let calendar = Arc::clone(&state.calendar);
         let access = state.calendar_access.clone();
         let api = Arc::clone(&api);
+        let reading = state.clone();
         let _ = tokio::task::spawn_blocking(move || {
             let now = Utc::now();
             if let Some(access) = access {
                 catch_up(&notes, &calendar, access.as_ref(), now);
             }
-            offer(&notes, &calendar, api.as_ref(), live, now);
+            let brief = |series: &str| {
+                crate::store_access(&reading, false, |store| {
+                    Ok(last_of(&store.notes, series, None)
+                        .map(|last| brief_line(&last))
+                        .unwrap_or_default())
+                })
+                .unwrap_or_default()
+            };
+            offer(&notes, &calendar, api.as_ref(), live, now, &brief);
             if let Some(listed) = listed {
                 let local = now.with_timezone(&Local).naive_local();
                 for reminder in due_tasks(&notes, &listed, local, now) {
@@ -845,6 +865,78 @@ fn open_items(body: &str) -> Vec<&str> {
         .collect()
 }
 
+const BRIEF_QUESTIONS: usize = 3;
+const BRIEF_CHARS: usize = 160;
+
+fn brief_text(text: &str) -> String {
+    let text = text.replace("**", "").replace('`', "");
+    match text.char_indices().nth(BRIEF_CHARS) {
+        Some((at, _)) => format!("{}…", text[..at].trim_end()),
+        None => text,
+    }
+}
+
+fn prose_lines(body: &str) -> impl Iterator<Item = (bool, &str)> {
+    let mut fence = false;
+    let mut quiz = false;
+    body.lines().map(str::trim).filter_map(move |line| {
+        if line.starts_with("```") {
+            fence = !fence;
+            return None;
+        }
+        if fence {
+            return None;
+        }
+        if let Some(heading) = line.strip_prefix('#') {
+            quiz = heading
+                .trim_start_matches('#')
+                .trim()
+                .eq_ignore_ascii_case("check yourself");
+            return None;
+        }
+        (!quiz && !line.is_empty() && !line.starts_with(['>', '|', '<', '!', '$']))
+            .then_some((line.starts_with(['-', '*', '+']), line))
+    })
+}
+
+fn summary_of(body: &str) -> Option<String> {
+    let (_, line) = prose_lines(body).find(|(listed, _)| !listed)?;
+    let end = line.find(". ").map_or(line.len(), |at| at + 1);
+    Some(brief_text(&line[..end]))
+}
+
+fn questions_of(body: &str) -> Vec<String> {
+    prose_lines(body)
+        .filter(|(_, line)| line.ends_with('?'))
+        .map(|(_, line)| {
+            let text = line.trim_start_matches(['-', '*', '+']).trim_start();
+            brief_text(
+                text.strip_prefix("[ ]")
+                    .or_else(|| text.strip_prefix("[x]"))
+                    .unwrap_or(text)
+                    .trim(),
+            )
+        })
+        .filter(|text| text.len() > 1)
+        .take(BRIEF_QUESTIONS)
+        .collect()
+}
+
+pub(crate) fn brief_line(last: &serde_json::Value) -> String {
+    let said = last["summary"].as_str().or(last["title"].as_str());
+    [
+        said.map(|s| format!("Last time: {s}")),
+        last["questions"][0]
+            .as_str()
+            .map(|q| format!("You asked: {q}")),
+        last["open"][0].as_str().map(|o| format!("Open: {o}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
 pub(crate) fn last_of(
     notes: &[leo_core::notes::Note],
     event: &str,
@@ -866,6 +958,8 @@ pub(crate) fn last_of(
                 "updated_at": n.updated_at,
                 "open": open.iter().take(LAST_OPEN_SHOWN).collect::<Vec<_>>(),
                 "open_total": open.len(),
+                "summary": summary_of(&n.body),
+                "questions": questions_of(&n.body),
             })
         })
 }
@@ -1142,6 +1236,8 @@ pub(crate) struct Change {
     tasks_remind: Option<bool>,
     #[serde(default)]
     briefing: Option<crate::briefing::Change>,
+    #[serde(default)]
+    calls: Option<bool>,
 }
 
 pub(crate) async fn change(State(state): State<AppState>, Json(body): Json<Change>) -> Response {
@@ -1165,6 +1261,7 @@ pub(crate) async fn change(State(state): State<AppState>, Json(body): Json<Chang
         linking.offer = body.offer.or(linking.offer);
         linking.lead = body.lead.or(linking.lead);
         linking.tasks_remind = body.tasks_remind.or(linking.tasks_remind);
+        linking.calls = body.calls.or(linking.calls);
         if let Some(change) = body.briefing {
             linking.briefing = Some(linking.briefing.unwrap_or_default().changed(change));
         }
@@ -1390,6 +1487,7 @@ pub(crate) mod tests {
             lead: None,
             tasks_remind: None,
             briefing: None,
+            calls: None,
         };
         leo_core::recording::write_json(&settings_path(&notes), &linking).unwrap();
         db_for(&notes)
@@ -1531,7 +1629,7 @@ pub(crate) mod tests {
                 .with(|c| c.execute("DELETE FROM calendar_prompted", []))
                 .unwrap();
             keep_bytes(&notes, "work", text.as_bytes()).unwrap();
-            starting(&notes, &calendar, false, now)
+            starting(&notes, &calendar, false, now, &|_| String::new())
                 .into_iter()
                 .map(|e| e.online)
                 .collect::<Vec<_>>()
@@ -1549,6 +1647,13 @@ pub(crate) mod tests {
             seen(&with("DESCRIPTION:Join http://zoom.example.com/j/1")),
             [true]
         );
+        db_for(&notes)
+            .with(|c| c.execute("DELETE FROM calendar_prompted", []))
+            .unwrap();
+        let briefed = starting(&notes, &Calendar::default(), false, now, &|series| {
+            format!("Last time in {series}")
+        });
+        assert_eq!(briefed[0].brief, "Last time in sync");
     }
 
     #[test]
@@ -1569,7 +1674,7 @@ pub(crate) mod tests {
                     &format!("SUMMARY:Design sync\n{line}"),
                 );
             keep_bytes(&notes, "work", text.as_bytes()).unwrap();
-            starting(&notes, &Calendar::default(), false, now).len()
+            starting(&notes, &Calendar::default(), false, now, &|_| String::new()).len()
         };
         assert_eq!(seen("ATTENDEE;PARTSTAT=TENTATIVE:mailto:me@example.com"), 1);
         assert_eq!(seen("ATTENDEE;PARTSTAT=DECLINED:mailto:me@example.com"), 0);
@@ -1578,7 +1683,9 @@ pub(crate) mod tests {
 
     fn asked(notes: &Path, live: bool, now: DateTime<Utc>) -> Vec<(String, DateTime<Utc>)> {
         let api = Asked::default();
-        offer(notes, &Calendar::default(), &api, live, now);
+        offer(notes, &Calendar::default(), &api, live, now, &|_| {
+            String::new()
+        });
         let seen = api.0.lock().unwrap();
         seen.iter().map(|(_, t, s)| (t.clone(), *s)).collect()
     }
@@ -1600,6 +1707,7 @@ pub(crate) mod tests {
             &api,
             false,
             at("2026-10-31T15:59:00Z"),
+            &|_| String::new(),
         );
         assert_eq!(
             api.0.lock().unwrap()[0].0,
@@ -1741,6 +1849,7 @@ pub(crate) mod tests {
             wants: "Weather first".into(),
         };
         linking.briefing = Some(briefing.clone());
+        linking.calls = Some(false);
         leo_core::recording::write_json(&settings_path(&notes), &linking).unwrap();
         let mut next: Linking = Linking::default();
         next.keep_settings(read(&settings_path(&notes)));
@@ -1749,6 +1858,8 @@ pub(crate) mod tests {
             (Some(false), Some(5), Some(false))
         );
         assert_eq!(next.briefing, Some(briefing));
+        assert_eq!(next.calls, Some(false));
+        assert!(!offers_calls(&notes));
         assert_eq!(Linking::default().lead(), 2);
     }
 
@@ -1975,6 +2086,7 @@ pub(crate) mod tests {
             lead: None,
             tasks_remind: None,
             briefing: None,
+            calls: None,
         };
         leo_core::recording::write_json(&settings_path(&notes), &linking).unwrap();
         let access = Hanging {

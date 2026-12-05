@@ -1361,7 +1361,7 @@ function calPeekEvent(side, id) {
   const record = calEventSoon(event) && !declined;
   side.innerHTML = `${calPeekBar(event.calendar || 'Google Calendar')}<h2 class="cal-peek-title">${esc(event.title)}</h2>${eventDetailsHtml(event)}
     <p class="hint">Events from your calendar link are read-only here.</p>
-    ${join || record ? `<div class="buttons">${join ? `<a class="btn plain" href="${esc(join)}" target="_blank" rel="noopener noreferrer">${ICON.screen}Join</a>` : ''}${record ? '<button type="button" class="btn primary" data-action="record">Record this meeting</button>' : ''}</div>` : ''}<div id="cal-peek-last"></div><div id="cal-peek-notes"></div>`;
+    ${join || record ? `<div class="buttons">${join ? `<a class="btn plain" href="${esc(join)}" target="_blank" rel="noopener noreferrer">${ICON.screen}Join</a>` : ''}${record ? `<a class="btn primary" href="${recordHref(event)}">Record this meeting</a>` : ''}</div>` : ''}<div id="cal-peek-last"></div><div id="cal-peek-notes"></div>`;
   lastTime(event.series).then((last) => {
     const slot = cal.peek && cal.peek.id === id && $('#cal-peek-last', side);
     if (slot && last) slot.innerHTML = lastTimeHtml(last, true);
