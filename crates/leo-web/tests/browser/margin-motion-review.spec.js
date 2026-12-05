@@ -497,7 +497,7 @@ test.describe('whole notes and pins', () => {
       await expect(page.locator('.margin-note[data-id="t1"] .margin-cut')).toHaveCount(1);
       const read = () => ['t1', 't2'].map((id) => { const r = document.querySelector(`.margin-note[data-id="${id}"]`).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
       const before = await page.evaluate(read);
-      const seen = await frames(page, 400, () => ['t1', 't2'].map((id) => { const r = document.querySelector(`.margin-note[data-id="${id}"]`).getBoundingClientRect(); return { box: [r.x, r.y, r.width, r.height] }; }), [[0, 'marginRedraw()'], [100, 'marginRedraw()']]);
+      const seen = await frames(page, 1000, () => ['t1', 't2'].map((id) => { const r = document.querySelector(`.margin-note[data-id="${id}"]`).getBoundingClientRect(); return { box: [r.x, r.y, r.width, r.height] }; }), [[0, 'marginRedraw()'], [100, 'marginRedraw()']]);
       expect(seen.length).toBeGreaterThanOrEqual(10);
       for (const frame of seen) expect(frame[0].box).toEqual(before[0]);
       for (const frame of seen) expect(frame[1].box).toEqual(before[1]);
