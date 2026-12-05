@@ -238,6 +238,10 @@ async function drawRelated(id, current, p = here(), limit = 4) {
     return;
   }
   if (!current() || !box.isConnected) return;
+  const mentions = (found && found.mentions) || [];
+  const said = inPane('#mentions', p);
+  said.hidden = !mentions.length;
+  said.innerHTML = mentions.length ? `<h2 class="related-head">Linked mentions · ${mentions.length}</h2><div class="related-list">${mentions.map((n) => `<a class="list-row related-row" href="${noteHash(n.id)}">${ICON.note}<span class="grow"><span class="related-title">${esc(n.title || 'Untitled')}</span></span></a>`).join('')}</div>` : '';
   const notes = (found && found.notes) || [];
   if (!notes.length) {
     box.hidden = true;
