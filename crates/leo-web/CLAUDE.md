@@ -85,7 +85,7 @@ directory with `keep()` just to pass its path to a fixture.
   chat-save, import, picture, preferences and dictation routes keep their own limits.
 - Page CSP: no inline JS (`script-src 'self'`), `data:` images, `frame-src
   'self'` (original viewer), `font-src 'self'` (KaTeX and the bundled
-  fonts). Mermaid 11.17.2, KaTeX 0.16.47, CodeMirror parsers and the latin
+  fonts). Mermaid 11.17.2, KaTeX 0.16.47 and the latin
   variable fonts Instrument Sans (note titles and text, `--writing-font`, roman and italic) and
   Newsreader (Felix's margin voice, `--voice`, roman and italic; SIL OFL,
   @fontsource-variable 5.3.0) are vendored under `web/vendor/` (served
@@ -706,6 +706,26 @@ when the counts differ, with normal table layout. `/table` opens Columns and Row
 header row, never inside a list or quote, with blank lines around. A note-page code block has a
 Language button beside Copy (`.code-lang`, no text node) that rewrites the fence's language from a
 searchable list (`markdown.CODE_LANGUAGES`); the label shows the language's name (`cpp` reads C++).
+Code colour (2026-12-04, the user's call: leo's own tokenizer, no library): `markdown.colourCode`
+colours a fenced block's comments, strings, numbers, keywords (one set shared by the common languages;
+SQL ignores case) and names before `(` as `span.tok-comment|string|number|keyword|name`, escaping every
+piece. It runs only for a language in `CODE_FAMILY` (`//`/`/* */`, `#`, `--`; Rust's `'` is a character
+only), in one pass, and not past `CODE_COLOUR_MOST` (50,000 characters); no language, `txt`, Mermaid,
+SVG and unknown languages stay plain. Every reader of `md.render` gets it (note, chat, margin,
+previews); an open block is its raw lines in the textarea, uncoloured. Colours are `--code-comment`,
+`--code-string`, `--code-number`, `--code-keyword`, `--code-name` per theme (print repeats the light
+ones), each at least 4.5:1 on `--code-bg` (`tokens.test.js`); no blue, Felix's colour.
+
+Linked mentions and today's note (2026-12-04, the user's call). Under a note, above Related notes,
+`#mentions` lists every note whose text has `[[Its title]]` (any `|label` or `#section`, case ignored),
+titled "Linked mentions · N", each row opening that note; it is hidden when there are none, and only
+the note a link resolves to (`Titles::exact`) shows it. `GET /api/notes/{id}/related` returns them as
+`mentions`; `Titles::linking` keeps one link table in memory, filled once and then updated only for
+the notes `Store::changes_since` names, so no note text is read again when nothing changed. The
+explorer's calendar button beside New note opens today's note: `POST /api/notes` with `reuse: true` and
+the local day as its title (`2026-12-04`, `leoSchedule.dayKey`) opens the note with that exact title,
+the top level's first, else in any folder, and creates one at the top level only when none exists. A
+renamed daily note is no longer today's note, so the next click makes a new one.
 
 Decided: Obsidian-style live preview, nothing jumps when a line opens
 (2026-11-02); `/` quick menu writes plain Markdown (2026-11-09); tags are not

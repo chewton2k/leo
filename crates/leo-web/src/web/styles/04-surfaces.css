@@ -267,6 +267,11 @@ ol.list-upper-paren { list-style-type: upper-paren; }
 .prose code { font: 0.88em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace; background: var(--code-bg); padding: .15em .4em; border-radius: var(--r-sm); }
 .prose pre { background: var(--code-bg); border-radius: var(--r-md); padding: 14px 16px; overflow-x: auto; overscroll-behavior-x: contain; }
 .prose pre code { background: none; padding: 0; font-size: calc(13.5px * var(--read)); line-height: 1.55; }
+.tok-comment { color: var(--code-comment); }
+.tok-string { color: var(--code-string); }
+.tok-number { color: var(--code-number); }
+.tok-keyword { color: var(--code-keyword); }
+.tok-name { color: var(--code-name); }
 #doc .code { position: relative; }
 #doc .code > pre { margin: 0; }
 #doc .code-copy { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-tile); background: none; color: var(--muted); opacity: 0; cursor: pointer; }

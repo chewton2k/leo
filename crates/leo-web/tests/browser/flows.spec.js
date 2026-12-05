@@ -7420,3 +7420,56 @@ test.describe('round 2 redesign', () => {
     expect(await page.evaluate(() => window.leoFades)).toBe(1);
   });
 });
+
+test('a note lists the notes that link to it under Linked mentions', async ({ page }) => {
+  const tag = `${test.info().project.name}-${Date.now()}`;
+  const post = async (title, body) => (await page.request.post('/api/notes', { data: { title, body } })).json();
+  const target = await post(`Heaps ${tag}`, 'A heap keeps the smallest item on top.');
+  const bins = await post(`Bins ${tag}`, `Sorting with [[Heaps ${tag}]].`);
+  await post(`Cups ${tag}`, `See [[heaps ${tag}|the heap note]].`);
+  await post(`Dots ${tag}`, 'No links here.');
+  await page.goto(`/#/n/${target.id}`);
+  const mentions = page.locator('#mentions');
+  await expect(mentions.locator('.related-head')).toHaveText('Linked mentions · 2');
+  await expect(mentions.locator('.related-title')).toHaveText([`Bins ${tag}`, `Cups ${tag}`]);
+  await mentions.getByText(`Bins ${tag}`).click();
+  await expect(page).toHaveURL(new RegExp(`#/n/${bins.id}$`));
+  await expect(page.locator('#title')).toHaveText(`Bins ${tag}`);
+  await expect(page.locator('#mentions')).toBeHidden();
+});
+
+test("today's note opens with one click and is the same note the second time", async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'the explorer button is the same on every screen');
+  const today = await page.evaluate(() => window.leoSchedule.dayKey(new Date()));
+  await page.locator('#side [data-action="daily-note"]').click();
+  await expect(page.locator('#title')).toHaveText(today);
+  const first = page.url();
+  await page.goto('/#/');
+  await page.locator('#side [data-action="daily-note"]').click();
+  await expect(page.locator('#title')).toHaveText(today);
+  expect(page.url()).toBe(first);
+  const found = await (await page.request.get(`/api/search?q=${encodeURIComponent(today)}&brief=true`)).json();
+  expect(found.filter((n) => n.title === today)).toHaveLength(1);
+  expect((await page.request.delete(`/api/notes/${first.split('#/n/')[1]}`)).ok()).toBe(true);
+});
+
+test('a code block in a named language is coloured and txt stays plain', async ({ page }) => {
+  const tag = `${test.info().project.name}-${Date.now()}`;
+  const body = '```js\n// add two numbers\nconst add = (a, b) => a + b;\nconsole.log(add(2, 40), "<b>done</b>");\n```\n\n```txt\nconst plain = 1;\n```';
+  const note = await (await page.request.post('/api/notes', { data: { title: `Code ${tag}`, body } })).json();
+  await page.goto(`/#/n/${note.id}`);
+  const [js, txt] = [page.locator('#doc pre code').first(), page.locator('#doc pre code').nth(1)];
+  await expect(js.locator('.tok-comment')).toHaveText('// add two numbers');
+  await expect(js.locator('.tok-keyword')).toHaveText(['const']);
+  await expect(js.locator('.tok-name')).toHaveText(['log', 'add']);
+  await expect(js.locator('.tok-string')).toHaveText('"<b>done</b>"');
+  await expect(js.locator('b')).toHaveCount(0);
+  await expect(txt.locator('span')).toHaveCount(0);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const colours = await js.evaluate((el) => ['comment', 'string', 'number', 'keyword', 'name'].map((k) => getComputedStyle(el.querySelector(`.tok-${k}`)).color));
+    expect(new Set(colours).size).toBe(5);
+    expect(colours).not.toContain(await js.evaluate((el) => getComputedStyle(el).color));
+  }
+  await page.request.delete(`/api/notes/${note.id}`);
+});
