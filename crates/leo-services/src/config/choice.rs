@@ -121,9 +121,19 @@ pub const WRITING: &[Choice] = &[
                 [10, 1, 50],
             ),
             m(
+                "claude-sonnet-5-6",
+                "included in your Claude plan",
+                [200, 10, 1000],
+            ),
+            m(
                 "claude-sonnet-5-5",
                 "included in your Claude plan",
                 [200, 10, 1000],
+            ),
+            m(
+                "claude-opus-5-6",
+                "included in your Claude plan",
+                [400, 20, 2000],
             ),
             m(
                 "claude-opus-5-5",
@@ -656,7 +666,9 @@ mod tests {
         };
         for model in [
             "claude-haiku-5-5",
+            "claude-sonnet-5-6",
             "claude-sonnet-5-5",
+            "claude-opus-5-6",
             "claude-opus-5-5",
             "claude-fable-5-2",
         ] {
