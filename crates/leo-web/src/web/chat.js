@@ -1577,9 +1577,11 @@
       const began = pinTurn;
       try {
         const response = await request('/api/chats');
-        if (response.ok) state.chats = holdPins(await response.json(), began);
+        if (!response.ok) throw new Error('chats');
+        state.chats = holdPins(await response.json(), began);
+        state.chatsFailed = false;
       } catch (e) {
-        state.chats = state.chats || [];
+        state.chatsFailed = true;
       }
       drawChats();
     }
@@ -1613,8 +1615,9 @@
       state.listed = openNote();
       const box = $('#chat-history-list');
       if (!box) return;
+      const problem = state.chatsFailed ? '<div class="chat-history-none" role="status">leo could not load your chats. <button type="button" class="link-btn" data-chat="history-retry">Retry</button></div>' : '';
       if (!state.chats) {
-        box.innerHTML = '<div class="chat-history-none">Loading…</div>';
+        box.innerHTML = problem || '<div class="chat-history-none">Loading…</div>';
         return;
       }
       if (state.found) {
@@ -1629,10 +1632,10 @@
         : [];
       const list = [...ghost, ...state.chats];
       if (!list.length) {
-        box.innerHTML = `<div class="chat-history-none">${drawings.chats || ''}Your conversations with Felix are kept here, on this computer.</div>`;
+        box.innerHTML = problem || `<div class="chat-history-none">${drawings.chats || ''}Your conversations with Felix are kept here, on this computer.</div>`;
         return;
       }
-      box.innerHTML = groups(list, undefined, openNote())
+      box.innerHTML = problem + groups(list, undefined, openNote())
         .map((g) => `<div class="chat-history-group">${escape(g.name)}</div>${g.chats
           .map((c) => chatRow(c))
           .join('')}`)
@@ -1997,7 +2000,7 @@
       if (!p) return closePick();
       if (box.hidden || box.dataset.folding) popMenu(box, true, input);
       const rows = p.notes.length
-        ? p.notes.map((n, i) => `<button type="button" class="chat-pick-row${i === p.at ? ' on' : ''}" data-chat="pick" data-i="${i}" role="option" aria-selected="${i === p.at}"><b>${escape(n.title || 'Untitled')}</b><span>${escape(n.directory || 'All notes')}</span></button>`).join('')
+        ? p.notes.map((n, i) => `<button type="button" class="chat-pick-row${i === p.at && !p.loading ? ' on' : ''}" data-chat="pick" data-i="${i}" role="option" aria-selected="${i === p.at && !p.loading}"${p.loading ? ' disabled' : ''}><b>${escape(n.title || 'Untitled')}</b><span>${escape(n.directory || 'All notes')}</span></button>`).join('')
         : `<div class="chat-pick-none">${p.loading ? 'Looking…' : state.refs.length >= MOST_REFS ? `Up to ${MOST_REFS} notes at once.` : 'No notes match.'}</div>`;
       const wantsSearch = p.from === 'button';
       let field = $('#chat-pick-search');
@@ -2047,7 +2050,7 @@
 
     function choose(i) {
       const p = state.pick;
-      const note = p && p.notes[i];
+      const note = p && !p.loading && p.notes[i];
       if (!note) return;
       state.refs = addRef(state.refs, note);
       if (p.from === 'mention') {
@@ -3555,6 +3558,11 @@
       else if (what === 'review') startReview();
       else if (what === 'forget') forget(el.dataset.id);
       else if (what === 'pin') pinChat(el.dataset.id);
+      else if (what === 'history-retry') {
+        state.chatsFailed = false;
+        drawChats();
+        loadChats();
+      }
       else if (what === 'starter') startWith(STARTERS[Number(el.dataset.i)]);
       else if (what === 'ask-cancel') {
         state.asking = null;
@@ -3692,7 +3700,12 @@
     });
     function steer(e) {
       const p = state.pick;
-      if (!p || !p.notes.length) return false;
+      if (!p) return false;
+      if (p.loading && (e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) {
+        e.preventDefault();
+        return true;
+      }
+      if (!p.notes.length) return false;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         p.at = (p.at + (e.key === 'ArrowDown' ? 1 : p.notes.length - 1)) % p.notes.length;

@@ -159,6 +159,7 @@ async function loadSchedule(mine = seq) {
   }
   cal.failed = false;
   cal.data = data;
+  cal.shown = asked;
   tasksWin.tasks = data.tasks || tasksWin.tasks;
   tasksWin.window = data.window || [];
   tasksWin.total = data.total ?? (tasksWin.tasks || []).length;
@@ -634,7 +635,8 @@ function drawCalendar() {
   const views = main.querySelector('.cal-views');
   const failed = cal.compose?.failed ? cal.compose.box : null;
   const typing = failed?.contains(document.activeElement);
-  main.innerHTML = `${calHead(days)}${body}${cal.view !== 'month' && calQuiet(plan, days) ? `<div class="cal-quiet"><div class="cal-quiet-card"><p class="cal-quiet-title">Nothing this ${cal.view === 'day' ? 'day' : 'week'}</p><p class="hint">${plan.undated.length ? 'Drag a task from the right onto a day to give it a time.' : 'Add a task, then drag it onto a day to give it a time.'}</p><button type="button" class="btn plain sm" data-action="task-new">${ICON.plus}New task</button></div></div>` : ''}`;
+  const loaded = !cal.failed && cal.shown === `${cal.view} ${calWindow().from}`;
+  main.innerHTML = `${calHead(days)}${body}${cal.view !== 'month' && loaded && calQuiet(plan, days) ? `<div class="cal-quiet"><div class="cal-quiet-card"><p class="cal-quiet-title">Nothing this ${cal.view === 'day' ? 'day' : 'week'}</p><p class="hint">${plan.undated.length ? 'Drag a task from the right onto a day to give it a time.' : 'Add a task, then drag it onto a day to give it a time.'}</p><button type="button" class="btn plain sm" data-action="task-new" data-day="${esc(cal.selected)}">${ICON.plus}New task</button></div></div>` : ''}`;
   if (views?.querySelector('.segment.on')?.dataset.view === cal.view) main.querySelector('.cal-views').replaceWith(views);
   main.dataset.view = cal.view;
   settleNow('cal', (id) => app.querySelector(`.cal-item[data-id="${CSS.escape(id)}"], .cal-tray-row[data-id="${CSS.escape(id)}"]`));
@@ -1568,7 +1570,8 @@ async function setTaskDone(id, done, on = null) {
     tickTaskBoxes(id, task ? taskDoneOn(task, on) : !done, on);
     if (e instanceof Locked) throw e;
     toast(e.message, { bad: true });
-    return loadSchedule(seq);
+    await loadSchedule(seq);
+    return false;
   }
   const task = calFind(id);
   tasksWin.revision++;
@@ -1585,7 +1588,9 @@ async function setTaskDone(id, done, on = null) {
 function pickerBody(box, value, { meeting = false, onChange = () => {} } = {}) {
   const pick = { date: value.date || null, time: value.time ? value.time.slice(0, 5) : '', end: value.end ? value.end.slice(0, 5) : '', month: monthOf(value.date || S.dayKey(new Date())) };
   const today = new Date();
+  const nameOf = (el) => `${el.classList[0]} ${el.getAttribute('aria-label')} ${JSON.stringify(el.dataset)}`;
   const draw = () => {
+    const held = box.contains(document.activeElement) ? nameOf(document.activeElement) : '';
     const grid = S.monthGrid(pick.month.getFullYear(), pick.month.getMonth(), S.weekStart(calLocale()));
     const names = grid.slice(0, 7).map((c) => S.fromKey(c.key).toLocaleDateString(calLocale(), { weekday: 'narrow' }));
     const chip = (attrs, label, on) => `<button type="button" class="chip pick-chip${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}</button>`;
@@ -1595,6 +1600,7 @@ function pickerBody(box, value, { meeting = false, onChange = () => {} } = {}) {
       <div class="pick-month"><button type="button" class="icon-btn cal-arrow" data-pick-month="-1" aria-label="Previous month">${ICON.back}</button><span>${esc(pick.month.toLocaleDateString(calLocale(), { month: 'long', year: 'numeric' }))}</span><button type="button" class="icon-btn cal-arrow next" data-pick-month="1" aria-label="Next month">${ICON.back}</button></div>
       <div class="sched-grid small">${names.map((n) => `<span class="sched-wd">${esc(n)}</span>`).join('')}${grid.map((c) => `<button type="button" class="sched-day${c.inMonth ? '' : ' out'}${c.key === S.dayKey(today) ? ' today' : ''}${c.key === pick.date ? ' on' : ''}" data-pick-day="${c.key}"><span class="sched-n">${c.day}</span></button>`).join('')}</div>
       ${pick.date ? `<div class="pick-times"><span class="set-label">Time</span>${times.map(([t, label]) => chip(`data-pick-time="${t}"`, label, pick.time === t)).join('')}<input class="set-input pick-time" type="time" value="${esc(pick.time)}" aria-label="Time">${meeting && pick.time ? `<label class="pick-end">Ends <input class="set-input pick-end-time" type="time" value="${esc(pick.end)}"></label>` : ''}</div>` : ''}`;
+    if (held) [...box.querySelectorAll('button, input')].find((el) => nameOf(el) === held)?.focus({ preventScroll: true });
   };
   box.addEventListener('click', (e) => {
     const day = e.target.closest('[data-pick-day]');

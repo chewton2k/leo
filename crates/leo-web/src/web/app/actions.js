@@ -116,6 +116,7 @@ const actions = {
   'open-title': (el) => openTitle(el.dataset.title || ''),
   'toggle-search': () => toggleQuickLeo(),
   menu,
+  'settings-retry': () => showSettings(state.section).catch(fail),
   'memory-add': () => memoryAdd().catch(fail),
   'mcp-copy': (el) => toolsCopy(el),
   'mcp-renew': () => toolsChange({ on: true, renew: true }, 'New token made. The old one no longer works.').catch(fail),
@@ -175,7 +176,7 @@ const actions = {
   'setting-reset': (el) => resetSetting(el),
   'usage-refresh': () => refreshPlans({ claude: true }),
   'quick-leo': () => quickLeo(),
-  'quick-run': (el) => quickGo(Number(el.dataset.at)),
+  'quick-run': (el) => quickGo(Number(el.dataset.at), true),
   'quick-done': (el) => quickDone(el),
   new: (el) => {
     const dir = creationDir(el.dataset.dir);

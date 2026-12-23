@@ -183,16 +183,16 @@ const QUICK_PLACES = [
   { name: 'Keeping', hash: '#/settings/keeping', icon: 'storage' },
   { name: 'Settings', hash: '#/settings', icon: 'gear' },
 ];
-const QUICK_DOES = new Set(['ask', 'search', 'task', 'note', 'combine']);
+const QUICK_DOES = new Set(['retry', 'ask', 'search', 'task', 'note', 'combine']);
 const QUICK_SEARCH_MS = 120;
 const QUICK_WAIT_MS = 800;
-const quick = { due: [], rows: [], at: 0, picked: null, notes: [], chats: [], folders: [], recent: [], asked: '', timer: 0, seq: 0, busy: false, root: null };
+const quick = { due: [], rows: [], at: 0, picked: null, notes: [], chats: [], folders: [], recent: [], asked: '', failed: '', timer: 0, seq: 0, busy: false, root: null };
 const inQuick = (sel) => (quick.root && !quick.root.classList.contains('scrim-gone') ? quick.root.querySelector(sel) : null);
 const QUICK_RECENT_ROWS = 5;
 
 function quickLeo() {
   const recent = recentlyOpenedNotes().filter((note) => !paneWith(note.id)).slice(0, QUICK_RECENT_ROWS);
-  Object.assign(quick, { due: [], rows: [], at: 0, picked: null, notes: [], chats: [], folders: [], recent, asked: '' });
+  Object.assign(quick, { due: [], rows: [], at: 0, picked: null, notes: [], chats: [], folders: [], recent, asked: '', failed: '' });
   quick.root = sheet(`<div class="quick-leo"><span class="quick-perch" aria-hidden="true">${chat.button(50)}</span>
     <label class="quick-bar">${ICON.search}<input id="quick-input" placeholder="Search notes, or ask Felix" autocomplete="off" spellcheck="false" enterkeyhint="go" maxlength="2000" aria-label="Quick Leo" role="combobox" aria-controls="quick-results" aria-expanded="true"><kbd>${shortcutText(shortcutKeys('quick'))}</kbd></label>
     <div class="quick-results" id="quick-results" role="listbox" aria-label="Results"></div>
@@ -210,13 +210,14 @@ function quickLeo() {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      quickGo(quick.at).catch(fail);
+      quickGo(quick.at, Boolean(quick.picked)).catch(fail);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!quick.rows.length) return;
       e.preventDefault();
       quick.at = (quick.at + (e.key === 'ArrowDown' ? 1 : quick.rows.length - 1)) % quick.rows.length;
       quick.picked = JSON.stringify(quick.rows[quick.at]);
       drawQuick();
+      inQuick('.quick-row.on')?.scrollIntoView({ block: 'nearest' });
     }
   });
   drawQuick();
@@ -241,6 +242,7 @@ async function quickSearch() {
   quick.notes = (found || []).map((n) => ({ id: n.id, title: n.title, directory: n.directory }));
   quick.chats = (talks || []).map((c) => ({ id: c.id, title: c.title, updated_at: c.updated_at }));
   quick.asked = text;
+  quick.failed = '';
   drawQuick();
 }
 
@@ -249,6 +251,7 @@ async function quickSettled() {
   if (text.length < 2 || quick.asked === text) return;
   clearTimeout(quick.timer);
   await Promise.race([quickSearch().catch(() => {}), new Promise((done) => setTimeout(done, QUICK_WAIT_MS))]);
+  if (quick.asked !== text) quick.failed = text;
   drawQuick();
 }
 
@@ -269,6 +272,7 @@ function quickTaskWhen(row) {
 }
 
 function quickLook(row) {
+  if (row.kind === 'retry') return { icon: ICON.search, label: 'leo could not finish searching your notes', hint: 'Try again' };
   if (row.kind === 'combine') return { icon: ICON.note, label: row.id ? `Combine “${row.title || 'Untitled'}” into…` : 'Open a note to combine it', hint: 'Combine notes' };
   if (row.kind === 'ask') return { icon: chat.button(20), said: quickSaid('Ask Felix about', row.text) };
   if (row.kind === 'task') return { icon: ICON.check, said: quickSaid('Add', row.title, quickTaskWhen(row)) };
@@ -299,6 +303,7 @@ function drawQuick() {
   const ranked = S.quickRank(text, { notes: fresh ? quick.notes : [], chats: fresh ? quick.chats : [], folders: quick.folders, places: QUICK_PLACES });
   const open = state.view === 'note' && state.session?.note;
   if (/^(merge|combine)(\s+(this|this note|note|notes|it|into|with))?$/i.test(text)) ranked.unshift(open ? { kind: 'combine', id: open.id, title: open.title, dir: open.directory } : { kind: 'combine' });
+  if (quick.failed === text && ranked[0]?.kind === 'ask') ranked.unshift({ kind: 'retry' });
   const doing = (row) => QUICK_DOES.has(row.kind);
   const lead = ranked.length && doing(ranked[0]);
   quick.rows = [...ranked.filter((row) => doing(row) === lead), ...ranked.filter((row) => doing(row) !== lead)];
@@ -378,22 +383,34 @@ function drawQuickDue() {
 }
 
 async function quickDone(el) {
-  quick.due = quick.due.filter((t) => !(t.id === el.dataset.id && (t.on || null) === (el.dataset.on || null)));
+  const { id, on = null } = el.dataset;
+  const same = (t) => t.id === id && (t.on || null) === on;
+  const at = quick.due.findIndex(same);
+  const task = quick.due[at];
+  quick.due = quick.due.filter((t) => !same(t));
   drawQuickDue();
-  await setTaskDone(el.dataset.id, true, el.dataset.on || null);
+  const saved = await setTaskDone(id, true, on);
+  if (saved === false && task && !quick.due.some(same)) {
+    quick.due.splice(at, 0, task);
+    drawQuickDue();
+  }
   loadTasksWindow().catch(() => {});
 }
 
-async function quickGo(at) {
+async function quickGo(at, chosen = false) {
   if (quick.busy) return;
-  if (at === 0) {
+  const again = quick.rows[at]?.kind === 'retry';
+  if (again || (at === 0 && !chosen)) {
+    const typed = inQuick('#quick-input')?.value;
     quick.busy = true;
     try {
       await quickSettled();
     } finally {
       quick.busy = false;
     }
-    if (!inQuick('#quick-input')) return;
+    if (!inQuick('#quick-input') || inQuick('#quick-input').value !== typed) return;
+    if (again) inQuick('#quick-input').focus();
+    if (again || quick.rows[0]?.kind === 'retry') return;
   }
   const row = quick.rows[at];
   if (!row) return;
@@ -833,6 +850,7 @@ function searchPage(text) {
 }
 
 function closeSearch() {
+  clearTimeout(searchTimer);
   $('#search').hidden = true;
   $('#search-input').value = '';
 }
