@@ -3427,7 +3427,12 @@
       }
       const halted = controller.signal.aborted;
       const ended = Date.now();
-      for (let waits = 0; waits < 25 && !answer.error && !controller.signal.aborted && root.document?.visibilityState !== 'hidden' && (shownLength.get(answer) ?? Infinity) < answer.text.length; waits += 1) await new Promise((done) => setTimeout(done, 20));
+      for (let waits = 0; waits < 25 && !answer.error && !controller.signal.aborted && root.document?.visibilityState !== 'hidden' && (shownLength.get(answer) ?? Infinity) < answer.text.length; waits += 1) {
+        await new Promise((done) => {
+          setTimeout(done, 20);
+          controller.signal.addEventListener('abort', done, { once: true });
+        });
+      }
       answer.pending = false;
       answer.elapsed_ms = Math.max(0, ended - (working.get(answer) ?? ended));
       working.delete(answer);

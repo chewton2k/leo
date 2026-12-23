@@ -594,7 +594,7 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
     state, input, AbortController, TextDecoder, Date: class extends Date { static now() { return stream.clock ? stream.clock() : Date.now(); } }, working: new Map(), timed: new Set(), MOST_REFS: C.MOST_REFS,
     historyText: C.historyText, modelHistory: C.modelHistory, historyRequest: C.historyRequest, threadRefs: C.threadRefs, recentNotes: C.recentNotes, sessionBody: C.sessionBody, splitLines: C.splitLines, grade: C.grade, declined: C.declined, scoreSession: C.scoreSession,
     cardOf: doc => doc, currentSession: () => stream.session || null, closePick: noop, drawRefs: noop, fit: noop, awake: noop, mood: noop, thinking: noop, draw: noop, drawChats: noop, remember: noop, compactLater: noop, stopCompacting: noop, react: noop, talking: noop,
-    shownLength: new WeakMap(), pace: noop, heard: noop, root: {}, triesOf: C.triesOf, openTries: C.openTries,
+    shownLength: new WeakMap(), pace: noop, heard: noop, root: stream.root || {}, setTimeout: stream.setTimeout, triesOf: C.triesOf, openTries: C.openTries,
     pose: noop, freshIfGone: noop, onSaved: noop, onChanged: noop, onOrganized: noop, queueMicrotask, organize: async card => { card.state = 'applied'; },
     $: () => contextBox, escape: esc,
     onBeforeSend: async args => { prepared.push(args); return before(args); }, notify: message => notices.push(message),
@@ -617,6 +617,16 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
   vm.runInContext(send + drawContext, context);
   return { state, input, requests, prepared, notices, contextBox, send: context.send, drawContext: context.drawContext };
 }
+
+test('stopping a reply that is still being revealed frees Felix at once', async () => {
+  const fixture = chatSendFixture('practice', 'ask', undefined, { root: { requestAnimationFrame: () => 0 }, setTimeout: () => 0 });
+  const sent = fixture.send('Hello.');
+  await new Promise((done) => setImmediate(done));
+  assert.ok(fixture.state.busy, 'the reply is still being revealed');
+  fixture.state.busy.abort();
+  await sent;
+  assert.equal(fixture.state.busy, null);
+});
 
 test('completed and stopped replies retain elapsed time without confusing completion with cancellation', async () => {
   for (const abort of [false, true]) {
