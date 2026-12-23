@@ -262,7 +262,7 @@ pub const SPECS: [Spec; 34] = [
             Param {
                 name: "explain",
                 required: false,
-                about: "required for multiple_choice; shown on answering: why it is right, each other wrong",
+                about: "required for multiple_choice; shown once closed: why it is right, each other wrong",
             },
             Param {
                 name: "idea",

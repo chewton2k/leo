@@ -293,7 +293,7 @@
     const lines = [`Quiz answer. Question: ${quiz.question}`, `My answer: ${given}${aside(quiz)}`];
     if (correct === null) {
       const key = quiz.kind === 'fill_blank' ? `Accepted answers: ${accepted(quiz).join(' or ')}.` : `A model answer to compare with: ${quiz.answer}.`;
-      lines.push(`Mark it: start your reply with [[correct]] or [[incorrect]]. Judge what my answer means, not how it is written: the same value or idea in other words or notation counts as right (sin x and sin(x), 1/2 and 0.5, f'(x) and df/dx). Be critical of the reasoning: a right result reached by a wrong or missing step, or an answer too vague to show I understand, is [[incorrect]]. If the question has more than one good answer (design, writing, interpretation), mark me right when I make a defensible case with the relevant principles, and treat the model answer as one strong answer, not the only one. Even if I am right, point out any gap, jump or loose term and what a complete answer would add. ${key} If I am right, ${right}. If I am wrong, The card is closed and I have already tried, so do not give a hint: give the right answer and explain it fully, say where my answer went wrong, and end with an intuitive shortcut or tip for keeping it in mind. ${next}`);
+      lines.push(`Mark it: start your reply with [[correct]] or [[incorrect]]. Judge what my answer means, not how it is written: the same value or idea in other words or notation counts as right (sin x and sin(x), 1/2 and 0.5, f'(x) and df/dx). Be critical of the reasoning: a right result reached by a wrong or missing step, or an answer too vague to show I understand, is [[incorrect]]. If the question has more than one good answer (design, writing, interpretation), mark me right when I make a defensible case with the relevant principles, and treat the model answer as one strong answer, not the only one. Even if I am right, point out any gap, jump or loose term and what a complete answer would add. ${key} If I am right, ${right}. ${next} If I am wrong, do not give the answer: the card stays open for another try, so say what part of my answer holds, point at exactly where to look, end with one short question, and ask no new quiz.`);
     } else if (correct) {
       lines.push(`leo checked it: right. Start your reply with [[correct]], then ${right}. ${next}`);
     } else {
@@ -696,7 +696,7 @@
 
   const clipped = (text, most) => {
     const flat = String(text || '').replace(/\s+/g, ' ').trim();
-    return flat.length > most ? `${flat.slice(0, most - 1)}…` : flat;
+    return flat.length > most ? `${flat.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : flat;
   };
 
   const MOST_IDEAS = 12;
@@ -811,6 +811,7 @@
           visit(reply, depth + 1, left);
         };
         for (let i = 0; i < hints.length; i += 1) interaction(hints[i], hintSay({ ...quiz, hint: null, hints: hints.slice(0, i) }));
+        for (const t of triesOf(quiz)) interaction(t.reply, quizSay(quiz, t.given, null));
         if (typeof quiz.given === 'string') interaction(quiz.reply, quizSay(quiz, quiz.given, checkQuiz(quiz, quiz.given)));
       }
     };
@@ -2529,7 +2530,7 @@
       const asked = cite(q.kind === 'fill_blank'
         ? render(String(q.question || '').replace(/_{3,}/g, BLANK)).split(BLANK).join('<span class="quiz-blank" aria-label="blank"></span>')
         : render(String(q.question || '')), sources, escape);
-      const draft = escape(done ? q.given : state.drafts[`${i}:${k}`] || '');
+      const draft = escape(done ? q.given : state.drafts[`${state.id}:${i}:${k}`] || '');
       let answer = '';
       if (q.kind === 'multiple_choice') {
         answer = `<div class="quiz-options">${(q.options || []).map((o, n) => {
@@ -2546,10 +2547,10 @@
       const coached = tries.map((t) => `<div class="quiz-try">${q.kind === 'multiple_choice' ? '' : `<div class="quiz-own">You said: ${escape(clipped(t.given, 400))}</div>`}<div class="quiz-try-note prose"><p class="quiz-try-head">Not quite</p>${nudging.has(t) ? `<div class="quiz-result">${BLOT}Checking your answer…</div>` : t.feedback ? cite(render(t.feedback), sources, escape) : '<p>Have another go.</p>'}</div></div>`).join('');
       const giveUp = !done && tries.length && !pending && !checking.has(q) ? `<button type="button" class="quiz-hint-ask" data-chat="quiz-reveal" ${where}${state.busy ? ' disabled' : ''}>Show the answer</button>` : '';
       const revealed = q.revealed && q.kind !== 'multiple_choice' ? `<div class="quiz-explain prose"><p>Answer: ${inline(accepted(q)[0] || q.answer)}</p></div>` : '';
-      const result = checking.has(q) && !tries.some((t) => nudging.has(t)) ? `<div class="quiz-result">${BLOT}Checking your answer…</div>` : marking && !(reply && reply.text) ? `<div class="quiz-result">${BLOT}Felix is reading your answer…</div>` : '';
+      const result = checking.has(q) ? `<div class="quiz-result">${BLOT}Checking your answer…</div>` : marking && !(reply && reply.text) ? `<div class="quiz-result">${BLOT}Felix is reading your answer…</div>` : '';
       const open = !done && !q.predict;
       const writing = thinkingOpen.has(q);
-      const thinking = open && writing ? thinkingBox(where, state.drafts[`think:${i}:${k}`] || '', off) : '';
+      const thinking = open && writing ? thinkingBox(where, state.drafts[`think:${state.id}:${i}:${k}`] || '', off) : '';
       const pct = Number.isFinite(q.surePct) ? q.surePct : null;
       const sure = open ? `<div class="quiz-sure"><label class="quiz-sure-meter${pct === null ? ' unset' : ''}" style="--pct: ${pct ?? 50}%"><span class="quiz-sure-label">How sure?</span><input type="range" class="quiz-sure-range" ${where} min="0" max="100" step="5" value="${pct ?? 50}" aria-label="How sure are you"${pct === null ? ' aria-valuetext="Not set"' : ''}${off}><output class="quiz-sure-pct">${pct === null ? '–' : `${pct}%`}</output></label><label class="quiz-think-toggle"><input type="checkbox" class="switch" role="switch" data-chat="quiz-think" ${where}${writing ? ' checked' : ''}${off}><span>Add your thinking</span></label></div>${thinking}` : '';
       const own = done && (sureText(q) || q.thinking) ? `<div class="quiz-own">${[sureText(q), q.thinking].filter(Boolean).map(escape).join(' · ')}</div>` : '';
@@ -2598,7 +2599,7 @@
       const q = m && m.quizzes && m.quizzes[k];
       const text = String(given || '').trim();
       if (!q || typeof q.given === 'string' || state.busy || m.pending || !text || checking.has(q)) return;
-      const thinking = thinkingOpen.has(q) ? String(state.drafts[`think:${i}:${k}`] || '').trim() : '';
+      const thinking = thinkingOpen.has(q) ? String(state.drafts[`think:${state.id}:${i}:${k}`] || '').trim() : '';
       let correct = checkQuiz(q, text);
       if (correct === null && q.kind === 'fill_blank' && accepted(q).some((a) => plainAnswer(a) === plainAnswer(text))) correct = true;
       const known = correct;
@@ -2619,14 +2620,14 @@
       }
       let feedback = '';
       if ((known !== true || thinking) && !q.predict) {
-        checking.add(q);
+        if (!nudged) checking.add(q);
         draw();
         let mark = null;
         try {
           const response = await request('/api/quiz/mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: String(q.question || ''), answer: String(q.answer || ''), options: Array.isArray(q.options) ? q.options : [], given: text, explain: String(q.explain || ''), confidence: SURE[q.sure] ? q.sure : '', thinking, wrong: known === false, tries: earlier }) });
           if (response.ok) mark = await response.json();
         } catch (e) {}
-        checking.delete(q);
+        if (!nudged) checking.delete(q);
         nudging.delete(attempt);
         if (state.id !== chatId) return;
         if (mark && typeof mark.correct === 'boolean') {
@@ -2651,8 +2652,8 @@
       const why = thinking || lastThinking(q);
       if (why) q.thinking = why;
       scoreSession(currentSession(), q, correct);
-      delete state.drafts[`${i}:${k}`];
-      delete state.drafts[`think:${i}:${k}`];
+      delete state.drafts[`${state.id}:${i}:${k}`];
+      delete state.drafts[`think:${state.id}:${i}:${k}`];
       if (correct === true) {
         state.streak += 1;
         mood(state.streak >= 3 ? 'cheer' : 'dance', state.streak >= 3 ? 2400 : 1800);
@@ -2684,8 +2685,8 @@
       if (why) q.thinking = why;
       markedAt.set(q, Date.now());
       scoreSession(currentSession(), q, false);
-      delete state.drafts[`${i}:${k}`];
-      delete state.drafts[`think:${i}:${k}`];
+      delete state.drafts[`${state.id}:${i}:${k}`];
+      delete state.drafts[`think:${state.id}:${i}:${k}`];
       draw();
       remember();
     }
@@ -3379,14 +3380,16 @@
         if (e.name === 'AbortError') controller.abort();
         else answer.error = e.message || "Can't reach leo. Quit leo and open it again.";
       }
+      const halted = controller.signal.aborted;
+      const ended = Date.now();
       for (let waits = 0; waits < 25 && !answer.error && !controller.signal.aborted && root.document?.visibilityState !== 'hidden' && (shownLength.get(answer) ?? Infinity) < answer.text.length; waits += 1) await new Promise((done) => setTimeout(done, 20));
       answer.pending = false;
-      answer.elapsed_ms = Math.max(0, Date.now() - (working.get(answer) ?? Date.now()));
+      answer.elapsed_ms = Math.max(0, ended - (working.get(answer) ?? ended));
       working.delete(answer);
       timed.add(answer);
       answer.at = new Date().toISOString();
       const cards = ['asks', 'quizzes', 'proposals'].some((key) => (answer[key] || []).length);
-      const stopped = controller.signal.aborted || answer.error === 'Stopped.';
+      const stopped = halted || answer.error === 'Stopped.';
       if (stopped) answer.cancelled = true;
       if (stopped && !answer.error) answer.error = 'Stopped.';
       if (!answer.text && !answer.error && !cards) answer.error = 'Felix finished without an answer. Try again.';
@@ -3408,10 +3411,26 @@
           answer.text = answer.text.slice(0, match.index) + replacement + answer.text.slice(end);
           answer.steps = (answer.steps || []).map(step => ({ ...step, at: step.at >= end ? step.at + delta : step.at }));
         }
-        if (!card.predict && (card.correct === null || card.correct === undefined)) {
+        if (!card.predict && !extra.hint && (card.correct === null || card.correct === undefined)) {
           const verdict = answer.verdict || grade(answer.text).verdict;
-          card.correct = verdict === 'correct' ? true : verdict === 'incorrect' ? false : null;
-          scoreSession(currentSession(), card, card.correct);
+          if (typeof card.given === 'string' && (verdict === 'incorrect' || (answer.error && verdict !== 'correct'))) {
+            const { given, thinking } = card;
+            delete card.given;
+            delete card.correct;
+            delete card.thinking;
+            delete card.reply;
+            if (verdict === 'incorrect') {
+              card.tries = [...triesOf(card), { given, feedback: grade(answer.text).text.trim(), reply: answer, ...(thinking ? { thinking } : {}) }];
+              scoreSession(currentSession(), card, false);
+            } else {
+              const i = thread.messages.findIndex((m) => (m.quizzes || []).includes(card));
+              if (i >= 0) state.drafts[`${thread.id}:${i}:${thread.messages[i].quizzes.indexOf(card)}`] = given;
+              notify(answer.error);
+            }
+          } else {
+            card.correct = verdict === 'correct' ? true : verdict === 'incorrect' ? false : null;
+            scoreSession(currentSession(), card, card.correct);
+          }
         }
       }
       const ending = currentSession();
@@ -3571,7 +3590,7 @@
         else if (opening) {
           const from = box ? box.offsetHeight : 0;
           if (!box) {
-            sure.insertAdjacentHTML('afterend', thinkingBox(`data-i="${el.dataset.i}" data-k="${el.dataset.k}"`, state.drafts[`think:${el.dataset.i}:${el.dataset.k}`] || ''));
+            sure.insertAdjacentHTML('afterend', thinkingBox(`data-i="${el.dataset.i}" data-k="${el.dataset.k}"`, state.drafts[`think:${state.id}:${el.dataset.i}:${el.dataset.k}`] || ''));
             box = sure.nextElementSibling;
           }
           box.inert = false;
@@ -3672,8 +3691,8 @@
     });
 
     body.addEventListener('input', (e) => {
-      if (e.target.classList.contains('quiz-input')) state.drafts[`${e.target.dataset.i}:${e.target.dataset.k}`] = e.target.value;
-      if (e.target.classList.contains('quiz-thinking')) state.drafts[`think:${e.target.dataset.i}:${e.target.dataset.k}`] = e.target.value;
+      if (e.target.classList.contains('quiz-input')) state.drafts[`${state.id}:${e.target.dataset.i}:${e.target.dataset.k}`] = e.target.value;
+      if (e.target.classList.contains('quiz-thinking')) state.drafts[`think:${state.id}:${e.target.dataset.i}:${e.target.dataset.k}`] = e.target.value;
       if (e.target.classList.contains('quiz-sure-range')) {
         const q = state.messages[Number(e.target.dataset.i)]?.quizzes?.[Number(e.target.dataset.k)];
         if (!q) return;

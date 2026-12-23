@@ -303,7 +303,7 @@ function drawQuick() {
   const ranked = S.quickRank(text, { notes: fresh ? quick.notes : [], chats: fresh ? quick.chats : [], folders: quick.folders, places: QUICK_PLACES });
   const open = state.view === 'note' && state.session?.note;
   if (/^(merge|combine)(\s+(this|this note|note|notes|it|into|with))?$/i.test(text)) ranked.unshift(open ? { kind: 'combine', id: open.id, title: open.title, dir: open.directory } : { kind: 'combine' });
-  if (quick.failed === text && ranked[0]?.kind === 'ask') ranked.unshift({ kind: 'retry' });
+  if (quick.failed === text && ['ask', 'open', 'chat'].includes(ranked[0]?.kind)) ranked.unshift({ kind: 'retry' });
   const doing = (row) => QUICK_DOES.has(row.kind);
   const lead = ranked.length && doing(ranked[0]);
   quick.rows = [...ranked.filter((row) => doing(row) === lead), ...ranked.filter((row) => doing(row) !== lead)];

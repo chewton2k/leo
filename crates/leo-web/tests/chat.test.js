@@ -403,7 +403,7 @@ test('a hint asks for a nudge without the answer, and every mark explains itself
   const right = C.quizSay(mc, 'x = 2 sin x', true);
   assert.ok(right.includes('praise me briefly in your own words') && right.includes('explain why it is right'));
   const free = C.quizSay({ kind: 'free_response', question: 'Why?', answer: 'Because.' }, 'dunno', null);
-  assert.ok(free.includes('intuitive shortcut or tip') && free.includes('praise me briefly'));
+  assert.ok(free.includes('do not give the answer') && free.includes('ask no new quiz') && free.includes('praise me briefly'));
   for (const said of [right, free]) assert.ok(said.includes('only for what my answer and thinking show (a guess is not reasoning)'));
   for (const said of [wrong, right, free]) assert.doesNotMatch(said, /score/i);
 });
@@ -585,7 +585,7 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
   const source = fs.readFileSync(require.resolve('../src/web/chat.js'), 'utf8').replace(/\r\n/g, '\n');
   const send = source.slice(source.indexOf('    async function send('), source.indexOf('    let leaving ='));
   const drawContext = source.slice(source.indexOf('    function drawContext('), source.indexOf('    const writer = (m) =>'));
-  const state = { id, access, messages: [], refs: [], files: [], sent: [], context: null, selection: null };
+  const state = { id, access, messages: [], refs: [], files: [], sent: [], context: null, selection: null, drafts: {} };
   const requests = [], prepared = [], notices = [];
   const contextBox = { textContent: '', title: '', hidden: false };
   const input = { value: 'Put the solution in my code area.' };
@@ -1389,7 +1389,7 @@ test('a quiz keeps the full thinking draft and tells the user how much Felix rea
   const sent = [];
   const context = require('node:vm').createContext({
     ...C, MOST_THINKING: 2000, SURE: {}, escape: esc,
-    state: { messages: [{ quizzes: [q] }], drafts: { 'think:0:0': thinking }, streak: 0 },
+    state: { id: 'c', messages: [{ quizzes: [q] }], drafts: { 'think:c:0:0': thinking }, streak: 0 },
     draw() {}, remember() {}, mood() {}, currentSession: () => null, scoreSession() {},
     request: async (_, { body }) => {
       sent.push(JSON.parse(body));
@@ -2158,3 +2158,46 @@ test('a missed card stays open for another try, and the last miss closes the stu
   assert.equal(t.quiz.correct, false);
   assert.equal(t.session.state, 'finishing');
 });
+
+test('a fallback marking that says wrong reopens the card, and one that fails keeps the answer to send again', async () => {
+  for (const [events, tries, draft] of [
+    [[{ t: '[[incorrect]] Look at which one waited longest.' }, { done: true }], 1, undefined],
+    [[{ error: 'The provider is unavailable.' }], 0, 'the newest'],
+  ]) {
+    const fixture = chatSendFixture('practice', 'ask', undefined, { events });
+    const quiz = { kind: 'free_response', question: 'What leaves first?', answer: 'The oldest item.', given: 'the newest', correct: null };
+    fixture.state.messages.push({ role: 'assistant', text: '', quizzes: [quiz] });
+    await fixture.send(quiz.given, { card: quiz, say: C.quizSay(quiz, quiz.given, null) });
+    assert.equal(quiz.given, undefined);
+    assert.equal(quiz.reply, undefined);
+    assert.equal(C.triesOf(quiz).length, tries);
+    assert.equal(fixture.state.drafts['practice:0:0'], draft);
+    if (tries) {
+      assert.equal(quiz.tries[0].feedback, 'Look at which one waited longest.');
+      assert.ok(C.modelHistory(fixture.state.messages).some((t) => t.text.includes('waited longest')));
+    }
+  }
+});
+
+test('paced text is drawn through the message that owns it', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('../src/web/chat.js'), 'utf8').replace(/\r\n/g, '\n');
+  const pace = source.slice(source.indexOf('    let pacer = 0;'), source.indexOf('    let liveFrame = 0;'));
+  const frames = [], drawn = [];
+  const shownLength = new WeakMap();
+  const context = vm.createContext({ shownLength, revealTo: C.revealTo, draw: (...args) => drawn.push(args[3]), root: { requestAnimationFrame: (tick) => frames.push(tick) } });
+  vm.runInContext(pace, context);
+  const answer = { pending: true, text: 'x'.repeat(90) };
+  const owner = { quizzes: [] };
+  context.pace(answer, owner);
+  for (let now = 0; frames.length && now < 5000; now += 16) frames.shift()(now);
+  assert.equal(shownLength.get(answer), 90);
+  assert.ok(drawn.length > 3 && drawn.every((m) => m === owner));
+});
+
+test('a clipped answer never ends on half a character', () => {
+  const turns = C.historyText({ role: 'assistant', text: '', quizzes: [{ kind: 'free_response', question: 'q', answer: 'a', tries: [{ given: `${'a'.repeat(118)}😀b` }] }] });
+  assert.doesNotMatch(turns, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+

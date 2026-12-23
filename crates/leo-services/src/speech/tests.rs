@@ -1033,3 +1033,17 @@ fn a_damaged_model_is_not_hashed_again_while_unchanged() {
         .unwrap();
     assert!(verified(&library));
 }
+
+#[test]
+fn the_speaker_check_runs_every_model_that_can_read_its_english_meeting() {
+    let workflow = include_str!("../../../../.github/workflows/speakers.yml");
+    for model in catalog().curated() {
+        if !model.id.starts_with("gigaam-") {
+            assert!(
+                workflow.contains(&format!("\"{}\"", model.id)),
+                "{}",
+                model.id
+            );
+        }
+    }
+}

@@ -120,6 +120,22 @@ test('Enter after a failed Quick Leo lookup offers a retry and never asks Felix 
   assert.deepEqual([h.sent, h.went], [[], ['#/n/n1']]);
 });
 
+test('Enter after a longer Quick Leo lookup fails does not open what the shorter one found', async () => {
+  let works = true;
+  const h = quickLeo(async (url) => {
+    if (!works) throw new Error('down');
+    return url.startsWith('/api/search') ? [{ id: 'old', title: 'Binary' }] : [];
+  });
+  h.input.value = 'binary';
+  await h.context.quickGo(0);
+  h.went.length = 0;
+  works = false;
+  h.input.value = 'binary heaps';
+  await h.context.quickGo(0);
+  assert.deepEqual(h.went, []);
+  assert.equal(h.kinds()[0], 'retry');
+});
+
 test('Enter after a Quick Leo lookup that never answers waits for a choice, and Ask Felix can be chosen', async () => {
   const h = quickLeo(() => new Promise(() => {}));
   h.input.value = 'binary heaps';
@@ -147,10 +163,16 @@ test('a lookup that works still lets Enter ask Felix, and a failed one does not 
   fine.input.value = 'binary heaps';
   await fine.context.quickGo(0);
   assert.deepEqual(fine.sent, ['binary heaps']);
-  const failed = quickLeo(async () => { throw new Error('down'); });
+  const posted = [];
+  const failed = quickLeo(async (url) => {
+    if (url !== '/api/tasks') throw new Error('down');
+    posted.push(url);
+    return { title: 'email Bob' };
+  });
+  Object.assign(failed.context, { requestId: () => 'r1', loadTasksWindow: async () => {} });
   failed.input.value = 'remind me to email Bob';
-  await failed.context.quickGo(0).catch(() => {});
-  assert.equal(failed.kinds()[0], 'task');
+  await failed.context.quickGo(0);
+  assert.deepEqual(posted, ['/api/tasks']);
 });
 
 test('the attachment picker takes nothing from the last query while the next one loads', async () => {

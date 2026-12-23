@@ -4068,8 +4068,9 @@ test.describe('Felix asks, quizzes and listens while he works', () => {
     await expect(chat.locator('.quiz-q')).toHaveText('Why compare the endpoints?');
     await chat.locator('textarea.quiz-input').fill('no idea');
     await chat.locator('[data-chat="quiz-check"]').click();
-    await expect(chat.locator('.quiz-card')).toHaveClass(/wrong/);
-    await expect(chat.locator('.quiz-reply')).toContainText('left out the ends');
+    await expect(chat.locator('.quiz-try-note')).toContainText('left out the ends');
+    await expect(chat.locator('.quiz-card'), 'the card stays open for another try').not.toHaveClass(/wrong|done/);
+    await expect(chat.locator('textarea.quiz-input')).toBeEnabled();
     expect(asked[1].mark).toBe(true);
   });
 

@@ -178,7 +178,7 @@ the worker rule otherwise prevents. Framed JSON/PCM,
 queues, stderr and deadlines are bounded; crashes/hangs are reaped and retried
 once (CPU after GPU failure). Apple Silicon uses Metal; Intel macOS and Windows
 use CPU. The Rust binding and native sys crate are both pinned to exactly
-0.4.0: pre-1.0 native patch versions are not ABI-compatible. The outer actor
+0.6.0: pre-1.0 native patch versions are not ABI-compatible. The outer actor
 keeps filesystem/native work outside application mutexes.
 
 `Config::load` and `load_from` never touch credentials. Settings offers no speech
