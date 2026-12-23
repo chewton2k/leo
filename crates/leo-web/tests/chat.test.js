@@ -594,7 +594,7 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
     state, input, AbortController, TextDecoder, Date: class extends Date { static now() { return stream.clock ? stream.clock() : Date.now(); } }, working: new Map(), timed: new Set(), MOST_REFS: C.MOST_REFS,
     historyText: C.historyText, modelHistory: C.modelHistory, historyRequest: C.historyRequest, threadRefs: C.threadRefs, recentNotes: C.recentNotes, sessionBody: C.sessionBody, splitLines: C.splitLines, grade: C.grade, declined: C.declined, scoreSession: C.scoreSession,
     cardOf: doc => doc, currentSession: () => stream.session || null, closePick: noop, drawRefs: noop, fit: noop, awake: noop, mood: noop, thinking: noop, draw: noop, drawChats: noop, remember: noop, compactLater: noop, stopCompacting: noop, react: noop, talking: noop,
-    shownLength: new WeakMap(), pace: noop, root: {}, triesOf: C.triesOf, openTries: C.openTries,
+    shownLength: new WeakMap(), pace: noop, heard: noop, root: {}, triesOf: C.triesOf, openTries: C.openTries,
     pose: noop, freshIfGone: noop, onSaved: noop, onChanged: noop, onOrganized: noop, queueMicrotask, organize: async card => { card.state = 'applied'; },
     $: () => contextBox, escape: esc,
     onBeforeSend: async args => { prepared.push(args); return before(args); }, notify: message => notices.push(message),
@@ -1095,7 +1095,7 @@ function answers(messages, { busy = null, send = () => {}, clipboard = null, fet
   const calls = [];
   const input = { value: '', focus() { calls.push('focus'); } };
   const context = {
-    ...C, marks: new Map(), state: { messages, busy, preparingSend: false, id: 'chat-12345678', refs: [], sent: [], files: [], selection: null }, drawRefs() {}, drawings: {}, escape: esc, render: (t) => `<p>${esc(t)}</p>`, input,
+    ...C, DOTS: '<span class="typing"></span>', quiet: new WeakSet(), marks: new Map(), state: { messages, busy, preparingSend: false, id: 'chat-12345678', refs: [], sent: [], files: [], selection: null }, drawRefs() {}, drawings: {}, escape: esc, render: (t) => `<p>${esc(t)}</p>`, input,
     root: { navigator: { clipboard } }, upload: Promise.resolve(), openTraces: new Set(), working: new Map(), timed: new Set(), tick() {}, workingFor: () => '', tookFor: () => '', writer: () => '', writerOf: () => '',
     stepChevron: '', MOST_REPLY_STEPS: 64, clipped: (t) => t, stored: () => messages.filter((m) => !m.pending), fit() {}, persist() {}, draw() {}, send,
     notify: (text) => calls.push(`notify:${text}`), setTimeout: () => 0,
@@ -2140,6 +2140,12 @@ test('a missed card stays open for another try, and the last miss closes the stu
   };
   const coach = () => ({ ok: true, json: async () => ({ correct: false, feedback: 'Think about who has waited longest.' }) });
   let t = await run(coach);
+  t.quiz.nudges = ['', 'Which one left first?', ''];
+  await t.context.answerQuiz(0, 0, 'back');
+  assert.equal(t.sent.length, 0, 'a written note asks no model');
+  assert.equal(t.quiz.tries[0].feedback, 'Which one left first?');
+
+  t = await run(coach);
   await t.context.answerQuiz(0, 0, 'back');
   assert.equal(t.quiz.given, undefined);
   assert.equal(t.quiz.tries[0].feedback, 'Think about who has waited longest.');
@@ -2190,7 +2196,7 @@ test('paced text is drawn through the message that owns it', () => {
   const pace = source.slice(source.indexOf('    let pacer = 0;'), source.indexOf('    let liveFrame = 0;'));
   const frames = [], drawn = [];
   const shownLength = new WeakMap();
-  const context = vm.createContext({ shownLength, revealTo: C.revealTo, draw: (...args) => drawn.push(args[3]), root: { requestAnimationFrame: (tick) => frames.push(tick) } });
+  const context = vm.createContext({ REDRAW_MS: 30, shownLength, revealTo: C.revealTo, draw: (...args) => drawn.push(args[3]), root: { requestAnimationFrame: (tick) => frames.push(tick) } });
   vm.runInContext(pace, context);
   const answer = { pending: true, text: 'x'.repeat(90) };
   const owner = { quizzes: [] };
@@ -2198,6 +2204,22 @@ test('paced text is drawn through the message that owns it', () => {
   for (let now = 0; frames.length && now < 5000; now += 16) frames.shift()(now);
   assert.equal(shownLength.get(answer), 90);
   assert.ok(drawn.length > 3 && drawn.every((m) => m === owner));
+});
+
+test('a reply that goes quiet shows the typing dots until it is heard from again', () => {
+  const vm = require('node:vm');
+  const source = require('node:fs').readFileSync(require.resolve('../src/web/chat.js'), 'utf8').replace(/\r\n/g, '\n');
+  const code = source.slice(source.indexOf('    const quiet = new WeakSet();'), source.indexOf('    function bubble(m, i) {'));
+  const timers = [], drawn = [];
+  const context = vm.createContext({ STALL_MS: 700, root: {}, setTimeout: (fn) => timers.push(fn), draw: (...args) => drawn.push(args[3]) });
+  vm.runInContext(`${code}\nglobalThis.__quiet = quiet;`, context);
+  const answer = { pending: true };
+  context.heard(answer, 'owner');
+  timers.shift()();
+  assert.ok(context.__quiet.has(answer));
+  assert.deepEqual(drawn, ['owner']);
+  context.heard(answer, 'owner');
+  assert.ok(!context.__quiet.has(answer));
 });
 
 test('a clipped answer never ends on half a character', () => {

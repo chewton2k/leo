@@ -882,12 +882,15 @@ read (root CLAUDE.md, 2026-11-17).
   A wrong answer keeps the card open (2026-12-22, the user's call): each miss is
   a `q.tries` entry `{given, feedback, thinking?}` with a coaching note that does
   not give the answer (the mark request carries `wrong`, `options` and the last
-  four `tries`; a choice the page knows is wrong stays wrong), and Show the answer
+  four `tries`; a choice the page knows is wrong stays wrong, and one with a
+  `nudges` entry from the `quiz` call shows it at once with no request unless
+  thinking was added), and Show the answer
   closes it (`q.revealed`), then offers Try a similar one. The idea takes one miss, the study session does not
   finish while the card is open, review takes the first try, and `send` tells
   Felix about open tries once (`openTries`), never by rewriting history.
-  Streamed text is revealed a few characters a frame (`revealTo`), not under
-  Reduced Motion. The card
+  Streamed text is revealed a few characters at a time (`revealTo`, at most one
+  redraw per `REDRAW_MS`), not under Reduced Motion; a reply with nothing new for
+  `STALL_MS` shows the typing dots under it until it is heard from again. The card
   keeps all thinking. To mark or continue, Felix reads its first 2,000 characters
   (`THINKING_READ_CHARS`, `MOST_THINKING` in `aside`). The box shows the read
   budget through `data-reads`. How sure is a 0–100% bar (`q.surePct`, `sureOf`

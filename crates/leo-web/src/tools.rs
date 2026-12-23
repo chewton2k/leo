@@ -265,6 +265,11 @@ pub const SPECS: [Spec; 34] = [
                 about: "required for multiple_choice; shown once closed: why it is right, each other wrong",
             },
             Param {
+                name: "nudges",
+                required: false,
+                about: "for multiple_choice: split by | like options, a short hint shown if that choice is picked, not giving the answer; empty for the right one",
+            },
+            Param {
                 name: "idea",
                 required: false,
                 about: "during a study session: the number of the plan's idea this question is about (required then)",
@@ -1812,6 +1817,8 @@ pub struct Quiz {
     pub more: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub predict: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nudges: Vec<String>,
 }
 
 pub const MOST_IDEAS: usize = 12;
@@ -1990,7 +1997,7 @@ fn gives_itself_away(options: &[String], answer: &str) -> bool {
     right >= longest_other + 12 && right as f64 >= longest_other as f64 * 1.3
 }
 
-fn shuffled(mut options: Vec<String>) -> Vec<String> {
+fn shuffled<T>(mut options: Vec<T>) -> Vec<T> {
     let mut seed = uuid::Uuid::new_v4().as_bytes().to_vec();
     seed.extend_from_slice(uuid::Uuid::new_v4().as_bytes());
     for i in (1..options.len()).rev() {
@@ -2040,12 +2047,27 @@ pub fn quiz_from(call: &Call) -> Result<Quiz, String> {
     if kind == "fill_blank" && !question.contains("___") {
         return Err("a fill_blank question needs ___ where the missing words go".into());
     }
+    let written = call.text("nudges");
+    let mut nudges: Vec<&str> = written.split('|').map(str::trim).collect();
+    if nudges.len() != options.len() {
+        nudges = vec![""; options.len()];
+    }
+    let mut paired: Vec<(String, String)> = options
+        .into_iter()
+        .zip(nudges.into_iter().map(String::from))
+        .collect();
+    if kind == "multiple_choice" {
+        paired = shuffled(paired);
+    } else {
+        paired.clear();
+    }
+    let (options, mut nudges): (Vec<String>, Vec<String>) = paired.into_iter().unzip();
+    if nudges.iter().all(String::is_empty) {
+        nudges.clear();
+    }
     Ok(Quiz {
-        options: if kind == "multiple_choice" {
-            shuffled(options)
-        } else {
-            Vec::new()
-        },
+        options,
+        nudges,
         kind,
         question,
         answer,
@@ -3347,6 +3369,25 @@ mod tests {
         }
         assert_eq!(step_of("no_such_tool"), "Tried to change something");
         assert_eq!(step_of("edit_note"), "Tried to change something");
+    }
+
+    #[test]
+    fn each_nudge_stays_with_its_choice_when_the_choices_are_shuffled() {
+        let call = |nudges: &str| {
+            call_of(&serde_json::json!({"name":"quiz","kind":"multiple_choice","question":"Pick one","options":"a queue | a stack | a heap","answer":"a queue","explain":"Why.","nudges":nudges}).to_string())
+        };
+        for _ in 0..20 {
+            let quiz = quiz_from(&call("| not the newest | not the cheapest")).unwrap();
+            for (option, nudge) in quiz.options.iter().zip(&quiz.nudges) {
+                let expected = match option.as_str() {
+                    "a stack" => "not the newest",
+                    "a heap" => "not the cheapest",
+                    _ => "",
+                };
+                assert_eq!(nudge, expected);
+            }
+        }
+        assert!(quiz_from(&call("only one")).unwrap().nudges.is_empty());
     }
 
     #[test]

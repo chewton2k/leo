@@ -849,7 +849,8 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   choice is marked by the page and shows the quiz's `explain` (required for
   multiple choice: why the right one is right and each other wrong) once it is
   right or given up. A wrong answer keeps the card open (2026-12-22, the user's
-  call): a "Not quite" note from `/api/quiz/mark` coaches without giving the
+  call): a "Not quite" note (Felix's `nudges` for that choice, written with the
+  question and shown at once, else `/api/quiz/mark`) coaches without giving the
   answer, the wrong choice is disabled, and the user tries again or presses Show
   the answer, after which Try a similar one asks Felix for another on the
   same idea. The last pick of a given-up card, like each miss, takes a chalky red × and outline, the right answer a chalky green
