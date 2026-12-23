@@ -594,6 +594,7 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
     state, input, AbortController, TextDecoder, Date: class extends Date { static now() { return stream.clock ? stream.clock() : Date.now(); } }, working: new Map(), timed: new Set(), MOST_REFS: C.MOST_REFS,
     historyText: C.historyText, modelHistory: C.modelHistory, historyRequest: C.historyRequest, threadRefs: C.threadRefs, recentNotes: C.recentNotes, sessionBody: C.sessionBody, splitLines: C.splitLines, grade: C.grade, declined: C.declined, scoreSession: C.scoreSession,
     cardOf: doc => doc, currentSession: () => stream.session || null, closePick: noop, drawRefs: noop, fit: noop, awake: noop, mood: noop, thinking: noop, draw: noop, drawChats: noop, remember: noop, compactLater: noop, stopCompacting: noop, react: noop, talking: noop,
+    shownLength: new WeakMap(), pace: noop, root: {}, triesOf: C.triesOf,
     pose: noop, freshIfGone: noop, onSaved: noop, onChanged: noop, onOrganized: noop, queueMicrotask, organize: async card => { card.state = 'applied'; },
     $: () => contextBox, escape: esc,
     onBeforeSend: async args => { prepared.push(args); return before(args); }, notify: message => notices.push(message),
@@ -2084,4 +2085,23 @@ test('a flashcards block becomes cards, and a due block asks leo for the due one
     { due: true, cards: [] },
   ]);
   assert.deepEqual(C.flashDecks('```js\nQ: no\nA: no\n```'), []);
+});
+
+test('a reply is revealed a little at a time and never splits a character', () => {
+  const text = 'a'.repeat(100);
+  const first = C.revealTo(text, 0, 16);
+  assert.ok(first > 0 && first < 20, String(first));
+  assert.equal(C.revealTo(text, 0, 1000), 100);
+  assert.equal(C.revealTo(text, 99, 16), 100);
+  assert.equal(C.revealTo(text, 100, 16), 100);
+  assert.equal(C.revealTo('\u{1F600}x', 0, 1), 2);
+});
+
+test('wrong tries reach Felix while the card is open and after it closes', () => {
+  const open = { kind: 'free_response', question: 'Factor x^2 + x', answer: 'x(x + 1)', tries: [{ given: 'x^2', feedback: 'Look at what both terms share.' }] };
+  const turns = C.modelHistory([{ role: 'assistant', text: '', quizzes: [open] }]);
+  assert.ok(turns.some((t) => t.role === 'user' && t.text.includes('\u201cx^2\u201d') && t.text.includes('still trying')), JSON.stringify(turns));
+  const closed = { ...open, given: 'x(x + 1)', correct: true };
+  assert.ok(C.heldSay(closed, false).includes('only after help'));
+  assert.ok(C.heldSay(closed, false).includes('Earlier tries that were not right'));
 });

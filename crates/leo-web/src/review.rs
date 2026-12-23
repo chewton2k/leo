@@ -152,6 +152,10 @@ fn cited_in(message: &serde_json::Value) -> Vec<Ref> {
     out
 }
 
+fn first_miss(quiz: &serde_json::Value) -> Option<&serde_json::Value> {
+    quiz.get("tries").and_then(|t| t.as_array())?.first()
+}
+
 fn missed_cards(chat: &Chat, message: &serde_json::Value, now: DateTime<Utc>) -> Vec<Missed> {
     let text = |v: &serde_json::Value, key: &str| {
         v.get(key)
@@ -172,7 +176,7 @@ fn missed_cards(chat: &Chat, message: &serde_json::Value, now: DateTime<Utc>) ->
         .filter(|q| q.get("given").is_some_and(|g| g.is_string()))
         .filter(|q| q.get("predict").is_none())
         .filter(|q| match q.get("correct") {
-            Some(serde_json::Value::Bool(right)) => !right,
+            Some(serde_json::Value::Bool(right)) => !right || first_miss(q).is_some(),
             _ => q
                 .get("reply")
                 .map(|r| text(r, "text"))
@@ -180,7 +184,9 @@ fn missed_cards(chat: &Chat, message: &serde_json::Value, now: DateTime<Utc>) ->
         })
         .map(|q| {
             let question = chats::clipped(&plain(&text(q, "question")), 200);
-            let given = text(q, "given");
+            let given = first_miss(q)
+                .map(|t| text(t, "given"))
+                .unwrap_or_else(|| text(q, "given"));
             Missed {
                 key: key_of(&chat.id, &format!("{question}\n{given}")),
                 chat: chat.id.clone(),

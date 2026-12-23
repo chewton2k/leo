@@ -164,6 +164,9 @@ html.page-bar-on::-webkit-scrollbar { display: none; }
 .quiz-card.wrong .quiz-verdict { color: var(--chalk-bad); }
 .quiz-verdict { font-size: var(--fs-base); font-weight: 700; }
 .quiz-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quiz-try { display: grid; gap: 6px; }
+.quiz-try-note { border: 1px solid var(--line); border-left: 3px solid var(--chalk-bad); border-radius: var(--r-md); background: var(--bg); padding: 9px 12px; }
+.quiz-try-head { font-weight: 700; color: var(--chalk-bad); }
 .flash-face { display: block; min-height: 64px; line-height: 1.45; }
 .flash-back { padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--fs-base); line-height: 1.5; }
 .flash-back p { margin: 0 0 6px; }
