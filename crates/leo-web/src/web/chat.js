@@ -3337,6 +3337,7 @@
         if (e.name === 'AbortError') controller.abort();
         else answer.error = e.message || "Can't reach leo. Quit leo and open it again.";
       }
+      for (let waits = 0; waits < 25 && !answer.error && !controller.signal.aborted && (shownLength.get(answer) ?? Infinity) < answer.text.length; waits += 1) await new Promise((done) => setTimeout(done, 20));
       answer.pending = false;
       answer.elapsed_ms = Math.max(0, Date.now() - (working.get(answer) ?? Date.now()));
       working.delete(answer);
