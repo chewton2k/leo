@@ -3898,6 +3898,7 @@ test.describe('Felix asks, quizzes and listens while he works', () => {
     await card.locator('[data-chat="quiz-hint"]').click();
     await expect(card.locator('.quiz-hint')).toHaveCount(2);
     await expect(card.locator('.quiz-hint').last()).toContainText('The derivative is');
+    await expect(card.locator('[data-chat="quiz-hint"]'), 'the hint has finished typing out').toBeVisible();
     expect(asked[2].messages.at(-1).text).toContain('Hints you already gave me');
     await expect(card.locator('.quiz-option').first()).toBeEnabled();
     await card.locator('.quiz-option').first().click();
