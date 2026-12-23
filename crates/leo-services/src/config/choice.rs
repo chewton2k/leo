@@ -7,7 +7,7 @@ use crate::config::provider::ProviderKind;
 use crate::config::secret::SecretStore;
 use crate::config::Config;
 
-pub static API_PRICES_AS_OF: &str = "2026-11-21";
+pub static API_PRICES_AS_OF: &str = "2026-12-22";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Model {
@@ -96,6 +96,11 @@ pub const WRITING: &[Choice] = &[
             ),
             m(
                 "gpt-6.2-astra",
+                "included in your ChatGPT plan",
+                [800, 40, 4000],
+            ),
+            m(
+                "gpt-6.3-astra",
                 "included in your ChatGPT plan",
                 [800, 40, 4000],
             ),
@@ -680,6 +685,7 @@ mod tests {
             "gpt-6.1-sol",
             "gpt-6.2-sol",
             "gpt-6.2-astra",
+            "gpt-6.3-astra",
             "gpt-6.1-terra",
             "gpt-6-astra",
         ] {
