@@ -7556,7 +7556,11 @@ test('Felix suggests one line to remember, saves nothing until Keep, and does no
   await page.goto('/');
   await page.locator('#chat-toggle').click();
   const chat = page.locator('#chat');
-  const send = async (text) => { await chat.locator('#chat-input').fill(text); await chat.locator('#chat-input').press('Enter'); };
+  const send = async (text) => {
+    await chat.locator('#chat-input').fill(text);
+    await chat.locator('#chat-input').press('Enter');
+    await expect(chat.locator('.msg.leo.pending'), 'the reply has finished typing out').toHaveCount(0);
+  };
   await send('show me an example');
   const first = chat.locator('.msg.leo').last();
   await expect(first.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${worked}`);
