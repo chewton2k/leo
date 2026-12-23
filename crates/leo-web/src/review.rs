@@ -173,14 +173,17 @@ fn missed_cards(chat: &Chat, message: &serde_json::Value, now: DateTime<Utc>) ->
         .and_then(|q| q.as_array())
         .into_iter()
         .flatten()
-        .filter(|q| q.get("given").is_some_and(|g| g.is_string()))
         .filter(|q| q.get("predict").is_none())
-        .filter(|q| match q.get("correct") {
-            Some(serde_json::Value::Bool(right)) => !right || first_miss(q).is_some(),
-            _ => q
-                .get("reply")
-                .map(|r| text(r, "text"))
-                .is_some_and(|t| matches!(verdict_off(&t), Some(("incorrect", _)))),
+        .filter(|q| {
+            first_miss(q).is_some()
+                || q.get("given").is_some_and(|g| g.is_string())
+                    && match q.get("correct") {
+                        Some(serde_json::Value::Bool(right)) => !right,
+                        _ => q
+                            .get("reply")
+                            .map(|r| text(r, "text"))
+                            .is_some_and(|t| matches!(verdict_off(&t), Some(("incorrect", _)))),
+                    }
         })
         .map(|q| {
             let question = chats::clipped(&plain(&text(q, "question")), 200);
@@ -411,6 +414,29 @@ mod tests {
         let found = missed(dir.path(), at(3, 9));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].question, "What does BFS use?");
+        assert_eq!(found[0].answer, "a stack");
+    }
+
+    #[test]
+    fn a_card_still_being_retried_is_brought_back_with_its_first_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        study(
+            dir.path(),
+            "chat-retry-1",
+            vec![
+                said("user", "quiz me on BFS"),
+                serde_json::json!({
+                    "role": "assistant",
+                    "text": "Try this.",
+                    "quizzes": [
+                        { "question": "What does BFS use?", "tries": [{ "given": "a stack" }, { "given": "a heap" }] }
+                    ]
+                }),
+            ],
+            at(1, 9),
+        );
+        let found = missed(dir.path(), at(3, 9));
+        assert_eq!(found.len(), 1);
         assert_eq!(found[0].answer, "a stack");
     }
 

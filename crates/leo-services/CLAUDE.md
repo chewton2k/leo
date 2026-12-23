@@ -236,8 +236,9 @@ the current directory.
 
 ### Speech (`speech/`)
 
-`speech/catalog.json` is the pinned catalog (29 models); missing or invalid
-accuracy stays unknown. Selection lives in `<config>/speech-model.json`, files in
+`speech/catalog.json` is the pinned catalog (31 models); missing or invalid
+accuracy stays unknown. A model whose file changed lists the old one under
+`previousFiles`, so an installed copy keeps working. Selection lives in `<config>/speech-model.json`, files in
 `models_dir()/speech`; an empty selected ID means the user deleted the current
 model. `Library` verifies exact size and SHA-256, keeps verified size/mtime
 stamps in `<config>/speech-verified.json` (never re-hash on every launch),
@@ -295,7 +296,7 @@ or runs inference; the one exception is Silero VAD (CPU-only, in the app process
 written to `models_dir()/vad` from embedded bytes and compared before use, one
 `Model` per detector). Framed JSON/PCM, queues, stderr and deadlines are bounded;
 crashes/hangs are reaped and retried once (CPU after GPU). The Rust binding and
-native sys crate are both pinned to exactly 0.5.2 (pre-1.0 patch versions are
+native sys crate are both pinned to exactly 0.6.0 (pre-1.0 patch versions are
 not ABI-compatible). Filesystem/native work stays outside application mutexes.
 
 ### Ollama (`ollama.rs`)

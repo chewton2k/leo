@@ -509,6 +509,8 @@ pub(crate) struct MarkBody {
     wrong: bool,
     #[serde(default)]
     tries: Vec<Try>,
+    #[serde(default)]
+    options: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -521,17 +523,33 @@ pub(crate) struct Try {
 
 const MOST_TRIES_READ: usize = 4;
 const TRY_READ_CHARS: usize = 1_000;
+const MOST_CHOICES_READ: usize = 8;
+
+fn choices(options: &[String]) -> String {
+    if options.is_empty() {
+        return String::new();
+    }
+    let lines: String = options
+        .iter()
+        .take(MOST_CHOICES_READ)
+        .map(|o| format!("<choice>{}</choice>\n", read_of(o)))
+        .collect();
+    format!("<choices>\n{lines}</choices>\n")
+}
+
+fn read_of(text: &str) -> String {
+    sealed(&text.chars().take(TRY_READ_CHARS).collect::<String>())
+}
 
 fn earlier(tries: &[Try]) -> String {
-    let read = |text: &str| sealed(&text.chars().take(TRY_READ_CHARS).collect::<String>());
     let from = tries.len().saturating_sub(MOST_TRIES_READ);
     let lines: String = tries[from..]
         .iter()
         .map(|t| {
             format!(
                 "<try>{}</try>\n<nudge>{}</nudge>\n",
-                read(&t.given),
-                read(&t.feedback)
+                read_of(&t.given),
+                read_of(&t.feedback)
             )
         })
         .collect();
@@ -557,8 +575,9 @@ pub(crate) fn mark_with(writer: &crate::graph::Writer, body: &MarkBody) -> Optio
         .take(THINKING_READ_CHARS)
         .collect();
     let user = format!(
-        "<question>\n{}\n</question>\n<model_answer>\n{}\n</model_answer>\n{}{}<student_answer>\n{}\n</student_answer>{}{}{}",
+        "<question>\n{}\n</question>\n{}<model_answer>\n{}\n</model_answer>\n{}{}<student_answer>\n{}\n</student_answer>{}{}{}",
         sealed(&body.question),
+        choices(&body.options),
         sealed(&body.answer),
         if body.explain.trim().is_empty() { String::new() } else { format!("<why>\n{}\n</why>\n", sealed(&body.explain)) },
         earlier(&body.tries),
@@ -584,12 +603,12 @@ pub(crate) fn mark_with(writer: &crate::graph::Writer, body: &MarkBody) -> Optio
         else {
             continue;
         };
+        if correct && body.wrong {
+            continue;
+        }
         let feedback = feedback.trim();
         if !feedback.is_empty() {
-            return Some((
-                correct && !body.wrong,
-                feedback.chars().take(2_000).collect(),
-            ));
+            return Some((correct, feedback.chars().take(2_000).collect()));
         }
     }
     None

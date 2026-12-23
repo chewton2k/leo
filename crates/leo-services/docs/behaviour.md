@@ -130,7 +130,7 @@ deserialization) any provider block of another kind, such as the old cloud
 speech kinds, `whisper_cpp`, `agy` and `copilot`, drops chain entries that named
 them and falls back to the local defaults; a leftover `[theme]` table is ignored.
 
-`speech/catalog.json` is the pinned catalog; `catalog.rs` exposes its 29 curated
+`speech/catalog.json` is the pinned catalog; `catalog.rs` exposes its 31 curated
 ASR models, languages, checksums, benchmark speeds and accuracy. Accuracy uses
 the chosen language, or the geometric mean of measured word error rates for
 auto detection; missing or invalid measurements remain unknown. The selected

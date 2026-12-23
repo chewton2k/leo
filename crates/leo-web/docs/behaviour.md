@@ -832,7 +832,7 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   first three lines. `scoreSession(session, quiz, correct)` reads `idea`, `more`,
   `sure` and `hints` from the quiz and counts a right answer toward its idea's two
   only when it is not a guess, not after hints and not `more` (a step, or the page's
-  `more` on a question about the idea whose last answered quiz was wrong, in the
+  `more` on a question about the idea whose last answered quiz was wrong or needed another try, in the
   marking reply or after Next question); each quiz is
   scored once (`scored`), and a saved outcome without `right` starts from zero. A
   hinted answer's history line says "after hints". The recap card lists "Right once"
@@ -847,8 +847,11 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   are answered in the card. Marking never waits for a Felix reply
   (2026-10-19, the user's call: it was slow and used the plan): multiple
   choice is marked by the page and shows the quiz's `explain` (required for
-  multiple choice: why the right one is right and each other wrong; the
-  wrong pick takes a chalky red × and outline, the right answer a chalky green
+  multiple choice: why the right one is right and each other wrong) once it is
+  right or given up. A wrong answer keeps the card open (2026-12-22, the user's
+  call): a "Not quite" note from `/api/quiz/mark` coaches without giving the
+  answer, the wrong choice is disabled, and the user tries again or presses Show
+  the answer. The last pick of a given-up card, like each miss, takes a chalky red × and outline, the right answer a chalky green
   check and outline, and the card's outline the result's tone, the mark writing
   on in 160 ms; 2026-11-15);
   fill-ins that match an accepted answer are marked by the page; anything

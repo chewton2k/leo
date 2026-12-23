@@ -154,6 +154,15 @@
 
   const triesOf = (quiz) => (Array.isArray(quiz.tries) ? quiz.tries : []);
   const triedWords = (quiz) => triesOf(quiz).map((t) => `“${clipped(t.given, 120)}”`).join(', ');
+  const lastThinking = (quiz) => triesOf(quiz).findLast((t) => t.thinking)?.thinking || '';
+
+  function openTries(messages) {
+    const open = messages.flatMap((m) => m.quizzes || []).filter((q) => typeof q.given !== 'string' && triesOf(q).length > (q.toldTries || 0));
+    return open.map((q) => {
+      q.toldTries = triesOf(q).length;
+      return `[On the open card “${clipped(q.question, 300)}” I answered ${triedWords(q)}: not right yet, and I am still trying.]`;
+    });
+  }
 
   const MOST_REPLY_STEPS = 64;
 
@@ -256,6 +265,10 @@
 
   function checkQuiz(quiz, given) {
     if (!quiz || quiz.kind !== 'multiple_choice') return null;
+    const exact = String(quiz.answer || '').trim();
+    const options = (quiz.options || []).map((o) => String(o).trim());
+    const picked = String(given || '').trim();
+    if (options.includes(exact) && options.includes(picked)) return picked === exact;
     const said = plainAnswer(given);
     return Boolean(said) && accepted(quiz).some((a) => plainAnswer(a) === said);
   }
@@ -266,7 +279,8 @@
     const felt = Number.isFinite(quiz.surePct) ? `${quiz.surePct}%` : SURE[quiz.sure] ? SURE[quiz.sure].toLowerCase() : '';
     const how = felt ? ` (how sure I felt: ${felt})` : '';
     const why = quiz.thinking ? ` My thinking: ${Array.from(quiz.thinking.trim()).slice(0, MOST_THINKING).join('').replace(/\s+/g, ' ')}` : '';
-    const before = triesOf(quiz).length ? ` Earlier tries that were not right: ${triedWords(quiz)}.` : '';
+    const tries = quiz.revealed ? triesOf(quiz).slice(0, -1) : triesOf(quiz);
+    const before = tries.length ? ` Earlier tries that were not right: ${triedWords({ tries })}.` : '';
     return how + why + before;
   }
 
@@ -279,11 +293,11 @@
     const lines = [`Quiz answer. Question: ${quiz.question}`, `My answer: ${given}${aside(quiz)}`];
     if (correct === null) {
       const key = quiz.kind === 'fill_blank' ? `Accepted answers: ${accepted(quiz).join(' or ')}.` : `A model answer to compare with: ${quiz.answer}.`;
-      lines.push(`Mark it: start your reply with [[correct]] or [[incorrect]]. Judge what my answer means, not how it is written: the same value or idea in other words or notation counts as right (sin x and sin(x), 1/2 and 0.5, f'(x) and df/dx). Be critical of the reasoning: a right result reached by a wrong or missing step, or an answer too vague to show I understand, is [[incorrect]]. If the question has more than one good answer (design, writing, interpretation), mark me right when I make a defensible case with the relevant principles, and treat the model answer as one strong answer, not the only one. Even if I am right, point out any gap, jump or loose term and what a complete answer would add. ${key} If I am right, ${right}. If I am wrong, I have already tried, so do not give a hint: give the right answer and explain it fully, say where my answer went wrong, and end with an intuitive shortcut or tip for keeping it in mind. ${next}`);
+      lines.push(`Mark it: start your reply with [[correct]] or [[incorrect]]. Judge what my answer means, not how it is written: the same value or idea in other words or notation counts as right (sin x and sin(x), 1/2 and 0.5, f'(x) and df/dx). Be critical of the reasoning: a right result reached by a wrong or missing step, or an answer too vague to show I understand, is [[incorrect]]. If the question has more than one good answer (design, writing, interpretation), mark me right when I make a defensible case with the relevant principles, and treat the model answer as one strong answer, not the only one. Even if I am right, point out any gap, jump or loose term and what a complete answer would add. ${key} If I am right, ${right}. If I am wrong, The card is closed and I have already tried, so do not give a hint: give the right answer and explain it fully, say where my answer went wrong, and end with an intuitive shortcut or tip for keeping it in mind. ${next}`);
     } else if (correct) {
       lines.push(`leo checked it: right. Start your reply with [[correct]], then ${right}. ${next}`);
     } else {
-      lines.push(`leo checked it: wrong; the right answer is ${accepted(quiz)[0] || quiz.answer}. Start your reply with [[incorrect]]. I have already tried, so do not give a hint: explain why the right answer is right, then why each of the other choices is wrong, and end with a quick way to tell them apart next time. ${next}`);
+      lines.push(`leo checked it: wrong; the right answer is ${accepted(quiz)[0] || quiz.answer}. Start your reply with [[incorrect]]. The card is closed and I have already tried, so do not give a hint: explain why the right answer is right, then why each of the other choices is wrong, and end with a quick way to tell them apart next time. ${next}`);
     }
     return lines.join('\n');
   }
@@ -307,7 +321,8 @@
     const choices = quiz.kind === 'multiple_choice' && (quiz.options || []).length ? `\nChoices: ${quiz.options.join(' | ')}` : '';
     const given = hintsOf(quiz).map((h) => grade(String(h.text || '')).text.trim()).filter(Boolean);
     const before = given.length ? `\nHints you already gave me:\n${given.map((h, n) => `${n + 1}. ${h}`).join('\n')}\nI still need help, so give the next hint: one step further than those, without repeating them.` : '\nGive me one short hint that helps me work it out myself: point me at the idea or first step.';
-    return `Hint, please. Question: ${quiz.question}${choices}${before}\nDo not give the answer, do not say which choice is right or wrong, do not mark anything and do not ask a new question.`;
+    const wrong = triesOf(quiz).length ? `\nI already answered ${triedWords(quiz)}, which was not right.` : '';
+    return `Hint, please. Question: ${quiz.question}${choices}${wrong}${before}\nDo not give the answer, do not say which choice is right or wrong, do not mark anything and do not ask a new question.`;
   }
 
   const CITED = /\s?\[((?:[nf]\d+(?:\s+[LlPpSs]\d+(?:\s*[-–]\s*\d+)?)?)(?:\s*[,;]\s*[nf]\d+(?:\s+[LlPpSs]\d+(?:\s*[-–]\s*\d+)?)?)*)\]/g;
@@ -694,16 +709,19 @@
 
   function scoreSession(session, quiz, correct) {
     const idea = quiz && quiz.idea;
-    if (!session || session.state !== 'active' || !idea || correct === null || correct === undefined || quiz.scored) return session;
-    const keepOpen = Boolean(quiz.more || quiz.sure === 'guess' || hintsOf(quiz).length);
+    if (!session || session.state !== 'active' || !idea || correct === null || correct === undefined) return session;
     const outcome = session.outcomes[idea - 1];
-    if (!outcome || outcome.state !== 'open') return session;
-    quiz.scored = true;
-    if (correct === false) outcome.misses += 1;
-    if (!keepOpen && correct === true) outcome.right = (outcome.right || 0) + 1;
-    if (outcome.misses >= 2) outcome.state = 'review';
-    else if (outcome.right >= 2) outcome.state = outcome.misses ? 'done' : 'first';
-    if (session.outcomes.every((o) => o.state !== 'open') || session.asked >= MOST_SESSION_QUESTIONS) session.state = 'finishing';
+    if (!outcome) return session;
+    if (!quiz.scored && outcome.state === 'open') {
+      const keepOpen = Boolean(quiz.more || quiz.sure === 'guess' || hintsOf(quiz).length);
+      quiz.scored = true;
+      if (correct === false) outcome.misses += 1;
+      if (!keepOpen && correct === true) outcome.right = (outcome.right || 0) + 1;
+      if (outcome.misses >= 2) outcome.state = 'review';
+      else if (outcome.right >= 2) outcome.state = outcome.misses ? 'done' : 'first';
+    }
+    const retrying = typeof quiz.given !== 'string' && triesOf(quiz).length > 0;
+    if (!retrying && (session.outcomes.every((o) => o.state !== 'open') || session.asked >= MOST_SESSION_QUESTIONS)) session.state = 'finishing';
     return session;
   }
 
@@ -793,7 +811,6 @@
           visit(reply, depth + 1, left);
         };
         for (let i = 0; i < hints.length; i += 1) interaction(hints[i], hintSay({ ...quiz, hint: null, hints: hints.slice(0, i) }));
-        if (typeof quiz.given !== 'string' && triesOf(quiz).length) add('user', `[On “${clipped(quiz.question, 300)}” I answered ${triedWords(quiz)}: not right yet, and I am still trying.]`);
         if (typeof quiz.given === 'string') interaction(quiz.reply, quizSay(quiz, quiz.given, checkQuiz(quiz, quiz.given)));
       }
     };
@@ -2508,7 +2525,7 @@
       const marking = Boolean(reply && reply.pending);
       const off = done || pending || checking.has(q) ? ' disabled' : '';
       const tries = triesOf(q);
-      const tried = new Set(tries.map((t) => plainAnswer(t.given)));
+      const tried = new Set(tries.map((t) => t.given));
       const asked = cite(q.kind === 'fill_blank'
         ? render(String(q.question || '').replace(/_{3,}/g, BLANK)).split(BLANK).join('<span class="quiz-blank" aria-label="blank"></span>')
         : render(String(q.question || '')), sources, escape);
@@ -2516,19 +2533,20 @@
       let answer = '';
       if (q.kind === 'multiple_choice') {
         answer = `<div class="quiz-options">${(q.options || []).map((o, n) => {
-          const missed = tried.has(plainAnswer(o));
-          const mark = done && plainAnswer(o) === plainAnswer(q.answer) ? ' right' : missed || (done && o === q.given) ? ' wrong' : '';
-          return `<button type="button" class="quiz-option${mark}" data-chat="quiz-pick" ${where} data-o="${n}"${off || (missed ? ' disabled' : '')}><span class="quiz-letter">${String.fromCharCode(65 + n)}</span><span>${inline(o)}</span>${mark ? quizMark(q, mark === ' right' ? (o === q.given ? 'Your answer, right' : 'The right answer') : 'Your answer, not right') : ''}</button>`;
+          const said = String(o).trim();
+          const missed = tried.has(said);
+          const mark = done && checkQuiz(q, o) ? ' right' : missed || (done && said === q.given) ? ' wrong' : '';
+          return `<button type="button" class="quiz-option${mark}" data-chat="quiz-pick" ${where} data-o="${n}"${off || (missed ? ' disabled' : '')}><span class="quiz-letter">${String.fromCharCode(65 + n)}</span><span>${inline(o)}</span>${mark ? quizMark(q, mark === ' right' ? (said === q.given ? 'Your answer, right' : 'The right answer') : 'Your answer, not right') : ''}</button>`;
         }).join('')}</div>`;
       } else if (q.kind === 'fill_blank') {
         answer = `<div class="quiz-row"><input class="quiz-input" ${where} placeholder="The missing words" aria-label="The missing words" autocomplete="off" value="${draft}"${off}><button type="button" class="btn primary sm" data-chat="quiz-check" ${where}${off}>${tries.length && !done ? 'Try again' : 'Check answer'}</button></div>`;
       } else {
         answer = `<div class="quiz-row column"><textarea class="quiz-input" ${where} rows="3" placeholder="Your answer, in your own words" aria-label="Your answer, in your own words"${off}>${draft}</textarea><button type="button" class="btn primary sm" data-chat="quiz-check" ${where}${off}>${tries.length && !done ? 'Try again' : 'Check answer'}</button></div>`;
       }
-      const coached = tries.map((t) => `<div class="quiz-try">${q.kind === 'multiple_choice' ? '' : `<div class="quiz-own">You said: ${escape(clipped(t.given, 400))}</div>`}<div class="quiz-try-note prose"><p class="quiz-try-head">Not quite</p>${t.feedback ? cite(render(t.feedback), sources, escape) : '<p>Have another go.</p>'}</div></div>`).join('');
-      const giveUp = !done && tries.length && !pending && !checking.has(q) ? `<button type="button" class="quiz-hint-ask" data-chat="quiz-reveal" ${where}>Show the answer</button>` : '';
+      const coached = tries.map((t) => `<div class="quiz-try">${q.kind === 'multiple_choice' ? '' : `<div class="quiz-own">You said: ${escape(clipped(t.given, 400))}</div>`}<div class="quiz-try-note prose"><p class="quiz-try-head">Not quite</p>${nudging.has(t) ? `<div class="quiz-result">${BLOT}Checking your answer…</div>` : t.feedback ? cite(render(t.feedback), sources, escape) : '<p>Have another go.</p>'}</div></div>`).join('');
+      const giveUp = !done && tries.length && !pending && !checking.has(q) ? `<button type="button" class="quiz-hint-ask" data-chat="quiz-reveal" ${where}${state.busy ? ' disabled' : ''}>Show the answer</button>` : '';
       const revealed = q.revealed && q.kind !== 'multiple_choice' ? `<div class="quiz-explain prose"><p>Answer: ${inline(accepted(q)[0] || q.answer)}</p></div>` : '';
-      const result = checking.has(q) ? `<div class="quiz-result">${BLOT}Checking your answer…</div>` : marking && !(reply && reply.text) ? `<div class="quiz-result">${BLOT}Felix is reading your answer…</div>` : '';
+      const result = checking.has(q) && !tries.some((t) => nudging.has(t)) ? `<div class="quiz-result">${BLOT}Checking your answer…</div>` : marking && !(reply && reply.text) ? `<div class="quiz-result">${BLOT}Felix is reading your answer…</div>` : '';
       const open = !done && !q.predict;
       const writing = thinkingOpen.has(q);
       const thinking = open && writing ? thinkingBox(where, state.drafts[`think:${i}:${k}`] || '', off) : '';
@@ -2573,6 +2591,7 @@
     const checking = new WeakSet();
     const thinkingOpen = new WeakSet();
     const markedAt = new WeakMap();
+    const nudging = new WeakSet();
 
     async function answerQuiz(i, k, given) {
       const m = state.messages[i];
@@ -2583,17 +2602,32 @@
       let correct = checkQuiz(q, text);
       if (correct === null && q.kind === 'fill_blank' && accepted(q).some((a) => plainAnswer(a) === plainAnswer(text))) correct = true;
       const known = correct;
+      const chatId = state.id;
+      const earlier = triesOf(q).slice(-4);
+      const attempt = { given: text, feedback: '', ...(thinking ? { thinking } : {}) };
+      const miss = () => {
+        q.tries = [...triesOf(q), attempt];
+        markedAt.set(q, Date.now());
+        scoreSession(currentSession(), q, false);
+        missed();
+      };
+      const nudged = known === false && !q.predict;
+      if (nudged) {
+        nudging.add(attempt);
+        miss();
+        remember();
+      }
       let feedback = '';
       if ((known !== true || thinking) && !q.predict) {
-        const chatId = state.id;
         checking.add(q);
         draw();
         let mark = null;
         try {
-          const response = await request('/api/quiz/mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: String(q.question || ''), answer: String(q.answer || ''), given: text, explain: String(q.explain || ''), confidence: SURE[q.sure] ? q.sure : '', thinking, wrong: known === false, tries: triesOf(q).slice(-4) }) });
+          const response = await request('/api/quiz/mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: String(q.question || ''), answer: String(q.answer || ''), options: Array.isArray(q.options) ? q.options : [], given: text, explain: String(q.explain || ''), confidence: SURE[q.sure] ? q.sure : '', thinking, wrong: known === false, tries: earlier }) });
           if (response.ok) mark = await response.json();
         } catch (e) {}
         checking.delete(q);
+        nudging.delete(attempt);
         if (state.id !== chatId) return;
         if (mark && typeof mark.correct === 'boolean') {
           correct = known ?? mark.correct;
@@ -2603,19 +2637,20 @@
           return;
         }
       }
-      markedAt.set(q, Date.now());
-      scoreSession(currentSession(), q, correct);
       if (correct === false && !q.predict) {
-        q.tries = [...triesOf(q), { given: text, feedback }];
-        missed();
+        attempt.feedback = feedback;
+        if (!nudged) miss();
         draw();
         remember();
         return;
       }
+      markedAt.set(q, Date.now());
       q.given = text;
       q.correct = correct;
       if (feedback) q.feedback = feedback;
-      if (thinking) q.thinking = thinking;
+      const why = thinking || lastThinking(q);
+      if (why) q.thinking = why;
+      scoreSession(currentSession(), q, correct);
       delete state.drafts[`${i}:${k}`];
       delete state.drafts[`think:${i}:${k}`];
       if (correct === true) {
@@ -2645,7 +2680,10 @@
       q.correct = false;
       q.revealed = true;
       q.held = true;
+      const why = lastThinking(q);
+      if (why) q.thinking = why;
       markedAt.set(q, Date.now());
+      scoreSession(currentSession(), q, false);
       delete state.drafts[`${i}:${k}`];
       delete state.drafts[`think:${i}:${k}`];
       draw();
@@ -3042,7 +3080,7 @@
 
     let pacer = 0;
 
-    function pace(answer) {
+    function pace(answer, owner) {
       if (pacer || !root.requestAnimationFrame) return;
       let last = null;
       const tick = (now) => {
@@ -3053,7 +3091,7 @@
         last = now;
         if (to !== from) {
           shownLength.set(answer, to);
-          draw(false, true, false, answer);
+          draw(false, true, false, owner);
         }
         if (to < answer.text.length) pacer = root.requestAnimationFrame(tick);
       };
@@ -3175,6 +3213,8 @@
       }
       stopCompacting();
       const card = extra.card || null;
+      const told = card ? [] : openTries(state.messages);
+      if (told.length) extra = { ...extra, say: [...told, extra.say || question].join('\n') };
       if (!extra.quiz) {
         const last = [...state.messages].reverse().find((m) => m.role === 'assistant');
         for (const a of (last && last.asks) || []) if (typeof a.answered !== 'string') a.answered = question;
@@ -3207,6 +3247,8 @@
       });
       const answer = { role: 'assistant', text: '', sources: [], pending: true, folder: (state.context && state.context.directory) || '' };
       working.set(answer, Date.now());
+      const owner = (card && state.messages.find((m) => (m.quizzes || []).includes(card))) || answer;
+      const still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (card) answer.request = historyRequest(historyText(asked));
       if (card && extra.hint) card.hints = [...(Array.isArray(card.hints) ? card.hints : []), answer];
       else if (card) card.reply = answer;
@@ -3288,8 +3330,8 @@
               for (const m of thread.messages) if (m !== answer) for (const q of m.quizzes || []) if (q.told) q.held = false;
               fullNext = true;
               const idea = Number(e.quiz.idea) || 0;
-              const last = thread.messages.flatMap((m) => (m === answer ? [] : m.quizzes || [])).findLast((q) => q.idea && !q.predict && typeof q.given === 'string');
-              const retold = Boolean(last && idea === last.idea && (last.correct === false || (last === card && grade(answer.text).verdict === 'incorrect')));
+              const last = thread.messages.flatMap((m) => (m === answer ? [] : m.quizzes || [])).findLast((q) => q.idea && !q.predict && (typeof q.given === 'string' || triesOf(q).length));
+              const retold = Boolean(last && idea === last.idea && (last.correct === false || triesOf(last).length > 0 || (last === card && grade(answer.text).verdict === 'incorrect')));
               const s = currentSession();
               if (s && s.state === 'active' && idea && !e.quiz.predict) s.asked += 1;
               answer.quizzes = [...(answer.quizzes || []), { kind: String(e.quiz.kind || ''), question: e.quiz.question, options: Array.isArray(e.quiz.options) ? e.quiz.options.filter((o) => typeof o === 'string') : [], answer: String(e.quiz.answer || ''), explain: String(e.quiz.explain || ''), ...(idea ? { idea } : {}), ...(e.quiz.more || retold ? { more: true } : {}), ...(e.quiz.predict ? { predict: true } : {}) }];
@@ -3325,19 +3367,19 @@
             }
             if (typeof e.t === 'string') {
               if (!answer.text) talking();
-              if (root.requestAnimationFrame && !shownLength.has(answer)) shownLength.set(answer, 0);
+              if (root.requestAnimationFrame && !still && !shownLength.has(answer)) shownLength.set(answer, 0);
               answer.text += e.t;
             }
             if (e.error) answer.error = e.error;
           }
-          pace(answer);
-          draw(false, true, true, answer);
+          pace(answer, owner);
+          draw(false, true, true, owner);
         }
       } catch (e) {
         if (e.name === 'AbortError') controller.abort();
         else answer.error = e.message || "Can't reach leo. Quit leo and open it again.";
       }
-      for (let waits = 0; waits < 25 && !answer.error && !controller.signal.aborted && (shownLength.get(answer) ?? Infinity) < answer.text.length; waits += 1) await new Promise((done) => setTimeout(done, 20));
+      for (let waits = 0; waits < 25 && !answer.error && !controller.signal.aborted && root.document?.visibilityState !== 'hidden' && (shownLength.get(answer) ?? Infinity) < answer.text.length; waits += 1) await new Promise((done) => setTimeout(done, 20));
       answer.pending = false;
       answer.elapsed_ms = Math.max(0, Date.now() - (working.get(answer) ?? Date.now()));
       working.delete(answer);
@@ -3870,5 +3912,5 @@
     };
   }
 
-  root.leoChat = { flashDecks, noAi, declined, retiredPractice, settle, timeline, startSession, scoreSession, sessionBody, sessionSummary, linkCitations, numbered, answerLines, passageLine, historyText, modelHistory, historyRequest, checkQuiz, quizSay, hintSay, revealTo, triesOf, visible, plainAnswer, QUIZ_KINDS, held, recentNotes, threadRefs, ACCESS, accessOf, nextAccess, NOTE_DRAG, spentLabel, money, USAGE_KINDS, usageKinds, usagePeriod, usageRank, traceSummary, doing, notFromNotes, fileKind, fileCard, create, felix, splitLines, grade, cite, cited, load, save, markOf, toSave, savedAs, mentionAt, addRef, groups, newId, starterWords, splitFiles, asNote, reviewPrompt, pastedNames, poseOf, STARTERS, SURE, MOST_REFS, TAPS, DEMON_TAPS, MONSTER_ONE_IN, TICKLED_TOO_LONG, HUGGED_TOO_MUCH, heldSay, sureOf, noteCard, noteExcerpt, fixedSteps, tookFor };
+  root.leoChat = { flashDecks, noAi, declined, retiredPractice, settle, timeline, startSession, scoreSession, sessionBody, sessionSummary, linkCitations, numbered, answerLines, passageLine, historyText, modelHistory, historyRequest, checkQuiz, quizSay, hintSay, revealTo, triesOf, openTries, visible, plainAnswer, QUIZ_KINDS, held, recentNotes, threadRefs, ACCESS, accessOf, nextAccess, NOTE_DRAG, spentLabel, money, USAGE_KINDS, usageKinds, usagePeriod, usageRank, traceSummary, doing, notFromNotes, fileKind, fileCard, create, felix, splitLines, grade, cite, cited, load, save, markOf, toSave, savedAs, mentionAt, addRef, groups, newId, starterWords, splitFiles, asNote, reviewPrompt, pastedNames, poseOf, STARTERS, SURE, MOST_REFS, TAPS, DEMON_TAPS, MONSTER_ONE_IN, TICKLED_TOO_LONG, HUGGED_TOO_MUCH, heldSay, sureOf, noteCard, noteExcerpt, fixedSteps, tookFor };
 })(typeof window !== 'undefined' ? window : globalThis);

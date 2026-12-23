@@ -28,6 +28,34 @@ fn study_quiz_marking_keeps_quick_writer_validation_and_verdicts() {
 }
 
 #[test]
+fn a_known_wrong_answer_stays_wrong_and_is_marked_with_its_choices_and_earlier_tries() {
+    let (mut state, _dir, _) = state_with(&[]);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = asked.clone();
+    state.quick = Some(Arc::new(move |_, material, _| {
+        assert!(material.contains("<choice>a stack</choice>"));
+        assert!(material.contains("<try>a stack</try>"));
+        assert!(material.contains("<checked>wrong</checked>"));
+        let correct = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+        Ok(serde_json::json!({"correct": correct, "feedback": "Look again."}).to_string())
+    }));
+    let response = run(crate::routes::felix::mark_quiz(
+        State(state.clone()),
+        Json(
+            serde_json::from_value(serde_json::json!({
+                "question": "What does BFS use?", "answer": "a queue", "given": "a heap",
+                "options": ["a stack", "a queue", "a heap"], "wrong": true,
+                "tries": [{"given": "a stack", "feedback": "Think about order."}]
+            }))
+            .unwrap(),
+        ),
+    ));
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_of(response)["correct"], false);
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[test]
 fn marking_reads_confidence_and_thinking_and_refuses_what_it_does_not_know() {
     let (mut state, _dir, _) = state_with(&[]);
     state.quick = Some(Arc::new(|_, material, _| {
