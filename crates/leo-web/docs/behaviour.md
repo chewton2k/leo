@@ -851,7 +851,8 @@ The heading disclosure opens on mouse hover without taking focus, stays open acr
   right or given up. A wrong answer keeps the card open (2026-12-22, the user's
   call): a "Not quite" note from `/api/quiz/mark` coaches without giving the
   answer, the wrong choice is disabled, and the user tries again or presses Show
-  the answer. The last pick of a given-up card, like each miss, takes a chalky red × and outline, the right answer a chalky green
+  the answer, after which Try a similar one asks Felix for another on the
+  same idea. The last pick of a given-up card, like each miss, takes a chalky red × and outline, the right answer a chalky green
   check and outline, and the card's outline the result's tone, the mark writing
   on in 160 ms; 2026-11-15);
   fill-ins that match an accepted answer are marked by the page; anything

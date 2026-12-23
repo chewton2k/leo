@@ -2127,13 +2127,16 @@ test('a missed card stays open for another try, and the last miss closes the stu
     const session = C.startSession(['queues']);
     const state = { id: 'c', busy: null, drafts: {}, streak: 0, messages: [{ role: 'assistant', quizzes: [quiz] }] };
     const sent = [];
+    const retyped = [];
+    const box = { disabled: false, focus: () => retyped.push('focus'), select: () => retyped.push('select') };
     const context = vm.createContext({
+      document: { activeElement: null }, body: { querySelector: () => box, contains: () => false },
       state, checkQuiz: C.checkQuiz, plainAnswer: C.plainAnswer, accepted: () => ['front'], triesOf: C.triesOf, lastThinking: () => '', scoreSession: C.scoreSession, currentSession: () => session, SURE: {},
       draw() {}, remember() {}, mood() {}, send() {}, quizSay: C.quizSay, setTimeout() {},
       request: async (_url, options) => { sent.push(JSON.parse(options.body)); return marks(); },
     });
     vm.runInContext(flow, context);
-    return { quiz, session, sent, context };
+    return { quiz, session, sent, retyped, context };
   };
   const coach = () => ({ ok: true, json: async () => ({ correct: false, feedback: 'Think about who has waited longest.' }) });
   let t = await run(coach);
@@ -2142,6 +2145,7 @@ test('a missed card stays open for another try, and the last miss closes the stu
   assert.equal(t.quiz.tries[0].feedback, 'Think about who has waited longest.');
   assert.equal(t.session.outcomes[0].misses, 1);
   assert.equal(t.session.state, 'active');
+  assert.deepEqual(t.retyped, ['focus', 'select'], 'the answer box is ready to retype');
   await t.context.answerQuiz(0, 0, 'front');
   assert.equal(t.quiz.correct, true);
   assert.equal(t.session.outcomes[0].misses, 1);
@@ -2199,5 +2203,12 @@ test('paced text is drawn through the message that owns it', () => {
 test('a clipped answer never ends on half a character', () => {
   const turns = C.historyText({ role: 'assistant', text: '', quizzes: [{ kind: 'free_response', question: 'q', answer: 'a', tries: [{ given: `${'a'.repeat(118)}😀b` }] }] });
   assert.doesNotMatch(turns, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+
+test('a given-up card can ask for a similar question, and Felix is told which idea', () => {
+  const closed = { kind: 'free_response', question: 'Factor x^2 + x', answer: 'x(x + 1)', given: 'x^2', correct: false, revealed: true, tries: [{ given: 'x^2' }] };
+  assert.match(C.heldSay(closed, false, true), /same idea/);
+  assert.match(C.heldSay({ ...closed, told: true }, false, true), /^A similar question, please\./);
+  assert.doesNotMatch(C.heldSay(closed, false), /same idea/);
 });
 

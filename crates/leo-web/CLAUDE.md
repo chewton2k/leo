@@ -883,7 +883,7 @@ read (root CLAUDE.md, 2026-11-17).
   a `q.tries` entry `{given, feedback, thinking?}` with a coaching note that does
   not give the answer (the mark request carries `wrong`, `options` and the last
   four `tries`; a choice the page knows is wrong stays wrong), and Show the answer
-  closes it (`q.revealed`). The idea takes one miss, the study session does not
+  closes it (`q.revealed`), then offers Try a similar one. The idea takes one miss, the study session does not
   finish while the card is open, review takes the first try, and `send` tells
   Felix about open tries once (`openTries`), never by rewriting history.
   Streamed text is revealed a few characters a frame (`revealTo`), not under
