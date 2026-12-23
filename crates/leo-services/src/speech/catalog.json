@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "transcribeCpp": "0.4.0",
+  "transcribeCpp": "0.6.0",
   "methodology": {
     "dictationSeconds": 30,
     "freeWaitSeconds": 3,
@@ -146,6 +146,160 @@
         "Q6_K": {"filename": "canary-180m-flash-Q6_K.gguf", "size": 176291616, "sha256": "c0c6733fb8b268b1774b11778904fad8325334a2d3ab57cb7cd7ecf4b1fb01e0"},
         "Q5_K_M": {"filename": "canary-180m-flash-Q5_K_M.gguf", "size": 158704416, "sha256": "73c4861a43fe848cc7a64c179c08da04e985efac03f3e4684a3f5e94a1bb33fe"},
         "Q4_K_M": {"filename": "canary-180m-flash-Q4_K_M.gguf", "size": 139223840, "sha256": "0bcbac1d05674625393ac6be663a04d34341e39ea14cd172d4cd35d958343da8"}
+      }
+    },
+    {
+      "id": "cohere-transcribe-2.0-nano",
+      "name": "Cohere Transcribe 2 Nano",
+      "description": "Fast, accurate dictation in 14 languages on any hardware",
+      "repository": "handy-computer/cohere-transcribe-2.0-nano-gguf",
+      "revision": "e964315c3683c5c767418452ccce0819f455ac11",
+      "previousRevisions": [],
+      "license": "apache-2.0",
+      "family": "cohere_v2",
+      "parameters": "456M",
+      "languages": [
+        "en",
+        "fr",
+        "de",
+        "it",
+        "es",
+        "pt",
+        "el",
+        "nl",
+        "pl",
+        "zh",
+        "ja",
+        "ko",
+        "vi",
+        "ar"
+      ],
+      "capabilities": {
+        "streaming": false,
+        "translate": false,
+        "languageDetection": true,
+        "timestamps": true,
+        "diarize": false
+      },
+      "streaming": null,
+      "translation": null,
+      "timestampGranularities": [
+        "word"
+      ],
+      "maxAudioSeconds": null,
+      "longFormStrategy": "chunked-unbounded",
+      "quant": "Q8_0",
+      "role": "asr",
+      "curated": true,
+      "minEngine": "0.6.0",
+      "files": {
+        "BF16": {
+          "filename": "cohere-transcribe-2.0-nano-BF16.gguf",
+          "size": 941902880,
+          "sha256": "990033e5cfc4c819748a7e639e7febd901fa07e29708828a89d638411eb814c8"
+        },
+        "F16": {
+          "filename": "cohere-transcribe-2.0-nano-F16.gguf",
+          "size": 941902880,
+          "sha256": "05349ae07c7278173f733ee443a6f8e094e13ed2172c63ff4ec7e652696011aa"
+        },
+        "Q8_0": {
+          "filename": "cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "size": 527797280,
+          "sha256": "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89"
+        },
+        "Q6_K": {
+          "filename": "cohere-transcribe-2.0-nano-Q6_K.gguf",
+          "size": 420820000,
+          "sha256": "367ab6e7dabc0e9c439281fa65565fc47a81080bb8c7cbaafd754d6e8fd2ffaf"
+        },
+        "Q5_K_M": {
+          "filename": "cohere-transcribe-2.0-nano-Q5_K_M.gguf",
+          "size": 385788960,
+          "sha256": "b4777c482d026ef4f9b9df26692e41abf0a214cf4324ebbee86756e97c16286f"
+        },
+        "Q4_K_M": {
+          "filename": "cohere-transcribe-2.0-nano-Q4_K_M.gguf",
+          "size": 334728224,
+          "sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"
+        }
+      }
+    },
+    {
+      "id": "cohere-transcribe-2.0",
+      "name": "Cohere Transcribe 2",
+      "description": "Most accurate multilingual model in 14 languages. Best with a GPU",
+      "repository": "handy-computer/cohere-transcribe-2.0-gguf",
+      "revision": "c5ee570b152bafdede71a08da15a10526d889209",
+      "previousRevisions": [],
+      "license": "apache-2.0",
+      "family": "cohere_v2",
+      "parameters": "2.1B",
+      "languages": [
+        "en",
+        "fr",
+        "de",
+        "it",
+        "es",
+        "pt",
+        "el",
+        "nl",
+        "pl",
+        "zh",
+        "ja",
+        "ko",
+        "vi",
+        "ar"
+      ],
+      "capabilities": {
+        "streaming": false,
+        "translate": false,
+        "languageDetection": true,
+        "timestamps": true,
+        "diarize": false
+      },
+      "streaming": null,
+      "translation": null,
+      "timestampGranularities": [
+        "word"
+      ],
+      "maxAudioSeconds": null,
+      "longFormStrategy": "chunked-unbounded",
+      "quant": "Q8_0",
+      "role": "asr",
+      "curated": true,
+      "minEngine": "0.6.0",
+      "files": {
+        "BF16": {
+          "filename": "cohere-transcribe-2.0-BF16.gguf",
+          "size": 4343263616,
+          "sha256": "d8d3d340370814d4b1d0cf768cb3a7ea9aa47902b978f9108d413a1714e5cd96"
+        },
+        "F16": {
+          "filename": "cohere-transcribe-2.0-F16.gguf",
+          "size": 4343263616,
+          "sha256": "f5a2c13d6c99ec4f86a9107c997b776bb025c934f4b517985b409b26e8bee3f2"
+        },
+        "Q8_0": {
+          "filename": "cohere-transcribe-2.0-Q8_0.gguf",
+          "size": 2352361856,
+          "sha256": "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca"
+        },
+        "Q6_K": {
+          "filename": "cohere-transcribe-2.0-Q6_K.gguf",
+          "size": 1838045568,
+          "sha256": "917dce43b6fa76512bb33d1beb80b67e626e578b0fb7791639bf3de2ffb08f09"
+        },
+        "Q5_K_M": {
+          "filename": "cohere-transcribe-2.0-Q5_K_M.gguf",
+          "size": 1660023168,
+          "sha256": "dc4636fdfaee6f073eedc9f596277571b0d8ae978d5cb350aea1b68f9b1d6c72"
+        },
+        "Q4_K_M": {
+          "filename": "cohere-transcribe-2.0-Q4_K_M.gguf",
+          "size": 1404711296,
+          "sha256": "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890"
+        }
       }
     },
     {
@@ -1178,9 +1332,11 @@
       "name": "Whisper Large v3 Turbo",
       "description": "Accurate in many languages. Slow without a GPU",
       "repository": "handy-computer/whisper-large-v3-turbo-gguf",
-      "revision": "5eaf945c7978e564bae5b28a5b1639dd93c2bfb1",
-      "previousRevisions": [],
-      "license": "apache-2.0",
+      "revision": "18ada752005f5fddef499256f9a458d0b37a203a",
+      "previousRevisions": [
+        "5eaf945c7978e564bae5b28a5b1639dd93c2bfb1"
+      ],
+      "license": "mit",
       "family": "whisper",
       "parameters": "809M",
       "languages": [
@@ -1285,18 +1441,58 @@
         "yue",
         "zh"
       ],
-      "capabilities": {"streaming": false, "translate": false, "languageDetection": true, "timestamps": true},
+      "capabilities": {
+        "streaming": false,
+        "translate": false,
+        "languageDetection": true,
+        "timestamps": true,
+        "diarize": false
+      },
+      "streaming": null,
+      "translation": null,
+      "timestampGranularities": [
+        "segment"
+      ],
+      "maxAudioSeconds": null,
+      "longFormStrategy": "chunked-unbounded",
       "quant": "Q8_0",
       "role": "asr",
       "curated": true,
-      "minEngine": "0.2.4",
+      "minEngine": "0.4.1",
       "files": {
-        "F16": {"filename": "whisper-large-v3-turbo-F16.gguf", "size": 1625935520, "sha256": "e1d0144e9afc9f479d9e51fc92c7dea9dc36059655eeb3819f16ad2de779046a"},
-        "Q8_0": {"filename": "whisper-large-v3-turbo-Q8_0.gguf", "size": 886381760, "sha256": "b2e30cc286bc9f3aba4db9099fc7403543497c05ce7100d0d83091ddfd25a183"},
-        "Q6_K": {"filename": "whisper-large-v3-turbo-Q6_K.gguf", "size": 692536928, "sha256": "3881dc17bf345f7ce4a3c48327074951e1550c8a1e89fa58d554d9f26a1b6274"},
-        "Q5_K_M": {"filename": "whisper-large-v3-turbo-Q5_K_M.gguf", "size": 619628128, "sha256": "977b5db4e004349dffd1ab9caa10ba5aaba3fc3edd3ba72cadb84328a3203e36"},
-        "Q4_K_M": {"filename": "whisper-large-v3-turbo-Q4_K_M.gguf", "size": 536069728, "sha256": "ecfe9b6beb4ab18fef49187cc968cc74b5168b94629c8830e2ca6b794c6e25ed"}
-      }
+        "F16": {
+          "filename": "whisper-large-v3-turbo-F16.gguf",
+          "size": 1625935488,
+          "sha256": "c8506ddfa3d4eb9279170d722a75422db00dbdbd7618531bbb81926e0598eb8f"
+        },
+        "Q8_0": {
+          "filename": "whisper-large-v3-turbo-Q8_0.gguf",
+          "size": 886381728,
+          "sha256": "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"
+        },
+        "Q6_K": {
+          "filename": "whisper-large-v3-turbo-Q6_K.gguf",
+          "size": 692536896,
+          "sha256": "b8b4d57e1a6fc49bcd7843faadf224c27cb27707e13db7e6dbfbfffe39878103"
+        },
+        "Q5_K_M": {
+          "filename": "whisper-large-v3-turbo-Q5_K_M.gguf",
+          "size": 619628096,
+          "sha256": "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2"
+        },
+        "Q4_K_M": {
+          "filename": "whisper-large-v3-turbo-Q4_K_M.gguf",
+          "size": 536069696,
+          "sha256": "c6e172d0074f0fa9440b88247854b50643cd4bb58b8515c797bbed16d858c7df"
+        }
+      },
+      "previousFiles": [
+        {
+          "filename": "whisper-large-v3-turbo-Q8_0.gguf",
+          "size": 886381760,
+          "sha256": "b2e30cc286bc9f3aba4db9099fc7403543497c05ce7100d0d83091ddfd25a183"
+        }
+      ]
     },
     {
       "id": "Breeze-ASR-25",
@@ -3284,6 +3480,134 @@
         "fr": {"error": 8.53, "ciLower": 7.78}
       },
       "performance": {"accelerated": 33.085, "cpu": 21.73}
+    },
+    "cohere-transcribe-2.0-nano": {
+      "accuracy": {
+        "ar": {
+          "error": 10.42,
+          "ciLower": 9.16
+        },
+        "de": {
+          "error": 4.4,
+          "ciLower": 3.93
+        },
+        "el": {
+          "error": 8.07,
+          "ciLower": 7.43
+        },
+        "en": {
+          "error": 4.05,
+          "ciLower": 3.62
+        },
+        "es": {
+          "error": 3.31,
+          "ciLower": 2.96
+        },
+        "fr": {
+          "error": 4.86,
+          "ciLower": 4.4
+        },
+        "it": {
+          "error": 2.25,
+          "ciLower": 1.95
+        },
+        "ja": {
+          "error": 4.57,
+          "ciLower": 4.1
+        },
+        "ko": {
+          "error": 4.77,
+          "ciLower": 3.81
+        },
+        "nl": {
+          "error": 5.38,
+          "ciLower": 4.64
+        },
+        "pl": {
+          "error": 6.34,
+          "ciLower": 5.77
+        },
+        "pt": {
+          "error": 4.16,
+          "ciLower": 3.71
+        },
+        "vi": {
+          "error": 6.71,
+          "ciLower": 5.69
+        },
+        "zh": {
+          "error": 10.04,
+          "ciLower": 9.13
+        }
+      },
+      "performance": {
+        "accelerated": 31.34,
+        "cpu": 18.925
+      }
+    },
+    "cohere-transcribe-2.0": {
+      "accuracy": {
+        "ar": {
+          "error": 9.19,
+          "ciLower": 7.89
+        },
+        "de": {
+          "error": 3.31,
+          "ciLower": 2.93
+        },
+        "el": {
+          "error": 5.32,
+          "ciLower": 4.72
+        },
+        "en": {
+          "error": 3.27,
+          "ciLower": 2.88
+        },
+        "es": {
+          "error": 2.92,
+          "ciLower": 2.57
+        },
+        "fr": {
+          "error": 3.68,
+          "ciLower": 3.2
+        },
+        "it": {
+          "error": 1.99,
+          "ciLower": 1.67
+        },
+        "ja": {
+          "error": 3.14,
+          "ciLower": 2.71
+        },
+        "ko": {
+          "error": 4.05,
+          "ciLower": 3.14
+        },
+        "nl": {
+          "error": 4.48,
+          "ciLower": 3.68
+        },
+        "pl": {
+          "error": 3.72,
+          "ciLower": 3.11
+        },
+        "pt": {
+          "error": 3.54,
+          "ciLower": 3.1
+        },
+        "vi": {
+          "error": 4.15,
+          "ciLower": 3.74
+        },
+        "zh": {
+          "error": 7.63,
+          "ciLower": 6.75
+        }
+      },
+      "performance": {
+        "accelerated": 9.41,
+        "cpu": 5.085
+      }
     },
     "cohere-transcribe-03-2026": {
       "accuracy": {

@@ -41,9 +41,9 @@ fn model_server(body: &'static [u8]) -> (String, std::thread::JoinHandle<()>) {
 }
 
 #[test]
-fn catalog_has_the_29_curated_models_with_pinned_integrity() {
+fn catalog_has_the_31_curated_models_with_pinned_integrity() {
     let c = catalog();
-    assert_eq!(c.curated().count(), 29);
+    assert_eq!(c.curated().count(), 31);
     for m in c.curated() {
         assert!(!m.languages.is_empty());
         assert!(m.file().size > 0);
@@ -54,8 +54,38 @@ fn catalog_has_the_29_curated_models_with_pinned_integrity() {
     for id in ["../x", "/x", "a/b", "a\\b", "", "unknown"] {
         assert!(c.get(id).is_err());
     }
+    for id in ["cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"] {
+        let model = c.get(id).unwrap();
+        assert_eq!(model.languages.len(), 14);
+        assert!(model.language("auto"));
+        assert!(c.accuracy_for(id, "en").is_some());
+    }
     let roundtrip: Catalog = serde_json::from_str(include_str!("catalog.json")).unwrap();
-    assert_eq!(roundtrip.curated().count(), 29);
+    assert_eq!(roundtrip.curated().count(), 31);
+}
+
+#[test]
+fn the_catalog_accepts_a_verified_previous_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = catalog().clone();
+    let id = "whisper-large-v3-turbo";
+    let model = data.models.iter_mut().find(|m| m.id == id).unwrap();
+    let previous = model.previous_files.first_mut().unwrap();
+    previous.size = 3;
+    previous.sha256 = crate::providers::hex(&<sha2::Sha256 as sha2::Digest>::digest(b"old"));
+    let models = dir.path().join("models");
+    std::fs::create_dir(&models).unwrap();
+    let data = Arc::new(data);
+    let open = || Library::with_catalog(models.clone(), dir.path().join("config"), data.clone());
+    let library = open();
+    let path = library.model_path(id).unwrap();
+    std::fs::write(&path, b"bad").unwrap();
+    assert!(library.use_model(id, "en").is_err());
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, b"old").unwrap();
+    let library = open();
+    library.use_model(id, "en").unwrap();
+    assert_eq!(library.selected().unwrap().path, path);
 }
 
 #[test]
@@ -370,6 +400,8 @@ fn native_speech_and_rust_bindings_have_the_same_version() {
             .unwrap()
     };
     assert_eq!(version("transcribe-cpp"), version("transcribe-cpp-sys"));
+    let catalog: serde_json::Value = serde_json::from_str(include_str!("catalog.json")).unwrap();
+    assert_eq!(catalog["transcribeCpp"], version("transcribe-cpp"));
 }
 
 #[test]
@@ -526,7 +558,7 @@ fn the_speaker_model_is_listed_apart_and_can_never_become_the_speech_model() {
     assert!(library.use_model(super::catalog::DIARIZER, "en").is_err());
     assert!(catalog().get(super::catalog::DIARIZER).is_err());
     assert!(library.speaker_model().is_err());
-    assert_eq!(catalog().curated().count(), 29);
+    assert_eq!(catalog().curated().count(), 31);
 }
 
 fn speaker_fixture() -> (tempfile::TempDir, Library) {

@@ -3,5 +3,7 @@
   { "name": "qwen3.5:4b", "bytes": 3324173757, "memory_gb": 8, "about": "Faster, shorter notes" },
   { "name": "qwen3.5:9b", "bytes": 6550825373, "memory_gb": 16, "about": "Better notes from long recordings" },
   { "name": "gemma4:12b", "bytes": 8021618699, "memory_gb": 16, "about": "Careful writing, slower" },
-  { "name": "gemma4:26b", "bytes": 18731025387, "memory_gb": 32, "about": "Best quality, slow" }
+  { "name": "qwen3.8:27b", "bytes": 17741871939, "memory_gb": 24, "about": "Detailed notes from long recordings" },
+  { "name": "gemma4:31b", "bytes": 20385457992, "memory_gb": 32, "about": "Careful synthesis across sources" },
+  { "name": "qwen4:35b-a3b", "bytes": 36981025185, "memory_gb": 48, "about": "Detailed writing on high-memory machines" }
 ]
