@@ -29,6 +29,8 @@ pub struct Model {
     pub role: String,
     pub curated: bool,
     pub files: BTreeMap<String, ModelFile>,
+    #[serde(default, rename = "previousFiles")]
+    pub(crate) previous_files: Vec<ModelFile>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]

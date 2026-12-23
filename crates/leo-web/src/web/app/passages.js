@@ -192,7 +192,7 @@ function addSheet({ text }) {
         });
       }
     }
-    go.disabled = !pick.target;
+    go.disabled = pick.searching || !pick.target;
   }
 
   whereBox.addEventListener('click', (e) => {
@@ -231,7 +231,7 @@ function addSheet({ text }) {
         },
       });
     } catch (e) {
-      go.disabled = false;
+      go.disabled = pick.searching;
       if (e instanceof Locked) throw e;
       toast(e.message, { bad: true });
     }

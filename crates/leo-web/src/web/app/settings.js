@@ -221,8 +221,12 @@ document.addEventListener('change', (e) => {
   }
 });
 
+function settingsBroken(name) {
+  return empty(DRAWN.broken, `${name} could not be opened`, 'leo did not answer.', '<button class="btn plain" data-action="settings-retry">Retry</button>');
+}
+
 function calendarCard(cal) {
-  if (!cal) return '';
+  if (!cal) return settingsBroken('Calendar');
   const linked = cal.calendars || [];
   const count = linked.length;
   const chip = count ? `<span class="set-status ok">${count === 1 ? 'Connected' : `${count} calendars`}</span>` : '<span class="set-status missing">Not connected</span>';
@@ -296,7 +300,7 @@ async function removeCalendar(el) {
 }
 
 function memoryCard(memory) {
-  if (!memory) return '';
+  if (!memory) return settingsBroken('Memory');
   const rows = memory.lines.map(({ id, line }) => (state.memoryEditing === id
     ? `<div class="set-row"><input class="set-input grow" data-memory-edit="${id}" value="${esc(line)}" aria-label="Edit this line" autocomplete="off"><button class="btn primary sm" data-action="memory-save" data-id="${id}">Save</button><button class="btn plain sm" data-action="memory-cancel">Cancel</button></div>`
     : `<div class="set-row"><span class="grow memory-line">${esc(line)}</span><button class="btn plain sm" data-action="memory-edit" data-id="${id}" aria-label="Edit: ${esc(line)}">Edit</button><button class="btn plain sm" data-action="memory-delete" data-id="${id}" data-line="${esc(line)}" aria-label="Delete: ${esc(line)}">Delete</button></div>`)).join('');
@@ -314,7 +318,7 @@ function toolsCopyRow(label, text, extra = '') {
 }
 
 function toolsCard(mcp) {
-  if (!mcp) return '';
+  if (!mcp) return settingsBroken('Other AI tools');
   const url = `${location.origin}/mcp`;
   const rows = mcp.on ? `${toolsCopyRow('Address', url)}
     ${toolsCopyRow('Token', mcp.token, '<button class="btn plain sm" data-action="mcp-renew">New token</button>')}

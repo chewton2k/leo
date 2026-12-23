@@ -35,7 +35,7 @@ jobs:
       node: ${{ steps.scope.outputs.node }}
       installers: ${{ steps.scope.outputs.installers }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check CI selection
@@ -43,7 +43,7 @@ jobs:
           python3 scripts/test_ci_scope.py
           node --test scripts/ci-base.test.cjs
       - id: base
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             await require('./scripts/ci-base.cjs')({ github, context, core, exec });
@@ -62,7 +62,7 @@ jobs:
       group: ci-format-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -77,8 +77,8 @@ jobs:
       group: ci-node-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - run: node --test crates/leo-web/tests/*.test.js
@@ -97,7 +97,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build speech for any recent x64 Windows CPU
         if: runner.os == 'Windows'
@@ -140,14 +140,14 @@ jobs:
       group: ci-browser-server-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the test server
         run: cargo build --locked -p leo-host --bin leo-test-server
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: browser-server
           path: target/debug/leo-test-server
@@ -187,16 +187,16 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: browser-server
           path: target/debug
       - run: chmod +x target/debug/leo-test-server
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
-          version: '12.9.1'
-      - uses: actions/setup-node@v5
+          package_json_file: crates/leo-web/tests/browser/package.json
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: pnpm
@@ -221,7 +221,7 @@ jobs:
         run: pnpm --dir crates/leo-web/tests/browser exec playwright test --project=phone --output=test-results-phone
       - name: Browser previews and failure traces
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: browser-previews-${{ matrix.project }}-${{ matrix.shard }}
           path: |
@@ -242,7 +242,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.95
       - uses: dtolnay/rust-toolchain@stable
         with:

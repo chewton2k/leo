@@ -1,6 +1,7 @@
 let sourcePage;
 let generatedPreview;
 let sourceSearch;
+let sourceTurn = 0;
 let fileAside = null;
 
 function sourceAt(source, cursor) {
@@ -240,13 +241,14 @@ function drawRecordingSources(query = '') {
   };
   const find = () => {
     clearTimeout(sourceSearch);
+    const turn = ++sourceTurn;
     sourceSearch = setTimeout(async () => {
       const page = sourcePage;
       if (!page) return;
       const mine = seq;
       const q = $('#source-query', box)?.value || '';
       const answer = await fetchSources(page.note, q, page.page.head.id, page.page.at).catch(() => null);
-      if (!answer || mine !== seq || sourcePage !== page || !$('#source-found', box)) return;
+      if (!answer || turn !== sourceTurn || mine !== seq || sourcePage !== page || !$('#source-found', box)) return;
       sourcePage = { ...page, matches: answer.matches };
       $('#source-found', box).innerHTML = sourceMatches(sourcePage);
     }, 300);

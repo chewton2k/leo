@@ -313,7 +313,7 @@ fn load(
         &ModelOptions {
             backend,
             device,
-            no_mmap: false,
+            ..ModelOptions::default()
         },
     )
     .map_err(|e| format!("Failed to load model: {e}"))?;

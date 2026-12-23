@@ -130,7 +130,7 @@ deserialization) any provider block of another kind, such as the old cloud
 speech kinds, `whisper_cpp`, `agy` and `copilot`, drops chain entries that named
 them and falls back to the local defaults; a leftover `[theme]` table is ignored.
 
-`speech/catalog.json` is the pinned catalog; `catalog.rs` exposes its 29 curated
+`speech/catalog.json` is the pinned catalog; `catalog.rs` exposes its 31 curated
 ASR models, languages, checksums, benchmark speeds and accuracy. Accuracy uses
 the chosen language, or the geometric mean of measured word error rates for
 auto detection; missing or invalid measurements remain unknown. The selected
@@ -178,7 +178,7 @@ the worker rule otherwise prevents. Framed JSON/PCM,
 queues, stderr and deadlines are bounded; crashes/hangs are reaped and retried
 once (CPU after GPU failure). Apple Silicon uses Metal; Intel macOS and Windows
 use CPU. The Rust binding and native sys crate are both pinned to exactly
-0.4.0: pre-1.0 native patch versions are not ABI-compatible. The outer actor
+0.6.0: pre-1.0 native patch versions are not ABI-compatible. The outer actor
 keeps filesystem/native work outside application mutexes.
 
 `Config::load` and `load_from` never touch credentials. Settings offers no speech

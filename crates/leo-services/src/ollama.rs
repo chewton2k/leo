@@ -247,7 +247,9 @@ mod tests {
                 "qwen3.5:4b",
                 "qwen3.5:9b",
                 "gemma4:12b",
-                "gemma4:26b"
+                "qwen3.8:27b",
+                "gemma4:31b",
+                "qwen4:35b-a3b"
             ]
         );
         assert!(catalog().windows(2).all(|w| w[0].bytes < w[1].bytes));
@@ -258,7 +260,7 @@ mod tests {
 
     #[test]
     fn fit_holds_at_the_edges() {
-        let model = entry("qwen3.5:9b");
+        let model = entry("gemma4:12b");
         let room = model.bytes + DISK_SPARE;
         assert_eq!(fit(model, &with(16, room)), Fit::Fits);
         assert_eq!(fit(model, &with(16, room - 1)), Fit::TooBig);
@@ -296,8 +298,16 @@ mod tests {
             Some("qwen3.5:4b")
         );
         assert_eq!(
+            name(with(24, 100_000_000_000)).as_deref(),
+            Some("qwen3.8:27b")
+        );
+        assert_eq!(
+            name(with(32, 100_000_000_000)).as_deref(),
+            Some("gemma4:31b")
+        );
+        assert_eq!(
             name(with(64, 100_000_000_000)).as_deref(),
-            Some("gemma4:26b")
+            Some("qwen4:35b-a3b")
         );
         assert_eq!(
             name(with(6, 100_000_000_000)).as_deref(),

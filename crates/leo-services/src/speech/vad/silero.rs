@@ -74,8 +74,7 @@ impl SileroVad {
             model_file()?,
             &ModelOptions {
                 backend: Backend::Cpu,
-                device: None,
-                no_mmap: false,
+                ..ModelOptions::default()
             },
         )
         .context("Silero VAD model")?;

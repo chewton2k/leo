@@ -194,7 +194,13 @@ impl Library {
         let path = self.model_path(id)?;
         let meta = std::fs::symlink_metadata(&path)
             .context("Download a model in Settings → Speech models. Your recorded audio is kept until one is ready.")?;
-        ensure!(meta.is_file() && meta.len() == model.file().size,
+        let current = model.file();
+        let matching_files = || {
+            std::iter::once(current)
+                .chain(&model.previous_files)
+                .filter(|file| file.filename == current.filename && file.size == meta.len())
+        };
+        ensure!(meta.is_file() && matching_files().next().is_some(),
             "This speech model is incomplete. Delete it and download it again in Settings → Speech models.");
         #[cfg(unix)]
         {
@@ -236,7 +242,7 @@ impl Library {
             return Err(refusal());
         }
         let actual = crate::providers::sha256_of(&path)?;
-        if !actual.eq_ignore_ascii_case(&model.file().sha256) {
+        if !matching_files().any(|file| actual.eq_ignore_ascii_case(&file.sha256)) {
             self.set_damaged(&path, Some(stamp));
             return Err(refusal());
         }

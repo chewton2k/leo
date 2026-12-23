@@ -1128,8 +1128,9 @@ test.describe('Felix', () => {
     await reasoned.locator('.quiz-option', { hasText: 'the back' }).click();
     await expect.poll(() => marks.length, 'thinking on a multiple-choice answer goes to the marker too').toBe(2);
     expect(marks[1]).toMatchObject({ given: 'the back', thinking: 'a queue is first in, first out' });
-    await expect(reasoned.locator('.quiz-verdict'), 'the page keeps its own verdict for a choice').toHaveText('Not quite');
-    await expect(reasoned.locator('.quiz-explain').first()).toContainText('Yes: the oldest item leaves first.');
+    await expect(reasoned.locator('.quiz-try-head'), 'the page keeps its own verdict for a choice').toHaveText('Not quite');
+    await expect(reasoned.locator('.quiz-try-note')).toContainText('Yes: the oldest item leaves first.');
+    await expect(reasoned.locator('.quiz-option', { hasText: 'the front' }), 'another try is open').toBeEnabled();
   });
 
   test('a growing reply keeps its finished words, and a citation lights its passage in the open note', async ({ page }) => {
@@ -3795,6 +3796,15 @@ test.describe('Felix asks, quizzes and listens while he works', () => {
     await expect(card.locator('.quiz-kind')).toHaveText(/Multiple choice/i);
     await expect(card.locator('.quiz-option')).toHaveCount(3);
     await card.locator('.quiz-option', { hasText: 'a stack' }).click();
+    await expect(card.locator('.quiz-try-head')).toHaveText('Not quite');
+    await expect(card.locator('.quiz-option', { hasText: 'a stack' })).toBeDisabled();
+    await expect(card.locator('.quiz-option', { hasText: 'a queue' })).toBeEnabled();
+    await expect(card.locator('.quiz-option.right'), 'the answer is not given away').toHaveCount(0);
+    await expect(card.locator('.quiz-result')).toHaveCount(0);
+    await page.reload();
+    await page.locator('#chat-toggle').click();
+    await expect(card.locator('.quiz-try-head'), 'the try is kept').toHaveText('Not quite');
+    await card.locator('[data-chat="quiz-reveal"]').click();
     await expect(card.locator('.quiz-option.wrong')).toContainText('a stack');
     await expect(card.locator('.quiz-option.right')).toContainText('a queue');
     await expect(card.locator('.quiz-option.wrong .quiz-mark')).toHaveAttribute('aria-label', 'Your answer, not right');
@@ -3888,6 +3898,7 @@ test.describe('Felix asks, quizzes and listens while he works', () => {
     await card.locator('[data-chat="quiz-hint"]').click();
     await expect(card.locator('.quiz-hint')).toHaveCount(2);
     await expect(card.locator('.quiz-hint').last()).toContainText('The derivative is');
+    await expect(card.locator('[data-chat="quiz-hint"]'), 'the hint has finished typing out').toBeVisible();
     expect(asked[2].messages.at(-1).text).toContain('Hints you already gave me');
     await expect(card.locator('.quiz-option').first()).toBeEnabled();
     await card.locator('.quiz-option').first().click();
@@ -4058,8 +4069,9 @@ test.describe('Felix asks, quizzes and listens while he works', () => {
     await expect(chat.locator('.quiz-q')).toHaveText('Why compare the endpoints?');
     await chat.locator('textarea.quiz-input').fill('no idea');
     await chat.locator('[data-chat="quiz-check"]').click();
-    await expect(chat.locator('.quiz-card')).toHaveClass(/wrong/);
-    await expect(chat.locator('.quiz-reply')).toContainText('left out the ends');
+    await expect(chat.locator('.quiz-try-note')).toContainText('left out the ends');
+    await expect(chat.locator('.quiz-card'), 'the card stays open for another try').not.toHaveClass(/wrong|done/);
+    await expect(chat.locator('textarea.quiz-input')).toBeEnabled();
     expect(asked[1].mark).toBe(true);
   });
 
@@ -7544,7 +7556,11 @@ test('Felix suggests one line to remember, saves nothing until Keep, and does no
   await page.goto('/');
   await page.locator('#chat-toggle').click();
   const chat = page.locator('#chat');
-  const send = async (text) => { await chat.locator('#chat-input').fill(text); await chat.locator('#chat-input').press('Enter'); };
+  const send = async (text) => {
+    await chat.locator('#chat-input').fill(text);
+    await chat.locator('#chat-input').press('Enter');
+    await expect(chat.locator('.msg.leo.pending'), 'the reply has finished typing out').toHaveCount(0);
+  };
   await send('show me an example');
   const first = chat.locator('.msg.leo').last();
   await expect(first.locator('.proposal.remember .proposal-title')).toHaveText(`Felix suggests remembering: ${worked}`);

@@ -6,7 +6,7 @@
     "test:shards": "node --test sharding.test.js"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2"
+    "@playwright/test": "1.66.1"
   },
-  "packageManager": "pnpm@12.9.1"
+  "packageManager": "pnpm@12.30.1"
 }

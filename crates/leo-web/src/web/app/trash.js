@@ -8,7 +8,7 @@ async function showTrash() {
   const [items, keep] = await Promise.all([api('/api/trash'), api('/api/keep').catch(() => null)]);
   if (mine !== seq) return;
   state.items = items;
-  state.trashDays = keep ? keep.trash_days : 30;
+  state.trashDays = keep ? keep.trash_days : undefined;
   if (!items.length) state.selecting = false;
   drawTrash();
   if (!before) cascade(app.querySelector('.trash-row')?.parentElement);
@@ -47,8 +47,10 @@ function trashRow(t, sel, picked) {
 
 function drawTrash() {
   const items = state.items || [];
+  const days = state.trashDays;
+  const kept = days === undefined ? '' : days === null ? ' until you empty the trash' : ` for ${days === 365 ? 'a year' : plural(days, 'day')}`;
   if (!items.length) {
-    refreshPanel(app, settingsFrame('trash', empty(DRAWN.trash, 'Nothing thrown away.', `Deleted notes wait here ${state.trashDays === null ? 'until you empty the trash' : `for ${state.trashDays === 365 ? 'a year' : plural(state.trashDays, 'day')}`}, so a mistake can be undone.`)));
+    refreshPanel(app, settingsFrame('trash', empty(DRAWN.trash, 'Nothing thrown away.', `Deleted notes wait here${kept}, so a mistake can be undone.`)));
     floating.innerHTML = '';
     return;
   }
@@ -60,7 +62,7 @@ function drawTrash() {
   refreshPanel(app, settingsFrame('trash', `<div class="trash-head" data-find="trash-notes"><div class="section-title">Trash · ${trashCounted(items)}</div>
       <div class="trash-tools">${sel ? '<button class="btn sm plain" data-action="trash-select">Done</button>' : `<button class="btn sm plain" data-action="trash-select">Select</button><button class="btn sm plain danger-text" data-action="trash-empty">Empty trash</button>`}</div></div>
     <div class="panel">${rows}</div>
-    <p class="hint" style="margin:14px 4px">${state.trashDays === null ? 'Deleted notes stay here until you empty the trash.' : `Deleted notes stay here for ${state.trashDays === 365 ? 'a year' : plural(state.trashDays, 'day')}, then leave on their own.`} <a href="#/settings/keeping">Change how long</a></p>`));
+    <p class="hint" style="margin:14px 4px">Deleted notes stay here${kept}${days ? ', then leave on their own' : ''}. <a href="#/settings/keeping">Change how long</a></p>`));
   refreshPanel(floating, sel
     ? `<div class="select-bar" role="toolbar" aria-label="Selected notes">
         <label class="select-all"><input type="checkbox" data-trash-all${all ? ' checked' : ''}><span>All</span></label>

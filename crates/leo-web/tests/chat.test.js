@@ -403,7 +403,7 @@ test('a hint asks for a nudge without the answer, and every mark explains itself
   const right = C.quizSay(mc, 'x = 2 sin x', true);
   assert.ok(right.includes('praise me briefly in your own words') && right.includes('explain why it is right'));
   const free = C.quizSay({ kind: 'free_response', question: 'Why?', answer: 'Because.' }, 'dunno', null);
-  assert.ok(free.includes('intuitive shortcut or tip') && free.includes('praise me briefly'));
+  assert.ok(free.includes('do not give the answer') && free.includes('ask no new quiz') && free.includes('praise me briefly'));
   for (const said of [right, free]) assert.ok(said.includes('only for what my answer and thinking show (a guess is not reasoning)'));
   for (const said of [wrong, right, free]) assert.doesNotMatch(said, /score/i);
 });
@@ -585,7 +585,7 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
   const source = fs.readFileSync(require.resolve('../src/web/chat.js'), 'utf8').replace(/\r\n/g, '\n');
   const send = source.slice(source.indexOf('    async function send('), source.indexOf('    let leaving ='));
   const drawContext = source.slice(source.indexOf('    function drawContext('), source.indexOf('    const writer = (m) =>'));
-  const state = { id, access, messages: [], refs: [], files: [], sent: [], context: null, selection: null };
+  const state = { id, access, messages: [], refs: [], files: [], sent: [], context: null, selection: null, drafts: {} };
   const requests = [], prepared = [], notices = [];
   const contextBox = { textContent: '', title: '', hidden: false };
   const input = { value: 'Put the solution in my code area.' };
@@ -594,6 +594,7 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
     state, input, AbortController, TextDecoder, Date: class extends Date { static now() { return stream.clock ? stream.clock() : Date.now(); } }, working: new Map(), timed: new Set(), MOST_REFS: C.MOST_REFS,
     historyText: C.historyText, modelHistory: C.modelHistory, historyRequest: C.historyRequest, threadRefs: C.threadRefs, recentNotes: C.recentNotes, sessionBody: C.sessionBody, splitLines: C.splitLines, grade: C.grade, declined: C.declined, scoreSession: C.scoreSession,
     cardOf: doc => doc, currentSession: () => stream.session || null, closePick: noop, drawRefs: noop, fit: noop, awake: noop, mood: noop, thinking: noop, draw: noop, drawChats: noop, remember: noop, compactLater: noop, stopCompacting: noop, react: noop, talking: noop,
+    shownLength: new WeakMap(), pace: noop, heard: noop, root: stream.root || {}, setTimeout: stream.setTimeout, triesOf: C.triesOf, openTries: C.openTries,
     pose: noop, freshIfGone: noop, onSaved: noop, onChanged: noop, onOrganized: noop, queueMicrotask, organize: async card => { card.state = 'applied'; },
     $: () => contextBox, escape: esc,
     onBeforeSend: async args => { prepared.push(args); return before(args); }, notify: message => notices.push(message),
@@ -616,6 +617,16 @@ function chatSendFixture(id = 'practice', access = 'ask', before = async () => t
   vm.runInContext(send + drawContext, context);
   return { state, input, requests, prepared, notices, contextBox, send: context.send, drawContext: context.drawContext };
 }
+
+test('stopping a reply that is still being revealed frees Felix at once', async () => {
+  const fixture = chatSendFixture('practice', 'ask', undefined, { root: { requestAnimationFrame: () => 0 }, setTimeout: () => 0 });
+  const sent = fixture.send('Hello.');
+  await new Promise((done) => setImmediate(done));
+  assert.ok(fixture.state.busy, 'the reply is still being revealed');
+  fixture.state.busy.abort();
+  await sent;
+  assert.equal(fixture.state.busy, null);
+});
 
 test('completed and stopped replies retain elapsed time without confusing completion with cancellation', async () => {
   for (const abort of [false, true]) {
@@ -1094,7 +1105,7 @@ function answers(messages, { busy = null, send = () => {}, clipboard = null, fet
   const calls = [];
   const input = { value: '', focus() { calls.push('focus'); } };
   const context = {
-    ...C, marks: new Map(), state: { messages, busy, preparingSend: false, id: 'chat-12345678', refs: [], sent: [], files: [], selection: null }, drawRefs() {}, drawings: {}, escape: esc, render: (t) => `<p>${esc(t)}</p>`, input,
+    ...C, DOTS: '<span class="typing"></span>', quiet: new WeakSet(), marks: new Map(), state: { messages, busy, preparingSend: false, id: 'chat-12345678', refs: [], sent: [], files: [], selection: null }, drawRefs() {}, drawings: {}, escape: esc, render: (t) => `<p>${esc(t)}</p>`, input,
     root: { navigator: { clipboard } }, upload: Promise.resolve(), openTraces: new Set(), working: new Map(), timed: new Set(), tick() {}, workingFor: () => '', tookFor: () => '', writer: () => '', writerOf: () => '',
     stepChevron: '', MOST_REPLY_STEPS: 64, clipped: (t) => t, stored: () => messages.filter((m) => !m.pending), fit() {}, persist() {}, draw() {}, send,
     notify: (text) => calls.push(`notify:${text}`), setTimeout: () => 0,
@@ -1388,7 +1399,7 @@ test('a quiz keeps the full thinking draft and tells the user how much Felix rea
   const sent = [];
   const context = require('node:vm').createContext({
     ...C, MOST_THINKING: 2000, SURE: {}, escape: esc,
-    state: { messages: [{ quizzes: [q] }], drafts: { 'think:0:0': thinking }, streak: 0 },
+    state: { id: 'c', messages: [{ quizzes: [q] }], drafts: { 'think:c:0:0': thinking }, streak: 0 },
     draw() {}, remember() {}, mood() {}, currentSession: () => null, scoreSession() {},
     request: async (_, { body }) => {
       sent.push(JSON.parse(body));
@@ -2085,3 +2096,151 @@ test('a flashcards block becomes cards, and a due block asks leo for the due one
   ]);
   assert.deepEqual(C.flashDecks('```js\nQ: no\nA: no\n```'), []);
 });
+
+test('a reply is revealed a little at a time and never splits a character', () => {
+  const text = 'a'.repeat(100);
+  const first = C.revealTo(text, 0, 16);
+  assert.ok(first > 0 && first < 20, String(first));
+  assert.equal(C.revealTo(text, 0, 1000), 100);
+  assert.equal(C.revealTo(text, 99, 16), 100);
+  assert.equal(C.revealTo(text, 100, 16), 100);
+  assert.equal(C.revealTo('\u{1F600}x', 0, 1), 2);
+});
+
+test('wrong tries reach Felix once while the card is open and again after it closes', async () => {
+  const open = { kind: 'free_response', question: 'Factor x^2 + x', answer: 'x(x + 1)', tries: [{ given: 'x^2', feedback: 'Look at what both terms share.' }] };
+  assert.ok(C.hintSay(open).includes('I already answered “x^2”'));
+  const fixture = chatSendFixture('practice', 'ask');
+  fixture.state.messages.push({ role: 'assistant', text: '', quizzes: [open] });
+  await fixture.send('I am stuck.');
+  await fixture.send('Still stuck.');
+  assert.ok(fixture.state.messages[1].say.includes('still trying') && fixture.state.messages[1].say.endsWith('I am stuck.'));
+  assert.equal(fixture.state.messages[3].say, undefined);
+  const closed = { ...open, given: 'x(x + 1)', correct: true };
+  assert.ok(C.heldSay(closed, false).includes('only after help'));
+  assert.ok(C.heldSay(closed, false).includes('Earlier tries that were not right'));
+});
+
+test('a choice is compared exactly when the answer is one of the choices', () => {
+  const mc = { kind: 'multiple_choice', question: 'Derivative?', options: ["f'(x)", 'f(x)'], answer: "f'(x)" };
+  assert.equal(C.checkQuiz(mc, 'f(x)'), false);
+  assert.equal(C.checkQuiz(mc, "f'(x)"), true);
+});
+
+test('a missed card stays open for another try, and the last miss closes the study session only then', async () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('../src/web/chat.js'), 'utf8').replace(/\r\n/g, '\n');
+  const flow = source.slice(source.indexOf('    const checking = new WeakSet();'), source.indexOf('    function continueQuiz('));
+  const run = async (marks) => {
+    const quiz = { kind: 'multiple_choice', question: 'Which end?', options: ['front', 'back', 'middle'], answer: 'front', idea: 1 };
+    const session = C.startSession(['queues']);
+    const state = { id: 'c', busy: null, drafts: {}, streak: 0, messages: [{ role: 'assistant', quizzes: [quiz] }] };
+    const sent = [];
+    const retyped = [];
+    const box = { disabled: false, focus: () => retyped.push('focus'), select: () => retyped.push('select') };
+    const context = vm.createContext({
+      document: { activeElement: null }, body: { querySelector: () => box, contains: () => false },
+      state, checkQuiz: C.checkQuiz, plainAnswer: C.plainAnswer, accepted: () => ['front'], triesOf: C.triesOf, lastThinking: () => '', scoreSession: C.scoreSession, currentSession: () => session, SURE: {},
+      draw() {}, remember() {}, mood() {}, send() {}, quizSay: C.quizSay, setTimeout() {},
+      request: async (_url, options) => { sent.push(JSON.parse(options.body)); return marks(); },
+    });
+    vm.runInContext(flow, context);
+    return { quiz, session, sent, retyped, context };
+  };
+  const coach = () => ({ ok: true, json: async () => ({ correct: false, feedback: 'Think about who has waited longest.' }) });
+  let t = await run(coach);
+  t.quiz.nudges = ['', 'Which one left first?', ''];
+  await t.context.answerQuiz(0, 0, 'back');
+  assert.equal(t.sent.length, 0, 'a written note asks no model');
+  assert.equal(t.quiz.tries[0].feedback, 'Which one left first?');
+
+  t = await run(coach);
+  await t.context.answerQuiz(0, 0, 'back');
+  assert.equal(t.quiz.given, undefined);
+  assert.equal(t.quiz.tries[0].feedback, 'Think about who has waited longest.');
+  assert.equal(t.session.outcomes[0].misses, 1);
+  assert.equal(t.session.state, 'active');
+  assert.deepEqual(t.retyped, ['focus', 'select'], 'the answer box is ready to retype');
+  await t.context.answerQuiz(0, 0, 'front');
+  assert.equal(t.quiz.correct, true);
+  assert.equal(t.session.outcomes[0].misses, 1);
+  assert.equal(t.sent[0].wrong, true);
+  assert.deepEqual(t.sent[0].options, ['front', 'back', 'middle']);
+
+  t = await run(async () => { throw new Error('offline'); });
+  t.session.asked = 99;
+  await t.context.answerQuiz(0, 0, 'back');
+  assert.equal(t.quiz.tries.length, 1);
+  assert.equal(t.session.state, 'active');
+  t.context.revealQuiz(0, 0);
+  assert.equal(t.quiz.revealed, true);
+  assert.equal(t.quiz.correct, false);
+  assert.equal(t.session.state, 'finishing');
+});
+
+test('a fallback marking that says wrong reopens the card, and one that fails keeps the answer to send again', async () => {
+  for (const [events, tries, draft] of [
+    [[{ t: '[[incorrect]] Look at which one waited longest.' }, { done: true }], 1, undefined],
+    [[{ error: 'The provider is unavailable.' }], 0, 'the newest'],
+  ]) {
+    const fixture = chatSendFixture('practice', 'ask', undefined, { events });
+    const quiz = { kind: 'free_response', question: 'What leaves first?', answer: 'The oldest item.', given: 'the newest', correct: null };
+    fixture.state.messages.push({ role: 'assistant', text: '', quizzes: [quiz] });
+    await fixture.send(quiz.given, { card: quiz, say: C.quizSay(quiz, quiz.given, null) });
+    assert.equal(quiz.given, undefined);
+    assert.equal(quiz.reply, undefined);
+    assert.equal(C.triesOf(quiz).length, tries);
+    assert.equal(fixture.state.drafts['practice:0:0'], draft);
+    if (tries) {
+      assert.equal(quiz.tries[0].feedback, 'Look at which one waited longest.');
+      assert.ok(C.modelHistory(fixture.state.messages).some((t) => t.text.includes('waited longest')));
+    }
+  }
+});
+
+test('paced text is drawn through the message that owns it', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('../src/web/chat.js'), 'utf8').replace(/\r\n/g, '\n');
+  const pace = source.slice(source.indexOf('    let pacer = 0;'), source.indexOf('    let liveFrame = 0;'));
+  const frames = [], drawn = [];
+  const shownLength = new WeakMap();
+  const context = vm.createContext({ REDRAW_MS: 30, shownLength, revealTo: C.revealTo, draw: (...args) => drawn.push(args[3]), root: { requestAnimationFrame: (tick) => frames.push(tick) } });
+  vm.runInContext(pace, context);
+  const answer = { pending: true, text: 'x'.repeat(90) };
+  const owner = { quizzes: [] };
+  context.pace(answer, owner);
+  for (let now = 0; frames.length && now < 5000; now += 16) frames.shift()(now);
+  assert.equal(shownLength.get(answer), 90);
+  assert.ok(drawn.length > 3 && drawn.every((m) => m === owner));
+});
+
+test('a reply that goes quiet shows the typing dots until it is heard from again', () => {
+  const vm = require('node:vm');
+  const source = require('node:fs').readFileSync(require.resolve('../src/web/chat.js'), 'utf8').replace(/\r\n/g, '\n');
+  const code = source.slice(source.indexOf('    const quiet = new WeakSet();'), source.indexOf('    function bubble(m, i) {'));
+  const timers = [], drawn = [];
+  const context = vm.createContext({ STALL_MS: 700, root: {}, setTimeout: (fn) => timers.push(fn), draw: (...args) => drawn.push(args[3]) });
+  vm.runInContext(`${code}\nglobalThis.__quiet = quiet;`, context);
+  const answer = { pending: true };
+  context.heard(answer, 'owner');
+  timers.shift()();
+  assert.ok(context.__quiet.has(answer));
+  assert.deepEqual(drawn, ['owner']);
+  context.heard(answer, 'owner');
+  assert.ok(!context.__quiet.has(answer));
+});
+
+test('a clipped answer never ends on half a character', () => {
+  const turns = C.historyText({ role: 'assistant', text: '', quizzes: [{ kind: 'free_response', question: 'q', answer: 'a', tries: [{ given: `${'a'.repeat(118)}😀b` }] }] });
+  assert.doesNotMatch(turns, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+
+test('a given-up card can ask for a similar question, and Felix is told which idea', () => {
+  const closed = { kind: 'free_response', question: 'Factor x^2 + x', answer: 'x(x + 1)', given: 'x^2', correct: false, revealed: true, tries: [{ given: 'x^2' }] };
+  assert.match(C.heldSay(closed, false, true), /same idea/);
+  assert.match(C.heldSay({ ...closed, told: true }, false, true), /^A similar question, please\./);
+  assert.doesNotMatch(C.heldSay(closed, false), /same idea/);
+});
+
