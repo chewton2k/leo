@@ -3097,7 +3097,7 @@ dependencies = [
 
 [[package]]
 name = "leo"
-version = "0.4.52"
+version = "0.4.53"
 dependencies = [
  "anyhow",
  "clap",
@@ -3111,7 +3111,7 @@ dependencies = [
 
 [[package]]
 name = "leo-core"
-version = "0.4.52"
+version = "0.4.53"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3130,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "leo-desktop"
-version = "0.4.52"
+version = "0.4.53"
 dependencies = [
  "anyhow",
  "block2",
@@ -3167,7 +3167,7 @@ dependencies = [
 
 [[package]]
 name = "leo-host"
-version = "0.4.52"
+version = "0.4.53"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3181,7 +3181,7 @@ dependencies = [
 
 [[package]]
 name = "leo-services"
-version = "0.4.52"
+version = "0.4.53"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3229,7 +3229,7 @@ dependencies = [
 
 [[package]]
 name = "leo-web"
-version = "0.4.52"
+version = "0.4.53"
 dependencies = [
  "anyhow",
  "axum",
