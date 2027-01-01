@@ -1094,67 +1094,6 @@ pub(crate) async fn stop(State(state): State<AppState>, Path(id): Path<String>) 
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn long_recordings_keep_only_a_bounded_tail_of_actionable_warnings() {
-        let mut view = view();
-        for index in 0..MOST_WARNINGS + 5 {
-            view.warn(format!("{index} {}", "文字".repeat(WARNING_CHARS)));
-        }
-        assert_eq!(view.warnings.len(), MOST_WARNINGS);
-        assert!(view
-            .warnings
-            .iter()
-            .all(|text| text.chars().count() <= WARNING_CHARS));
-        let last = view.warnings.last().unwrap().clone();
-        view.warn(last);
-        assert_eq!(view.warnings.len(), MOST_WARNINGS);
-        assert!(view.warnings[0].starts_with("5 "));
-    }
-
-    fn view() -> RecordView {
-        RecordView {
-            id: "r".into(),
-            session: "r".into(),
-            source: Source::Microphone,
-            title: String::new(),
-            directory: String::new(),
-            state: "recording",
-            secs: 0,
-            step: String::new(),
-            steps: None,
-            transcript: String::new(),
-            turns: Vec::new(),
-            warnings: Vec::new(),
-            points: Vec::new(),
-            points_total: 0,
-            wants: String::new(),
-            levels: Vec::new(),
-            levels_start: 0,
-            note: None,
-            error: None,
-            writer_failed: false,
-        }
-    }
-
-    #[test]
-    fn levels_keep_the_last_few_seconds_and_count_what_scrolled_away() {
-        let mut v = view();
-        for i in 0..(LEVELS_KEPT + 5) {
-            v.push_level(i as f32 / 1000.0);
-        }
-        assert_eq!(v.levels.len(), LEVELS_KEPT);
-        assert_eq!(v.levels_start, 5);
-        assert_eq!(v.levels[0], 0.005, "the first kept level is the sixth sent");
-        v.push_level(7.0);
-        assert_eq!(*v.levels.last().unwrap(), 1.0, "levels are clamped");
-        assert_eq!(v.levels_start, 6);
-    }
-}
-
 #[derive(Deserialize)]
 pub(crate) struct Snapshot {
     data: String,
@@ -1328,5 +1267,66 @@ pub(crate) async fn discard(State(state): State<AppState>, Path(id): Path<String
             StatusCode::CONFLICT,
             "The recording could not be deleted. Try again.",
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_recordings_keep_only_a_bounded_tail_of_actionable_warnings() {
+        let mut view = view();
+        for index in 0..MOST_WARNINGS + 5 {
+            view.warn(format!("{index} {}", "文字".repeat(WARNING_CHARS)));
+        }
+        assert_eq!(view.warnings.len(), MOST_WARNINGS);
+        assert!(view
+            .warnings
+            .iter()
+            .all(|text| text.chars().count() <= WARNING_CHARS));
+        let last = view.warnings.last().unwrap().clone();
+        view.warn(last);
+        assert_eq!(view.warnings.len(), MOST_WARNINGS);
+        assert!(view.warnings[0].starts_with("5 "));
+    }
+
+    fn view() -> RecordView {
+        RecordView {
+            id: "r".into(),
+            session: "r".into(),
+            source: Source::Microphone,
+            title: String::new(),
+            directory: String::new(),
+            state: "recording",
+            secs: 0,
+            step: String::new(),
+            steps: None,
+            transcript: String::new(),
+            turns: Vec::new(),
+            warnings: Vec::new(),
+            points: Vec::new(),
+            points_total: 0,
+            wants: String::new(),
+            levels: Vec::new(),
+            levels_start: 0,
+            note: None,
+            error: None,
+            writer_failed: false,
+        }
+    }
+
+    #[test]
+    fn levels_keep_the_last_few_seconds_and_count_what_scrolled_away() {
+        let mut v = view();
+        for i in 0..(LEVELS_KEPT + 5) {
+            v.push_level(i as f32 / 1000.0);
+        }
+        assert_eq!(v.levels.len(), LEVELS_KEPT);
+        assert_eq!(v.levels_start, 5);
+        assert_eq!(v.levels[0], 0.005, "the first kept level is the sixth sent");
+        v.push_level(7.0);
+        assert_eq!(*v.levels.last().unwrap(), 1.0, "levels are clamped");
+        assert_eq!(v.levels_start, 6);
     }
 }

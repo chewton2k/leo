@@ -1,4 +1,4 @@
-const KATEX = '/vendor/katex-0.19.1/';
+const KATEX = '/vendor/katex-0.19.6/';
 const MATH_KEPT = 300;
 const MATH_FLOOR = 0.6;
 const MATH_WAITING = '.math:not([data-drawn])';
