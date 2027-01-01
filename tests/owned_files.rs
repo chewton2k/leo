@@ -71,6 +71,7 @@ const ELSEWHERE: &[(&str, &str)] = &[
     ("vad", "models"),
     ("silero-vad-v6.2-F32.gguf", "models"),
     ("parakeet-tdt-0.6b-v3", "models"),
+    ("Nemotron-3-Diarization", "models"),
     ("diar_streaming_sortformer_4spk-v2.1", "models"),
     ("session.json", "recording"),
     ("drafts.json", "recording"),

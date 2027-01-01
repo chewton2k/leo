@@ -1712,6 +1712,31 @@
       }
     },
     {
+      "id": "Nemotron-3-Diarization",
+      "name": "Nemotron 3 Diarization",
+      "description": "",
+      "repository": "handy-computer/Nemotron-3-Diarization-gguf",
+      "revision": "dfb4385f5adcd8a108821404b787dbf3835b4590",
+      "previousRevisions": [],
+      "license": "other",
+      "family": "nemotron3_diar",
+      "parameters": "99M",
+      "languages": [
+        "en"
+      ],
+      "capabilities": {"streaming": true, "translate": false, "languageDetection": false, "timestamps": false, "diarize": true},
+      "maxSpeakers": 8,
+      "quant": "Q8_0",
+      "role": "diarize",
+      "curated": false,
+      "minEngine": "0.6.0",
+      "files": {
+        "BF16": {"filename": "Nemotron-3-Diarization-BF16.gguf", "size": 198937312, "sha256": "652f1355abeaca953a126f4241828f60ca45d07c6b4648228e571faffc358c6d"},
+        "F16": {"filename": "Nemotron-3-Diarization-F16.gguf", "size": 200706784, "sha256": "8d697d9e3762d53d53ae999f30bf1f3dffc2e8df741d4086cfd9190576af84a2"},
+        "Q8_0": {"filename": "Nemotron-3-Diarization-Q8_0.gguf", "size": 108664384, "sha256": "8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028"}
+      }
+    },
+    {
       "id": "diar_streaming_sortformer_4spk-v2.1",
       "name": "Streaming Sortformer 4-Speaker v2.1",
       "description": "",

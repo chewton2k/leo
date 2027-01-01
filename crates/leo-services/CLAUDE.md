@@ -146,7 +146,7 @@ line the call app names over its span takes that name instead, and one voice
 stays "Others": a name from the call app wins):
 `Policy.keep_parts` keeps the first two hours of part WAVs beside their text and
 drafting is off. In `recorder::finish`, once every part is done,
-`label_speakers` runs `session/speakers.rs` `label`: one Sortformer pass over the
+`label_speakers` runs `session/speakers.rs` `label`: one speaker-model pass over the
 parts (each later part's 1 s lead skipped), `runs` tiles the whole timeline into
 speaker runs (gaps split between neighbours, runs under 1 s merged, numbered by
 first appearance), runs are cut at each part boundary at the quietest 20 ms
@@ -164,8 +164,8 @@ failed part skips labelling with a warning. WAVs of done parts are deleted after
 labelling, and `Session::finish` drops them too when it keeps a session for
 retry. `assemble` prefixes `[Speaker N]` per line (`live::stitch` keeps those
 lines) and `archive` gives one passage per run (raw text). Measured on AMI
-meetings: 86–91% of transcribed speech gets the right speaker, Sortformer
-~0.5 s per minute on Metal, ~1.6 s per minute on CPU. The ignored
+meetings: 86–91% of transcribed speech gets the right speaker, the speaker
+model ~0.25 s per minute on Metal, ~1.3 s per minute on CPU. The ignored
 `speakers_across_models` test and `speakers.yml` (weekly and manual: every curated
 English model; PRs touching labelling: three models; models over 2.2 GB only on
 demand; the test is built once per run) run it per model
@@ -267,8 +267,10 @@ hears nothing; the check runs on the caller's thread, never on the engine actor,
 and a retried recording part reuses its last result (the last eight parts are kept).
 Slow catalog models skip live passes.
 
-The speaker model (`catalog::DIARIZER`, Sortformer 4-speaker, NVIDIA Open Model
-License) is found by `Catalog::known`, never `get`: `Library` downloads, verifies
+The speaker model (`catalog::DIARIZER`, Nemotron 3 Diarization, up to eight
+speakers, OpenMDW 1.1; since 2026-12-31) replaced Sortformer (four speakers,
+`RETIRED_DIARIZER`): an installed old one is still used while the new one downloads
+in the background, and is deleted the next time the new one is used. It is found by `Catalog::known`, never `get`: `Library` downloads, verifies
 and lists it under `speakers` (never in `extra_files`) and it can never be
 chosen as the speech model; Settings → Speech models lists it to delete.
 `Engine::diarize` gets the model through `Library::ensure_speaker_model`: a
@@ -281,8 +283,9 @@ stops, leaving the download running; a failed download answers with the job's
 error and a cancelled one says it was cancelled. It then waits for a running
 dictation and queues `Message::Diarize`: the actor loads the
 chosen speech model if needed and sends `Request::Diarize { model, parts }`; the
-worker reads the WAVs, loads Sortformer (`VeryHighLatency`), runs it and drops
-it, answering `Response::Turns`. Its deadline is `Deadlines::diarize` (run floor
+worker loads the speaker model (its default, most accurate preset), feeds it one
+part's WAV at a time (the same turns as a whole run; two hours peak at about
+0.5 GiB instead of 2.8 GiB) and drops it, answering `Response::Turns`. Its deadline is `Deadlines::diarize` (run floor
 plus 1/40 of the transcription factor); Finish now cancels it through
 `supervisor.cancel()`. A worker lost there (not hung, not pinned) never marks the
 GPU unusable for speech: the pass is retried once in a CPU-only worker

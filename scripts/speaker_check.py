@@ -10,7 +10,7 @@ import wave
 import xml.etree.ElementTree as ET
 import zipfile
 
-DIARIZER = "diar_streaming_sortformer_4spk-v2.1"
+DIARIZER = "Nemotron-3-Diarization"
 AUDIO = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2004a/audio/ES2004a.Mix-Headset.wav"
 AUDIO_SHA = "3e2560b19bee6952c7c7ce041b0f1ea8a7ea9468044c4eea79d2a2c67e24ab0f"
 TRUTH = "https://raw.githubusercontent.com/pyannote/AMI-diarization-setup/67c2d539286e89f68952d5dcf83912bd9f01dfae/only_words/rttms/test/ES2004a.rttm"
