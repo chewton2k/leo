@@ -40,7 +40,8 @@ pub struct ModelFile {
     pub sha256: String,
 }
 
-pub const DIARIZER: &str = "diar_streaming_sortformer_4spk-v2.1";
+pub const DIARIZER: &str = "Nemotron-3-Diarization";
+pub const RETIRED_DIARIZER: &str = "diar_streaming_sortformer_4spk-v2.1";
 
 pub fn catalog() -> &'static Catalog {
     static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
@@ -77,7 +78,7 @@ impl Catalog {
     }
 
     pub fn known(&self, id: &str) -> Result<&Model> {
-        if id == DIARIZER {
+        if id == DIARIZER || id == RETIRED_DIARIZER {
             let model = self
                 .models
                 .iter()

@@ -1,4 +1,4 @@
-use super::catalog::{catalog, Catalog, DIARIZER};
+use super::catalog::{catalog, Catalog, DIARIZER, RETIRED_DIARIZER};
 use super::library::Library;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -564,11 +564,13 @@ fn the_speaker_model_is_listed_apart_and_can_never_become_the_speech_model() {
 fn speaker_fixture() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let mut data = catalog().clone();
-    data.models.retain(|m| m.id == DIARIZER);
-    let quant = data.models[0].quant.clone();
-    let file = data.models[0].files.get_mut(&quant).unwrap();
-    file.size = 5;
-    file.sha256 = crate::providers::hex(&<sha2::Sha256 as sha2::Digest>::digest(b"model"));
+    data.models.retain(|m| m.role == "diarize");
+    for model in &mut data.models {
+        let quant = model.quant.clone();
+        let file = model.files.get_mut(&quant).unwrap();
+        file.size = 5;
+        file.sha256 = crate::providers::hex(&<sha2::Sha256 as sha2::Digest>::digest(b"model"));
+    }
     let library = Library::with_catalog(
         dir.path().join("models"),
         dir.path().join("config"),
@@ -588,6 +590,62 @@ fn a_ready_speaker_model_is_used_without_starting_a_download() {
         .ensure_speaker_model(&|| panic!("started a download"), &|| false, &|_, _| {})
         .unwrap();
     assert_eq!(path, l.model_path(DIARIZER).unwrap());
+}
+
+#[test]
+fn the_old_speaker_model_keeps_working_until_the_new_one_replaces_it() {
+    let (_dir, l) = speaker_fixture();
+    let old = l.model_path(RETIRED_DIARIZER).unwrap();
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, b"model").unwrap();
+    assert_eq!(l.view().unwrap()["speakers"]["verified"], true);
+    let offline = l
+        .ensure_speaker_model(&|| anyhow::bail!("offline"), &|| false, &|_, _| {
+            panic!("waited for a download")
+        })
+        .unwrap();
+    assert_eq!(offline, old);
+    assert!(old.exists());
+
+    let (url, t) = model_server(b"model");
+    let started = std::sync::atomic::AtomicUsize::new(0);
+    let meanwhile = l
+        .ensure_speaker_model(
+            &|| {
+                started.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+            &|| false,
+            &|_, _| {},
+        )
+        .unwrap();
+    assert_eq!(meanwhile, old);
+    assert_eq!(started.load(Ordering::SeqCst), 1);
+    l.fetch(DIARIZER, &url, &AtomicBool::new(false), &|_, _| {})
+        .unwrap();
+    t.join().unwrap();
+    assert!(old.exists());
+    let replaced = l
+        .ensure_speaker_model(&|| panic!("started a download"), &|| false, &|_, _| {})
+        .unwrap();
+    assert_eq!(replaced, l.model_path(DIARIZER).unwrap());
+    assert!(!old.exists());
+}
+
+#[test]
+fn a_damaged_old_speaker_model_is_neither_used_nor_removed() {
+    let (_dir, l) = speaker_fixture();
+    let old = l.model_path(RETIRED_DIARIZER).unwrap();
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, b"other").unwrap();
+    assert!(l.speaker_model().is_err());
+    let (url, t) = model_server(b"model");
+    l.fetch(DIARIZER, &url, &AtomicBool::new(false), &|_, _| {})
+        .unwrap();
+    t.join().unwrap();
+    l.ensure_speaker_model(&|| panic!("started a download"), &|| false, &|_, _| {})
+        .unwrap();
+    assert!(old.exists());
 }
 
 #[test]
@@ -739,7 +797,7 @@ fn a_speaker_model_download_waiting_for_a_slot_stops_when_asked() {
 }
 
 #[test]
-#[ignore = "downloads the 133 MiB speaker model from Hugging Face"]
+#[ignore = "downloads the 104 MiB speaker model from Hugging Face"]
 fn the_real_speaker_model_downloads_from_hugging_face_and_verifies() {
     let dir = tempfile::tempdir().unwrap();
     let l = Library::new(dir.path().join("models"), dir.path().join("config"));

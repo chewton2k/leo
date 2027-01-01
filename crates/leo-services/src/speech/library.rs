@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use super::catalog::{catalog, Catalog, DEFAULT_MODEL, DIARIZER};
+use super::catalog::{catalog, Catalog, DEFAULT_MODEL, DIARIZER, RETIRED_DIARIZER};
 
 const MOST_DOWNLOADS: usize = 2;
 const PARTIAL: &str = ".leo-download-";
@@ -354,6 +354,7 @@ impl Library {
 
     pub fn speaker_model(&self) -> Result<PathBuf> {
         self.verify(DIARIZER)
+            .or_else(|e| self.verify(RETIRED_DIARIZER).map_err(|_| e))
             .context("the speaker model is not downloaded yet (choose Call on the Record page to download it)")
     }
 
@@ -415,7 +416,7 @@ impl Library {
                     .map_or(0, |m| m.len());
                 disk_bytes += bytes;
                 json!({ "id": DIARIZER, "size": model.file().size, "bytes": bytes,
-                    "verified": bytes > 0 && self.verify(DIARIZER).is_ok(),
+                    "verified": self.speaker_model().is_ok(),
                     "progress": jobs.get(DIARIZER).map(|j| json!({ "bytes": j.bytes, "total": j.total, "state": j.state, "error": j.error })) })
             }
             _ => Value::Null,
@@ -425,6 +426,18 @@ impl Library {
         )
     }
 
+    fn drop_retired_speaker_model(&self) {
+        let Ok(retired) = self.verify(RETIRED_DIARIZER) else {
+            return;
+        };
+        match std::fs::remove_file(&retired) {
+            Ok(()) => self.change_verified(|verified| {
+                verified.remove(&retired);
+            }),
+            Err(e) => log::warn!("The old speaker model could not be removed: {e}"),
+        }
+    }
+
     pub fn ensure_speaker_model(
         &self,
         start: &dyn Fn() -> Result<()>,
@@ -432,6 +445,13 @@ impl Library {
         progress: &dyn Fn(u64, u64),
     ) -> Result<PathBuf> {
         if let Ok(path) = self.speaker_model() {
+            if path == self.model_path(DIARIZER)? {
+                self.drop_retired_speaker_model();
+            } else if !self.downloading(DIARIZER) {
+                if let Err(e) = start() {
+                    log::warn!("The newer speaker model could not be downloaded: {e}");
+                }
+            }
             return Ok(path);
         }
         while !self.downloading(DIARIZER) {
