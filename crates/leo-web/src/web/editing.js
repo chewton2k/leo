@@ -63,6 +63,15 @@
     return blocks;
   }
 
+  function passageEnd(lines, line) {
+    const blocks = splitBlocks(lines);
+    let at = blocks.findIndex((block) => line < block.end);
+    if (at < 0) return lines.length;
+    const runsOn = (block) => block?.kind === 'line' && lines[block.start].trim() && !/^\s*#{1,6}\s/.test(lines[block.start]);
+    if (runsOn(blocks[at])) while (runsOn(blocks[at + 1]) && !listable(lines[blocks[at + 1].start], false)) at++;
+    return blocks[at].end;
+  }
+
   function headings(lines) {
     const out = [];
     for (const [index, block] of splitBlocks(lines).entries()) {
@@ -685,7 +694,7 @@
     return { lines: [lead + mark + text], line: 0, caret: lead.length + mark.length + caret };
   }
 
-  const api = { SLASH, slash, restyle, stylePair, cellEnd, nextCell, addRow, tableCells, tableEdit, newTable, listPrefix, listPrefixAt, itemHead, listed, listLevels, renumber, closeList, stepBack, headingTree, headings, setPictureWidth, removePicture, pictureSource, pictureSpans, withoutPictures, onlyPictures, stored, ownCopy, leoCopied, ownTextCopy, splitBlocks, continueLine, toggleBox, indent, outdent, rawOffset, isBox, snapshotOf, lineAtOffset, MOST_PASSAGE };
+  const api = { SLASH, slash, restyle, stylePair, cellEnd, nextCell, addRow, tableCells, tableEdit, newTable, listPrefix, listPrefixAt, itemHead, listed, listLevels, renumber, closeList, stepBack, headingTree, headings, setPictureWidth, removePicture, pictureSource, pictureSpans, withoutPictures, onlyPictures, stored, ownCopy, leoCopied, ownTextCopy, splitBlocks, passageEnd, continueLine, toggleBox, indent, outdent, rawOffset, isBox, snapshotOf, lineAtOffset, MOST_PASSAGE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.leoEditing = api;
 })(typeof window !== 'undefined' ? window : globalThis);

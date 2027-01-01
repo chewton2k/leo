@@ -218,8 +218,13 @@ textarea.set-input:focus { outline: 2px solid var(--focus); outline-offset: 1px;
 .margin-problem { margin: 8px 0 0; font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); }
 .margin-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 8px; }
 .margin-acts > button { min-height: 28px; }
-.margin-add { font-size: var(--fs-xs); font-weight: var(--fw-medium); line-height: 1.3; padding: 4px 8px; border: 0; border-radius: var(--r-tile); background: var(--surface-2); color: var(--accent); }
-.margin-add:hover { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); }
+:is(.margin-add, .margin-line) { font-size: var(--fs-xs); font-weight: var(--fw-medium); line-height: 1.3; padding: 4px 8px; border: 0; border-radius: var(--r-tile); background: var(--surface-2); color: var(--accent); }
+:is(.margin-add, .margin-line):hover { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); }
+.margin-more-body:has(> .margin-closing) > :is(.margin-reply, .margin-acts) { display: none; }
+.margin-closing { margin-top: 8px; }
+.margin-closing label { font-size: var(--fs-xs); color: var(--muted); }
+.margin-closing textarea { display: block; width: 100%; max-height: 140px; margin: 4px 0 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r-md); outline: 0; resize: none; overflow-y: auto; overscroll-behavior: contain; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 20px; }
+.margin-closing textarea:focus-visible { border-color: var(--focus); }
 .margin-revisit { position: absolute; left: 0; top: 0; height: 5px; box-sizing: border-box; padding: 0; border: 0; border-bottom: 1px dotted color-mix(in srgb, var(--text) 20%, transparent); border-radius: 0; background: none; cursor: pointer; transition: border-color var(--t-fade) ease-out; }
 .margin-revisit:hover, .margin-revisit:focus-visible { border-bottom-color: color-mix(in srgb, var(--text) 60%, transparent); }
 .margin-mark { position: absolute; left: 0; top: 0; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 4px; gap: 2px; border: 0; border-radius: var(--r-xs); background: none; display: grid; grid-auto-flow: column; place-content: center; align-items: center; color: color-mix(in srgb, var(--text) 55%, transparent); cursor: pointer; transition: color var(--t-fade) ease-out; }

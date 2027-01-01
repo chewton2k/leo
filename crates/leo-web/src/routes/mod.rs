@@ -153,6 +153,10 @@ pub(crate) fn router(state: AppState) -> Router {
             post(margin::reply),
         )
         .route(
+            "/api/notes/{id}/margin/threads/{thread}/closing",
+            post(margin::closing),
+        )
+        .route(
             "/api/notes/{id}/margin/threads/{thread}/weave",
             post(margin::weave).layer(axum::extract::DefaultBodyLimit::max(
                 crate::margin::BODY_BYTES,

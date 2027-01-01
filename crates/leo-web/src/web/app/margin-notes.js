@@ -148,7 +148,7 @@ async function marginMount(s, current) {
   layer.addEventListener('focusin', marginFocus);
   layer.addEventListener('focusout', marginFocus);
   layer.addEventListener('submit', (e) => marginSubmit(e).catch(fail));
-  layer.addEventListener('input', (e) => e.target.matches('.margin-reply textarea') && marginSized(e.target));
+  layer.addEventListener('input', (e) => e.target.matches('textarea') && marginSized(e.target));
   if (window.ResizeObserver) {
     marginPage.observer = new ResizeObserver(marginLater(() => marginPage.folds.size || marginPage.unfolds.size || marginRedraw()));
     marginPage.observer.observe(columns);
@@ -427,7 +427,7 @@ function marginPersonaControl() {
 function updateReadHint(area) {
   const hint = area?.closest?.('[data-read-field]')?.querySelector('[data-read-hint]')
     || (area?.id && document.getElementById(`${area.id}-hint`));
-  if (hint) hint.hidden = Array.from(area.value.trim()).length <= Number(area.dataset.reads);
+  if (hint) hint.hidden = !(Array.from(area.value.trim()).length > Number(area.dataset.reads));
 }
 
 function marginInstructions(open = false) {
@@ -604,6 +604,12 @@ function marginNow(t) {
   return felixSaid ? felixSaid.text : '';
 }
 
+function marginReplied(t) {
+  const messages = t.messages || [];
+  const first = messages.findIndex((m) => m.from === 'felix');
+  return first >= 0 && messages.slice(first).some((m) => m.from === 'you');
+}
+
 const INK_SKIP = 'pre, code, figure, svg, a, .katex, [class*="math"], [class*="diagram"], [class*="mermaid"]';
 
 function inkNodes(root) {
@@ -662,7 +668,7 @@ function marginElement(t) {
     <p class="margin-hint" data-passage-hint hidden>Felix reads the first ${MARGIN_PASSAGE_READS.toLocaleString('en')} characters of the selected passage.</p>
     <p class="margin-hint" data-draft-hint hidden>Enter to ask · Esc to close</p>
     <p class="margin-problem" role="status" hidden></p>
-    <div class="margin-acts"><button type="button" class="msg-act" data-margin-act="resolve">Resolve</button><button type="button" class="msg-act" data-margin-act="dismiss">Dismiss</button><button type="button" class="margin-add" data-margin-act="add">Add to note</button><button type="button" class="msg-act icon-act" data-action="diagram-expand" data-reply="all" aria-label="See it larger">${ICON.expand}</button><span class="margin-tools"><button type="button" class="margin-copy" data-margin-act="copy" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button><button type="button" class="margin-pin" data-margin-act="pin" aria-pressed="false">${ICON.pin}</button><button type="button" class="margin-chat" data-margin-act="chat" aria-label="Ask in chat">${ICON.chat}</button></span></div></div></div>`;
+    <div class="margin-acts"><button type="button" class="msg-act" data-margin-act="resolve">Resolve</button><button type="button" class="msg-act" data-margin-act="dismiss">Dismiss</button><button type="button" class="margin-add" data-margin-act="add">Add to note</button><button type="button" class="margin-line" data-margin-act="line" hidden>Closing line</button><button type="button" class="msg-act icon-act" data-action="diagram-expand" data-reply="all" aria-label="See it larger">${ICON.expand}</button><span class="margin-tools"><button type="button" class="margin-copy" data-margin-act="copy" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button><button type="button" class="margin-pin" data-margin-act="pin" aria-pressed="false">${ICON.pin}</button><button type="button" class="margin-chat" data-margin-act="chat" aria-label="Ask in chat">${ICON.chat}</button></span></div></div></div>`;
   marginPage.layer.appendChild(el);
   marginPage.els.set(t.id, el);
   marginPage.observer?.observe(el);
@@ -760,6 +766,7 @@ function marginFill(el, t, arriving, changed) {
   el.toggleAttribute('data-pinned', Boolean(t.pinned));
   el.toggleAttribute('data-newest', marginPage.newest === t.id);
   $('.margin-add', el).hidden = draft || !marginNow(t);
+  $('[data-margin-act="line"]', el).hidden = draft || !marginReplied(t);
   $('[data-margin-act="copy"]', el).hidden = draft || !marginNow(t);
   $('[data-draft-hint]', el).hidden = !draft || Boolean(waiting);
   $('[data-passage-hint]', el).hidden = Array.from(t.quote).length <= MARGIN_PASSAGE_READS;
@@ -1469,6 +1476,9 @@ function marginClick(e) {
     } else if (action.dataset.marginAct === 'menu') marginActions(t, action);
     else if (action.dataset.marginAct === 'pin') marginPin(t).catch(fail);
     else if (action.dataset.marginAct === 'add') marginAdd(t).catch(fail);
+    else if (action.dataset.marginAct === 'line') marginLine(t).catch(fail);
+    else if (action.dataset.marginAct === 'line-add') marginLineAdd(t).catch(fail);
+    else if (action.dataset.marginAct === 'line-cancel') marginLineEnd(t);
     else if (action.dataset.marginAct === 'copy') marginCopy(t).catch(fail);
     else if (action.dataset.marginAct === 'chat') marginToChat(t);
     else if (action.dataset.marginAct === 'resolve') marginStatus(t, 'resolved').catch(fail);
@@ -1511,6 +1521,9 @@ function marginKey(e) {
   if (e.key === 'Enter' && !e.shiftKey && e.target.matches('.margin-reply textarea')) {
     e.preventDefault();
     e.target.form.requestSubmit();
+  } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.margin-closing textarea')) {
+    e.preventDefault();
+    marginLineAdd(marginThread(e.target.closest('.margin-note').dataset.id)).catch(fail);
   }
 }
 
@@ -1796,11 +1809,15 @@ function marginToChat(t) {
   marginRedraw();
 }
 
+function marginEnd(source, at) {
+  return leoEditing.passageEnd(source.split('\n'), marginKit.lineAfter(source, at) - 1);
+}
+
 async function marginInsert(s, t, text, request) {
   await flush(s);
   const source = s.doc.source();
   const at = marginKit.find(source, t);
-  const line = at ? marginKit.lineAfter(source, at.to) : null;
+  const line = at ? marginEnd(source, at.to) : null;
   try {
     return { done: await api(`/api/notes/${enc(s.note.id)}/insert`, { method: 'POST', body: { text, line, base: s.note.version, request } }), line };
   } catch (e) {
@@ -1808,7 +1825,7 @@ async function marginInsert(s, t, text, request) {
   }
   const fresh = await api(`/api/notes/${enc(s.note.id)}`);
   const moved = marginKit.find(fresh.body, t);
-  const next = moved ? marginKit.lineAfter(fresh.body, moved.to) : null;
+  const next = moved ? marginEnd(fresh.body, moved.to) : null;
   return { done: await api(`/api/notes/${enc(s.note.id)}/insert`, { method: 'POST', body: { text, line: next, base: fresh.version, request } }), line: next };
 }
 
@@ -1824,27 +1841,71 @@ async function marginWeave(s, t, request) {
   return api(path, { method: 'POST', body: { base: fresh.version, request } });
 }
 
-async function marginAdd(t) {
+async function marginLine(t) {
+  const s = marginPage.s;
+  const el = marginPage.els.get(t.id);
+  const button = $('[data-margin-act="line"]', el);
+  const back = marginLater((fn) => fn());
+  button.disabled = true;
+  button.textContent = 'Writing it…';
+  marginSaying(el, '');
+  try {
+    await flush(s);
+    const { text } = await api(`/api/notes/${enc(s.note.id)}/margin/threads/${enc(t.id)}/closing`, { method: 'POST' });
+    if (!el.isConnected) return;
+    $('.margin-problem', el).insertAdjacentHTML('beforebegin', '<div class="margin-closing"><label>Goes under the passage<textarea rows="1"></textarea></label><div class="margin-acts"><button type="button" class="margin-line" data-margin-act="line-add">Add</button><button type="button" class="msg-act" data-margin-act="line-cancel">Cancel</button></div></div>');
+    const area = $('.margin-closing textarea', el);
+    area.value = text;
+    back(() => {
+      marginSized(area);
+      if (marginPage.open === t.id) area.focus({ preventScroll: true });
+    });
+  } catch (e) {
+    if (e instanceof Locked) throw e;
+    if (el.isConnected) marginSaying(el, e.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Closing line';
+  }
+}
+
+async function marginLineAdd(t) {
+  const area = $('.margin-closing textarea', marginPage.els.get(t.id));
+  const line = area.value.trim();
+  if (line) await marginAdd(t, line);
+  else area.focus();
+}
+
+function marginLineEnd(t) {
+  const el = marginPage.els.get(t.id);
+  $('.margin-closing', el).remove();
+  marginSaying(el, '');
+  $('.margin-reply textarea', el).focus({ preventScroll: true });
+}
+
+async function marginAdd(t, line = '') {
   const page = marginPage;
   if (page.adding.has(t.id)) return;
   page.adding.add(t.id);
   const s = page.s;
   const el = marginPage.els.get(t.id);
-  const button = $('.margin-add', el);
+  const button = $(line ? '[data-margin-act="line-add"]' : '.margin-add', el);
+  const label = button.textContent;
   button.disabled = true;
-  button.textContent = 'Working it in…';
+  button.textContent = line ? 'Adding…' : 'Working it in…';
   marginSaying(el, '');
-  t.addRequest = t.addRequest || requestId();
-  let done, from = null, to = null, woven = true;
+  if (t.add?.line !== line) t.add = { line, request: requestId() };
+  const { request } = t.add;
+  let done, from = null, to = null, woven = !line;
   try {
-    done = await marginWeave(s, t, t.addRequest).catch((e) => {
+    if (woven) done = await marginWeave(s, t, request).catch((e) => {
       if (!['lost', 'code', 'long'].includes(e.data?.why)) throw e;
       woven = false;
       return null;
     });
     if (woven) ({ from, to } = done);
     else {
-      const added = await marginInsert(s, t, marginNow(t), t.addRequest);
+      const added = await marginInsert(s, t, line || marginNow(t), request);
       done = added.done;
       if (added.line !== null) [from, to] = [added.line + 1, added.line + 3];
     }
@@ -1855,7 +1916,7 @@ async function marginAdd(t) {
   } finally {
     page.adding.delete(t.id);
     button.disabled = false;
-    button.textContent = 'Add to note';
+    button.textContent = label;
   }
   const id = s.note.id;
   const threadPath = `/api/notes/${enc(id)}/margin/threads/${enc(t.id)}`;

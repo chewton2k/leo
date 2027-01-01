@@ -1588,6 +1588,64 @@ async fn a_weave_rewrites_only_the_paragraph_and_keeps_the_note_safe() {
 }
 
 #[tokio::test]
+async fn a_closing_line_is_offered_without_touching_the_note_or_the_thread() {
+    let prompts = Arc::new(Mutex::new(Vec::new()));
+    let engine = Engine::with(Powers {
+        toolless_chat: Some(talking(
+            "Login compares\nArgon2id hashes.",
+            Arc::clone(&prompts),
+        )),
+        ..Default::default()
+    })
+    .await;
+    let old = format!("Intro.\n\nSo {PASSAGE}.\n\nEnd.");
+    let (id, version) = engine.note("Closing", &old).await;
+    let thread = thread_on(&engine, &id).await;
+    let before = margin::one(&engine.chats(), &id, &thread).unwrap();
+    let path = format!("/api/notes/{id}/margin/threads/{thread}/closing");
+    let (status, line) = engine.post(&path, serde_json::json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(line["text"], "Login compares Argon2id hashes.");
+    let asked = prompts.lock().unwrap()[0].clone();
+    assert!(asked.contains(&format!("So {PASSAGE}.")) && asked.contains("In plain text?"));
+    assert!(!asked.contains("Intro.") && !asked.contains("End."));
+    let note = engine.get(&format!("/api/notes/{id}")).await.1;
+    assert_eq!(note["body"], old.as_str());
+    assert_eq!(note["version"], version.as_str());
+    assert_eq!(margin::one(&engine.chats(), &id, &thread).unwrap(), before);
+
+    engine.edit(&id, "Nothing left here.").await;
+    assert_eq!(engine.post(&path, serde_json::json!({})).await.0, 200);
+    assert!(prompts.lock().unwrap()[1].contains(PASSAGE));
+
+    margin::set_status(&engine.chats(), &id, &thread, "resolved", margin::MOST_OPEN);
+    assert_eq!(engine.post(&path, serde_json::json!({})).await.0, 409);
+    let gone = format!(
+        "/api/notes/{id}/margin/threads/{}/closing",
+        uuid::Uuid::new_v4()
+    );
+    assert_eq!(engine.post(&gone, serde_json::json!({})).await.0, 404);
+    assert_eq!(prompts.lock().unwrap().len(), 2);
+    engine.stop().await;
+}
+
+#[tokio::test]
+async fn a_closing_line_felix_could_not_write_says_so() {
+    let prompts = Arc::new(Mutex::new(Vec::new()));
+    let engine = Engine::with(Powers {
+        toolless_chat: Some(talking("", prompts)),
+        ..Default::default()
+    })
+    .await;
+    let (id, _) = engine.note("Silent", PASSAGE).await;
+    let thread = thread_on(&engine, &id).await;
+    let path = format!("/api/notes/{id}/margin/threads/{thread}/closing");
+    let (status, why) = engine.post(&path, serde_json::json!({})).await;
+    assert_eq!((status, why["why"].as_str()), (502, Some("no-answer")));
+    engine.stop().await;
+}
+
+#[tokio::test]
 async fn a_weave_refuses_when_the_note_changed_while_felix_wrote() {
     let (asked, wait) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
     let (seen, held) = (Arc::clone(&asked), Arc::clone(&wait));

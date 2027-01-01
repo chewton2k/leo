@@ -1138,6 +1138,13 @@ Felix (2026-10-19).
   rewrite under half or over 3× + 400 of the block or with a new link),
   version-checked before and after the AI; only a lost, code or long passage falls
   back to `/insert`.
+- Closing line (2026-12-31, the user's call): once the user has replied after Felix
+  (`marginReplied`), a button asks POST `.../threads/{id}/closing` for one sentence
+  (`CLOSING_SYSTEM`; `margin::closing_line` refuses over 400 characters, a code
+  fence or a new link). The route saves nothing: the sentence opens in an editable box
+  (Add or Enter, Cancel; Escape folds the card and keeps the words) and `marginAdd`
+  puts it in through `/insert`, resolving the thread with Undo. Every margin insert lands after the whole
+  paragraph, code block, maths or table (`leoEditing.passageEnd`), never inside it.
 - A read-along also sends up to 1,500 characters of the note before the first changed block (`margin::earlier_text`: its last occurrence, cut at a block boundary, fenced as `earlier_text`) as context only; the model's raw quote must lie inside a changed block, else the read is silent; a read whose blocks left the note meanwhile keeps a quote only if it is unique. Read through sends none.
 - The model's quote must be in the note now; reads grow it to the whole
   terminated sentence(s) it touches (`margin::whole_sentences`, else unchanged),
