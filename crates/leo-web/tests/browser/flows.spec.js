@@ -5008,6 +5008,65 @@ test.describe('passages', () => {
     await expect.poll(left).toBe(1);
   });
 
+  test('a closing line is offered after a reply, can be edited, goes under the passage and comes back out', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const start = 'First.\n\nThe quoted words\nwrap onto a second line.\n\nLast.';
+    const note = await (await page.request.post('/api/notes', { data: { title: 'Closing line', body: start } })).json();
+    const asked = await page.request.post(`/api/notes/${note.id}/margin/threads`, { data: { version: note.version, quote: 'quoted words', question: 'Why?' } });
+    expect(asked.ok()).toBeTruthy();
+    const body = async () => (await (await page.request.get(`/api/notes/${note.id}`)).json()).body;
+    const left = async () => (await (await page.request.get(`/api/notes/${note.id}/margin`)).json()).threads.length;
+    await page.goto(`/#/n/${note.id}`);
+    const card = page.locator('.margin-note');
+    await card.click();
+    const offer = card.getByRole('button', { name: 'Closing line' });
+    await expect(card.getByRole('button', { name: 'Add to note' })).toBeVisible();
+    await expect(offer).toBeHidden();
+    await card.getByRole('textbox', { name: 'Reply to Felix' }).fill('So hash it?');
+    await page.keyboard.press('Enter');
+    await offer.click();
+    const line = card.getByRole('textbox', { name: 'Goes under the passage' });
+    await expect(line).toBeFocused();
+    await expect(line).toHaveValue('Yes. Argon2id, then verify at login.');
+    await expect(card.getByRole('button', { name: 'Add to note' })).toBeHidden();
+    await expect(card.locator('[data-read-hint]')).toBeHidden();
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await expect(line).toHaveCount(0);
+    await expect(card.getByRole('textbox', { name: 'Reply to Felix' })).toBeFocused();
+    expect(await body()).toBe(start);
+
+    await offer.click();
+    await line.fill('   ');
+    await card.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(line).toBeFocused();
+    expect(await body()).toBe(start);
+    await line.fill('Hash it with Argon2id.');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.toast')).toContainText('Added to note');
+    await expect.poll(body).toBe('First.\n\nThe quoted words\nwrap onto a second line.\n\nHash it with Argon2id.\n\nLast.');
+    await expect.poll(left).toBe(0);
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(body).toBe(start);
+    await expect.poll(left).toBe(1);
+  });
+
+  test('a closing line Felix cannot write says so in the card and can be asked for again', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const note = await (await page.request.post('/api/notes', { data: { title: 'No closing line', body: 'The quoted words stay here.' } })).json();
+    const thread = await (await page.request.post(`/api/notes/${note.id}/margin/threads`, { data: { version: note.version, quote: 'quoted words', question: 'Why?' } })).json();
+    await page.request.post(`/api/notes/${note.id}/margin/threads/${thread.id}/reply`, { data: { text: 'So hash it?' } });
+    await page.route('**/closing', (route) => route.fulfill({ status: 502, json: { why: 'no-answer', error: 'Felix could not write this just now. Try again.' } }), { times: 1 });
+    await page.goto(`/#/n/${note.id}`);
+    const card = page.locator('.margin-note');
+    await card.click();
+    const offer = card.getByRole('button', { name: 'Closing line' });
+    await offer.click();
+    await expect(card.locator('.margin-problem')).toHaveText('Felix could not write this just now. Try again.');
+    await offer.click();
+    await expect(card.getByRole('textbox', { name: 'Goes under the passage' })).toBeFocused();
+    await expect(card.locator('.margin-problem')).toBeHidden();
+  });
+
   test('Read through leaves margin notes on an old note in When you ask mode, and Undo takes them out', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     const note = await (await page.request.post('/api/notes', { data: { title: 'Old note', body: 'Then login just checks if it matches, I think' } })).json();

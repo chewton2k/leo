@@ -1113,6 +1113,20 @@ pub(crate) async fn ask(
     }
 }
 
+async fn open_thread(
+    state: &AppState,
+    note: &str,
+    thread: &str,
+) -> Result<margin::Thread, Box<Response>> {
+    let chats = state.chats.clone();
+    let (note, thread) = (note.to_string(), thread.to_string());
+    match blocking(move || margin::one(&chats, &note, &thread)).await? {
+        Some(found) if found.status == "open" => Ok(found),
+        Some(_) => Err(Box::new(StatusCode::CONFLICT.into_response())),
+        None => Err(Box::new(StatusCode::NOT_FOUND.into_response())),
+    }
+}
+
 pub(crate) async fn reply(
     State(state): State<AppState>,
     Path((id, thread)): Path<(String, String)>,
@@ -1140,17 +1154,10 @@ pub(crate) async fn reply(
             "Felix is already answering this.",
         );
     };
-    let chats = state.chats.clone();
-    let (held, wanted) = (id.clone(), thread.clone());
-    let found = blocking(move || margin::one(&chats, &held, &wanted)).await;
-    let mut found = match found {
-        Ok(Some(found)) => found,
-        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+    let mut found = match open_thread(&state, &id, &thread).await {
+        Ok(found) => found,
         Err(refused) => return *refused,
     };
-    if found.status != "open" {
-        return StatusCode::CONFLICT.into_response();
-    }
     if found.messages.len() + 2 > margin::MOST_MESSAGES {
         return said(
             StatusCode::CONFLICT,
@@ -1209,16 +1216,10 @@ pub(crate) async fn weave(
             "Felix is already working on this.",
         );
     };
-    let chats = state.chats.clone();
-    let (held, wanted) = (id.clone(), thread.clone());
-    let found = match blocking(move || margin::one(&chats, &held, &wanted)).await {
-        Ok(Some(found)) => found,
-        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+    let found = match open_thread(&state, &id, &thread).await {
+        Ok(found) => found,
         Err(refused) => return *refused,
     };
-    if found.status != "open" {
-        return StatusCode::CONFLICT.into_response();
-    }
     let Some((from, to)) = margin::paragraph_of(&note.body, &found) else {
         return said(
             StatusCode::CONFLICT,
@@ -1244,7 +1245,12 @@ pub(crate) async fn weave(
             "This paragraph is too long for Felix to rewrite. Split it, then try again.",
         );
     }
-    let user = margin::weave_prompt(&note.title, &passage, &found);
+    let user = margin::passage_prompt(
+        &note.title,
+        &passage,
+        &found,
+        "Reply with the rewritten passage only.",
+    );
     let raw = match written(
         &state,
         |_| margin::WEAVE_SYSTEM.to_string(),
@@ -1291,6 +1297,50 @@ pub(crate) async fn weave(
             "The note changed while Felix was working this in. Try once more.",
         ),
         Err(code) => code.into_response(),
+    }
+}
+
+pub(crate) async fn closing(
+    State(state): State<AppState>,
+    Path((id, thread)): Path<(String, String)>,
+) -> Response {
+    if !margin::valid_note(&thread) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let note = match open_note(&state, &id).await {
+        Ok(note) => note,
+        Err(refused) => return *refused,
+    };
+    let Some(_replying) = state.margin.replying(&thread) else {
+        return said(
+            StatusCode::CONFLICT,
+            "busy",
+            "Felix is already working on this.",
+        );
+    };
+    let found = match open_thread(&state, &id, &thread).await {
+        Ok(found) => found,
+        Err(refused) => return *refused,
+    };
+    let user = margin::closing_prompt(&note.title, &note.body, &found);
+    let raw = match written(
+        &state,
+        |_| margin::CLOSING_SYSTEM.to_string(),
+        user,
+        margin::CLOSING_TOKENS,
+    )
+    .await
+    {
+        Ok(raw) => raw,
+        Err(refused) => return *refused,
+    };
+    match margin::closing_line(&raw, &note.body, &found) {
+        Some(text) => Json(serde_json::json!({ "text": text })).into_response(),
+        None => said(
+            StatusCode::BAD_GATEWAY,
+            "no-answer",
+            "Felix could not write this just now. Try again.",
+        ),
     }
 }
 

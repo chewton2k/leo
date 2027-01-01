@@ -777,3 +777,18 @@ test('the list marker above a line is the same when only the run of list lines i
     }
   }
 });
+
+test('passageEnd ends after the whole paragraph, list item or block a line belongs to', () => {
+  const end = (text, line) => ed.passageEnd(text.split('\n'), line);
+  assert.equal(end('One.\n\nTwo.', 0), 1);
+  assert.equal(end('One sentence that\nwraps over\nthree lines.\n\nNext.', 0), 3);
+  assert.equal(end('Lead in:\n- a\n- b', 0), 1);
+  assert.equal(end('- a\n  goes on\n- b', 0), 2);
+  assert.equal(end('# Title\nText.', 0), 1);
+  assert.equal(end('Text.\n## Next', 0), 1);
+  assert.equal(end('```\na\n\nb\n```\n\nAfter.', 1), 5);
+  assert.equal(end('$$\na\n\nb\n$$\nAfter.', 1), 5);
+  assert.equal(end('| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nAfter.', 2), 4);
+  assert.equal(end('> a\n> b\n\nAfter.', 0), 2);
+  assert.equal(end('One.', 9), 1);
+});
