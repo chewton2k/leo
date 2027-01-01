@@ -6008,11 +6008,12 @@ test('Felix keeps his passages in order with his tool activity folded above them
 test('Felix shows one live step, then one line, and marks an answer from outside the notes', async ({ page }) => {
   const lines = [
     { step: 'Searched your notes for “lab safety”', tool: 'search_notes', found: [] },
-    { wait: 700 },
+    { hold: true },
     { step: 'Worked out the numbers', tool: 'calculate', found: [] },
-    { wait: 700 },
+    { hold: true },
     { t: 'Wear goggles.' },
-    { wait: 700 },
+    { hold: true },
+    { wait: 1000 },
     { done: true },
   ];
   await page.addInitScript((script) => {
@@ -6023,7 +6024,8 @@ test('Felix shows one live step, then one line, and marks an answer from outside
       const body = new ReadableStream({
         async start(stream) {
           for (const line of script) {
-            if (line.wait) await new Promise((done) => setTimeout(done, line.wait));
+            if (line.hold) await new Promise((next) => { window.continueReply = next; });
+            else if (line.wait) await new Promise((done) => setTimeout(done, line.wait));
             else stream.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
           }
           stream.close();
@@ -6043,14 +6045,17 @@ test('Felix shows one live step, then one line, and marks an answer from outside
   await expect(blot.locator('use')).toHaveAttribute('href', '#leo-mark');
   expect(await blot.evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--felix)'; el.parentElement.append(probe); const felix = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === felix; })).toBe(true);
   await expect(answer.locator('.msg-status .msg-step-icon'), 'the blot stands in for the tool icon while it works').toHaveCount(0);
+  await page.evaluate(() => window.continueReply());
   await expect(answer.locator('.msg-step')).toHaveText(['Working out the numbers…']);
   await expect(answer.locator('.msg-trace')).toHaveCount(0);
+  await page.evaluate(() => window.continueReply());
   await expect(answer.locator('.prose')).toHaveText('Wear goggles.');
   const inReply = () => answer.evaluate((el) => Math.round(el.querySelector('.prose').getBoundingClientRect().y - el.getBoundingClientRect().y));
   const status = await answer.locator('.msg-status').boundingBox();
   const words = await answer.locator('.prose').boundingBox();
   expect(status.y, 'the live step sits above the words, where the summary will be').toBeLessThan(words.y);
   const before = await inReply();
+  await page.evaluate(() => window.continueReply());
   await expect(answer.locator('.msg-trace > summary'), 'the summary says how long the work took').toHaveText(/^Searched your notes · \d+ s$/);
   expect(await inReply(), 'the words do not move inside the reply when Felix finishes').toBe(before);
   await expect(answer.locator('.msg-steps .msg-step').first()).toBeHidden();
